@@ -267,7 +267,9 @@ async function postImage(env, id) {
   const comma = row.image.indexOf(",");
   if (comma < 0) return new Response("Not found", { status: 404 });
   const type = /^data:([^;,]+)/.exec(row.image.slice(0, comma));
-  const bytes = Uint8Array.from(atob(row.image.slice(comma + 1)), (c) => c.charCodeAt(0));
+  let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
+  if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   return new Response(bytes, {
     headers: {
       "content-type": type ? type[1] : "image/jpeg",
@@ -367,6 +369,6 @@ export async function onRequest(context) {
     return fail("Not found.", 404);
   } catch (err) {
     console.error("api error", err);
-    return fail("The server had a problem. Try again. " + String((err && err.message) || err), 500);
+    return fail("The server had a problem. Try again.", 500);
   }
 }
