@@ -1,48 +1,63 @@
 // Leafrown — a small social app.
-// Accounts and posts live in this browser for now (localStorage).
-// Every read/write goes through the helpers below, so a real API can replace them later.
+// Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const STORAGE_KEY = "leafrown.v1";
-
-let data = loadData();
+const EMPTY_DATA = { user: null, users: [], posts: [], comments: [], likes: {} };
+let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
 let editingProfile = false;
 let draft = { image: null, caption: "" };
 const openedComments = new Set();
 
-/* ---------- storage ---------- */
+/* ---------- API ---------- */
 
-function loadData() {
-  let raw = null;
+async function api(path, options = {}) {
+  const { body, ...rest } = options;
+  let response;
   try {
-    raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    response = await fetch("/api" + path, {
+      credentials: "same-origin",
+      ...rest,
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
   } catch (err) {
-    raw = null;
+    throw new Error("Cannot reach the server. Check your connection.");
   }
-  const next = raw && typeof raw === "object" ? raw : {};
-  return {
-    users: Array.isArray(next.users) ? next.users : [],
-    posts: Array.isArray(next.posts) ? next.posts : [],
-    comments: Array.isArray(next.comments) ? next.comments : [],
-    likes: next.likes && typeof next.likes === "object" ? next.likes : {},
-    sessionId: next.sessionId || null,
-  };
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch (err) {
+    payload = null;
+  }
+  if (!response.ok) {
+    const error = new Error(payload?.error || "Something went wrong. Try again.");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
 }
 
-function save() {
+async function refresh() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
+    data = (await api("/state")) || { ...EMPTY_DATA };
   } catch (err) {
-    toast("Browser storage is full. Use a smaller image, or delete a post.");
-    return false;
+    if (err.status === 401) {
+      data = { ...EMPTY_DATA };
+      return;
+    }
+    throw err;
   }
 }
 
-function uid() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+async function reload() {
+  try {
+    await refresh();
+    render();
+  } catch (err) {
+    toast(err.message);
+  }
 }
 
 /* ---------- helpers ---------- */
@@ -127,7 +142,7 @@ function fullDate(ts) {
 }
 
 function me() {
-  return data.users.find((u) => u.id === data.sessionId) || null;
+  return data.user;
 }
 
 function userById(id) {
@@ -145,15 +160,6 @@ function toast(message) {
   document.body.append(node);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => node.remove(), 3400);
-}
-
-async function hashPassword(password) {
-  if (!window.crypto?.subtle) return "plain:" + password;
-  const bytes = new TextEncoder().encode("leafrown::" + password);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function go(href) {
@@ -282,41 +288,29 @@ async function submitAuth(form, isIn) {
   }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
 
-  if (isIn) {
-    const hash = await hashPassword(password);
-    const user = data.users.find((u) => u.username === username && u.passwordHash === hash);
-    if (!user) return fail("That username and password do not match.");
-    data.sessionId = user.id;
-    save();
-    authError = "";
-    go("#/home");
-    return;
+  try {
+    await api(isIn ? "/signin" : "/signup", { method: "POST", body: { username, password, name } });
+    await refresh();
+  } catch (err) {
+    return fail(err.message);
   }
 
-  if (data.users.some((u) => u.username === username)) return fail("That username is taken.");
-  const user = {
-    id: uid(),
-    username,
-    name: name || username,
-    bio: "",
-    passwordHash: await hashPassword(password),
-    createdAt: Date.now(),
-  };
-  data.users.push(user);
-  data.sessionId = user.id;
-  if (!save()) {
-    data.users = data.users.filter((u) => u.id !== user.id);
-    data.sessionId = null;
-    return fail("Could not save the account in this browser.");
-  }
   authError = "";
-  draft = { image: null, caption: "" };
+  if (!isIn) {
+    draft = { image: null, caption: "" };
+    toast("Account created.");
+  }
   go("#/home");
+  render();
 }
 
-function signOut() {
-  data.sessionId = null;
-  save();
+async function signOut() {
+  try {
+    await api("/signout", { method: "POST" });
+  } catch (err) {
+    toast(err.message);
+  }
+  data = { ...EMPTY_DATA };
   authMode = "in";
   authError = "";
   editingProfile = false;
@@ -327,42 +321,50 @@ function signOut() {
 
 /* ---------- posts ---------- */
 
-function toggleLike(postId) {
+async function toggleLike(postId) {
   const user = me();
   if (!user) return;
-  const likes = data.likes[postId] || [];
-  const index = likes.indexOf(user.id);
-  if (index >= 0) likes.splice(index, 1);
-  else likes.push(user.id);
-  if (likes.length) data.likes[postId] = likes;
-  else delete data.likes[postId];
-  save();
-  render();
+  try {
+    await api("/posts/" + encodeURIComponent(postId) + "/like", { method: "POST" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  await reload();
 }
 
-function addComment(postId, text) {
+async function addComment(postId, text) {
   const user = me();
   const body = text.trim();
   if (!user || !body) return;
-  data.comments.push({ id: uid(), postId, userId: user.id, text: body.slice(0, 500), createdAt: Date.now() });
+  try {
+    await api("/posts/" + encodeURIComponent(postId) + "/comments", {
+      method: "POST",
+      body: { text: body.slice(0, 500) },
+    });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
   openedComments.add(postId);
-  save();
-  render();
+  await reload();
 }
 
-function deletePost(postId) {
+async function deletePost(postId) {
   const post = postById(postId);
   const user = me();
   if (!post || !user || post.userId !== user.id) return;
   if (!confirm("Delete this post? This cannot be undone.")) return;
-  data.posts = data.posts.filter((p) => p.id !== postId);
-  data.comments = data.comments.filter((c) => c.postId !== postId);
-  delete data.likes[postId];
+  try {
+    await api("/posts/" + encodeURIComponent(postId), { method: "DELETE" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
   openedComments.delete(postId);
-  save();
   toast("Post deleted.");
   go("#/home");
-  render();
+  await reload();
 }
 
 function toggleComments(postId) {
@@ -405,12 +407,12 @@ function postCard(post, viewer, alwaysOpen = false) {
     card.append(el("div", { class: "post-body" }, el("p", { class: "post-text", text: post.caption })));
   }
 
-  if (post.image) {
+  if (post.imageUrl) {
     card.append(
       el(
         "a",
         { class: "post-img-link", href: "#/post/" + encodeURIComponent(post.id) },
-        el("img", { class: "post-img", src: post.image, alt: post.caption || "Post image", loading: "lazy" })
+        el("img", { class: "post-img", src: post.imageUrl, alt: post.caption || "Post image", loading: "lazy" })
       )
     );
   }
@@ -597,8 +599,8 @@ function profileView(viewer, username) {
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   const grid = el("div", { class: "grid" });
   for (const post of posts) {
-    const tile = el("a", { class: "tile" + (post.image ? "" : " text"), href: "#/post/" + encodeURIComponent(post.id) });
-    if (post.image) tile.append(el("img", { src: post.image, alt: post.caption || "Post image", loading: "lazy" }));
+    const tile = el("a", { class: "tile" + (post.imageUrl ? "" : " text"), href: "#/post/" + encodeURIComponent(post.id) });
+    if (post.imageUrl) tile.append(el("img", { src: post.imageUrl, alt: post.caption || "Post image", loading: "lazy" }));
     else tile.append(el("span", { text: post.caption }));
     grid.append(tile);
   }
@@ -629,15 +631,20 @@ function editProfileForm(user) {
     )
   );
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const name = form.elements.name.value.trim();
-    user.name = name || user.username;
-    user.bio = form.elements.bio.value.trim();
-    save();
+    const bio = form.elements.bio.value.trim();
+    try {
+      const result = await api("/me", { method: "PATCH", body: { name, bio } });
+      if (result?.user) data.user = result.user;
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
     editingProfile = false;
     toast("Profile saved.");
-    render();
+    await reload();
   });
 
   return form;
@@ -723,6 +730,7 @@ function createView(user) {
   const syncButton = () => {
     submit.disabled = !draft.image && !draft.caption.trim();
   };
+
   syncButton();
 
   const form = el(
@@ -737,26 +745,22 @@ function createView(user) {
     )
   );
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const caption = draft.caption.trim();
     if (!draft.image && !caption) return;
-    const post = {
-      id: uid(),
-      userId: user.id,
-      caption,
-      image: draft.image,
-      createdAt: Date.now(),
-    };
-    data.posts.push(post);
-    if (!save()) {
-      data.posts = data.posts.filter((p) => p.id !== post.id);
+    submit.disabled = true;
+    try {
+      await api("/posts", { method: "POST", body: { caption, image: draft.image } });
+    } catch (err) {
+      submit.disabled = false;
+      toast(err.message);
       return;
     }
     draft = { image: null, caption: "" };
     toast("Posted.");
     go("#/home");
-    render();
+    await reload();
   });
 
   wrap.append(form);
@@ -868,7 +872,6 @@ function viewFor(user) {
 }
 
 function render() {
-  data = loadData();
   app.replaceChildren();
   const user = me();
   if (!user) {
@@ -886,4 +889,26 @@ window.addEventListener("hashchange", () => {
   window.scrollTo({ top: 0 });
 });
 
-render();
+async function boot() {
+  try {
+    await refresh();
+  } catch (err) {
+    app.replaceChildren(
+      el(
+        "div",
+        { class: "auth" },
+        el(
+          "div",
+          { class: "auth-card" },
+          el("h1", { class: "auth-brand", text: "Leafrown" }),
+          el("p", { class: "auth-sub", text: err.message }),
+          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot })
+        )
+      )
+    );
+    return;
+  }
+  render();
+}
+
+boot();
