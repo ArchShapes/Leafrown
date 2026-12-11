@@ -179,7 +179,7 @@ async function signup(request, env) {
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
       return fail("That username is taken.", 409);
     }
-    return fail("Could not create the account. Try again. " + String((err && err.message) || err), 500);
+    return fail("Could not create the account. Try again.", 500);
   }
 
   const cookie = await startSession(request, env, id);
@@ -367,6 +367,6 @@ export async function onRequest(context) {
     return fail("Not found.", 404);
   } catch (err) {
     console.error("api error", err);
-    return fail("The server had a problem. Try again.", 500);
+    return fail("The server had a problem. Try again. " + String((err && err.message) || err), 500);
   }
 }
