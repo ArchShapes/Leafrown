@@ -177,7 +177,7 @@ async function signup(request, env) {
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
       return fail("That username is taken.", 409);
     }
-    return fail("Could not create the account. Try again.", 500);
+    return fail("Could not create the account. Try again. " + String((err && err.message) || err), 500);
   }
 
   const cookie = await startSession(request, env, id);
