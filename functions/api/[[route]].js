@@ -4,6 +4,8 @@
 const SESSION_COOKIE = "lf_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_IMAGE_CHARS = 900000;
+// Cloudflare Workers rejects PBKDF2 above 100000 rounds.
+const PBKDF2_ROUNDS = 100000;
 const textEncoder = new TextEncoder();
 
 /* ---------- small helpers ---------- */
@@ -58,11 +60,11 @@ async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw", textEncoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 120000, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations: PBKDF2_ROUNDS, hash: "SHA-256" },
     key,
     256
   );
-  return `pbkdf2$120000$${toHex(salt)}$${toHex(bits)}`;
+  return `pbkdf2$${PBKDF2_ROUNDS}$${toHex(salt)}$${toHex(bits)}`;
 }
 
 async function checkPassword(password, stored) {
@@ -177,7 +179,7 @@ async function signup(request, env) {
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
       return fail("That username is taken.", 409);
     }
-    return fail("Could not create the account. Try again. " + String((err && err.message) || err), 500);
+    return fail("Could not create the account. Try again.", 500);
   }
 
   const cookie = await startSession(request, env, id);
