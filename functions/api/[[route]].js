@@ -173,7 +173,11 @@ async function signup(request, env) {
       .bind(id, username, name || username, await hashPassword(password), createdAt)
       .run();
   } catch (err) {
-    return fail("That username is taken.", 409);
+    console.error("signup insert failed", err && err.message, err && err.cause);
+    if (/UNIQUE/i.test(String((err && err.message) || ""))) {
+      return fail("That username is taken.", 409);
+    }
+    return fail("Could not create the account. Try again.", 500);
   }
 
   const cookie = await startSession(request, env, id);
