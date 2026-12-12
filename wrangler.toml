@@ -7,3 +7,8 @@ compatibility_date = "2024-09-23"
 binding = "DB"
 database_name = "leafrown"
 database_id = "cdcc30d4-f116-48ac-a2da-52f76f482cdf"
+
+[[d1_databases]]
+binding = "MEDIA"
+database_name = "leafrown-media"
+database_id = "8677c514-d9ad-4f90-9196-22bc7179e0cf"

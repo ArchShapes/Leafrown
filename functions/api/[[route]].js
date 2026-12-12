@@ -377,6 +377,11 @@ async function userByName(env, username) {
 
 function postImageUrls(p) {
   const base = "/api/posts/" + encodeURIComponent(p.id) + "/image";
+  if (typeof p.imagesJson === "string" && p.imagesJson.startsWith("media:")) {
+    const n = Math.max(1, Math.min(7, Math.floor(Number(p.imagesJson.slice(6))) || 1));
+    return Array.from({ length: n }, (unused, i) => (i === 0 ? base : base + "?i=" + i));
+  }
+  if (p.imagesJson === "media") return p.hasImage ? [base] : [];
   let list = [];
   try { const parsed = JSON.parse(p.imagesJson || "[]"); if (Array.isArray(parsed)) list = parsed; } catch (e) { list = []; }
   if (!list.length) return p.hasImage ? [base] : [];
@@ -638,6 +643,7 @@ async function updateMe(request, env, user) {
   if (body.avatar !== undefined) {
     if (body.avatar === null || body.avatar === "") {
       await env.DB.prepare("DELETE FROM avatars WHERE user_id = ?").bind(user.id).run();
+      if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM avatars WHERE user_id = ?").bind(user.id).run().catch(() => {});
       avatarUrl = null;
     } else {
       const image = String(body.avatar);
@@ -649,6 +655,7 @@ async function updateMe(request, env, user) {
       )
         .bind(user.id, image, Date.now())
         .run();
+      if (env.MEDIA) await mediaPut(env, "avatar", user.id, image).catch(() => {});
       avatarUrl = avatarUrlFor(user.id);
     }
   }
@@ -690,10 +697,21 @@ async function createPost(request, env, user) {
   }
 
   const id = crypto.randomUUID();
+  const useMedia = !!(await ensureMedia(env));
+  if (useMedia) {
+    await env.MEDIA.batch(images.map((one, i) =>
+      env.MEDIA.prepare(
+        `INSERT INTO post_images (post_id, idx, image) VALUES (?, ?, ?)
+         ON CONFLICT(post_id, idx) DO UPDATE SET image = excluded.image`
+      ).bind(id, i, one)));
+  }
   await env.DB.prepare(
     "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, image, images.length > 1 ? JSON.stringify(images) : null, Date.now())
+    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
+      useMedia && image ? "media" : image,
+      useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null),
+      Date.now())
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
@@ -721,6 +739,7 @@ async function deletePost(env, user, id) {
     ops.push(env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(row.id));
   }
   await env.DB.batch(ops);
+  await mediaDeletePost(env, id).catch(() => {});
   return json({ ok: true });
 }
 
@@ -762,22 +781,88 @@ async function deleteComment(env, user, id) {
 }
 
 async function postImage(env, id, request) {
+  const url = new URL(request ? request.url : "http://x/");
+  const idx = Math.max(0, Math.floor(Number(url.searchParams.get("i")) || 0));
+  const fromMedia = await mediaGet(env, "post", id, idx);
+  if (fromMedia) return dataUrlResponse(fromMedia);
   const row = await env.DB.prepare("SELECT image, images FROM posts WHERE id = ?").bind(id).first();
   if (!row) return new Response("Not found", { status: 404 });
   let list = [];
   try { const parsed = JSON.parse(row.images || "[]"); if (Array.isArray(parsed)) list = parsed; } catch (e) { list = []; }
   if (!list.length && row.image) list = [row.image];
-  const url = new URL(request ? request.url : "http://x/");
-  const idx = Math.max(0, Math.floor(Number(url.searchParams.get("i")) || 0));
   const picked = list[idx];
   if (!picked) return new Response("Not found", { status: 404 });
+  if (env.MEDIA) await mediaPut(env, "post", id, picked, idx).catch(() => {});
   return dataUrlResponse(picked);
 }
 
 async function userAvatar(env, id) {
+  const fromMedia = await mediaGet(env, "avatar", id);
+  if (fromMedia) return dataUrlResponse(fromMedia);
   const row = await env.DB.prepare("SELECT image FROM avatars WHERE user_id = ?").bind(id).first();
   if (!row || !row.image) return new Response("Not found", { status: 404 });
+  if (env.MEDIA) await mediaPut(env, "avatar", id, row.image).catch(() => {});
   return dataUrlResponse(row.image);
+}
+
+/* Media lives in a second D1 database (binding MEDIA). The main database
+   keeps only a flag. If the binding is not there, the old columns are used. */
+let mediaReady = false;
+async function ensureMedia(env) {
+  if (!env.MEDIA || mediaReady) return !!env.MEDIA;
+  await env.MEDIA.batch([
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS post_images (
+       post_id TEXT NOT NULL, idx INTEGER NOT NULL, image TEXT NOT NULL,
+       PRIMARY KEY (post_id, idx))`),
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS avatars (
+       user_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS feedback_images (
+       feedback_id TEXT PRIMARY KEY, image TEXT NOT NULL)`),
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS gif_cache (
+       cache_key TEXT PRIMARY KEY, body TEXT NOT NULL, created_at INTEGER NOT NULL)`),
+  ]);
+  mediaReady = true;
+  return true;
+}
+
+async function mediaGet(env, kind, key, idx = 0) {
+  if (!(await ensureMedia(env))) return null;
+  if (kind === "post") {
+    const r = await env.MEDIA.prepare("SELECT image FROM post_images WHERE post_id = ? AND idx = ?").bind(key, idx).first();
+    return r ? r.image : null;
+  }
+  if (kind === "avatar") {
+    const r = await env.MEDIA.prepare("SELECT image FROM avatars WHERE user_id = ?").bind(key).first();
+    return r ? r.image : null;
+  }
+  const r = await env.MEDIA.prepare("SELECT image FROM feedback_images WHERE feedback_id = ?").bind(key).first();
+  return r ? r.image : null;
+}
+
+async function mediaPut(env, kind, key, image, idx = 0) {
+  if (!(await ensureMedia(env))) return false;
+  if (kind === "post") {
+    await env.MEDIA.prepare(
+      `INSERT INTO post_images (post_id, idx, image) VALUES (?, ?, ?)
+       ON CONFLICT(post_id, idx) DO UPDATE SET image = excluded.image`
+    ).bind(key, idx, image).run();
+  } else if (kind === "avatar") {
+    await env.MEDIA.prepare(
+      `INSERT INTO avatars (user_id, image, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+    ).bind(key, image, Date.now()).run();
+  } else {
+    await env.MEDIA.prepare(
+      `INSERT INTO feedback_images (feedback_id, image) VALUES (?, ?)
+       ON CONFLICT(feedback_id) DO UPDATE SET image = excluded.image`
+    ).bind(key, image).run();
+  }
+  return true;
+}
+
+async function mediaDeletePost(env, postId) {
+  if (!(await ensureMedia(env))) return;
+  await env.MEDIA.prepare("DELETE FROM post_images WHERE post_id = ?").bind(postId).run();
 }
 
 function dataUrlResponse(image) {
@@ -879,6 +964,16 @@ async function searchGifs(request, env) {
   upstream.searchParams.set("offset", String(page * 24));
   upstream.searchParams.set("rating", "g");
   upstream.searchParams.set("lang", "en");
+  const cacheKey = (q || word) + "|" + page;
+  const hasMedia = await ensureMedia(env);
+  if (hasMedia) {
+    const hit = await env.MEDIA.prepare("SELECT body FROM gif_cache WHERE cache_key = ? AND created_at > ?")
+      .bind(cacheKey, Date.now() - 600000).first().catch(() => null);
+    if (hit && hit.body) {
+      try { return new Response(hit.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=300" } }); }
+      catch (e) { /* use the live answer below */ }
+    }
+  }
   let payload;
   try {
     const res = await fetch(upstream.href, {
@@ -912,7 +1007,14 @@ async function searchGifs(request, env) {
       };
     })
     .filter(Boolean);
-  return json({ results, page }, 200, { "cache-control": "private, max-age=300" });
+  const out = JSON.stringify({ results, page });
+  if (hasMedia) {
+    await env.MEDIA.prepare(
+      `INSERT INTO gif_cache (cache_key, body, created_at) VALUES (?, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET body = excluded.body, created_at = excluded.created_at`
+    ).bind(cacheKey, out.slice(0, 900000), Date.now()).run().catch(() => {});
+  }
+  return new Response(out, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=300" } });
 }
 
 const REPORT_REASONS = ["Spam", "Hate or bullying", "Violence or threats", "Sexual content", "Scam or fake", "Other"];
@@ -1033,8 +1135,11 @@ async function feedbackList(env) {
 }
 
 async function feedbackImage(env, id) {
+  const fromMedia = await mediaGet(env, "feedback", id);
+  if (fromMedia) return dataUrlResponse(fromMedia);
   const row = await env.DB.prepare("SELECT image FROM feedback WHERE id = ?").bind(id).first();
   if (!row || !row.image) return new Response("Not found", { status: 404 });
+  if (env.MEDIA) await mediaPut(env, "feedback", id, row.image).catch(() => {});
   return dataUrlResponse(row.image);
 }
 
@@ -1048,8 +1153,11 @@ async function sendFeedback(request, env, user) {
     if (image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
   }
 
+  const fid = crypto.randomUUID();
+  const useMedia = !!(await ensureMedia(env));
+  if (useMedia && image) await mediaPut(env, "feedback", fid, image).catch(() => {});
   await env.DB.prepare("INSERT INTO feedback (id, user_id, text, image, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), user.id, text, image, Date.now())
+    .bind(fid, user.id, text, useMedia && image ? "media" : image, Date.now())
     .run();
 
   const staffRows = await env.DB.prepare("SELECT id, username, name FROM users").all();
