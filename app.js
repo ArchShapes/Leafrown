@@ -14,13 +14,14 @@ const EMPTY_DATA = {
   friends: [],
   notifications: [],
   feedback: [],
-  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, allowPosts: true, desktopNotifications: true },
+  reports: [],
+  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
 let editingProfile = false;
-let draft = { image: null, caption: "" };
+let draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
 let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
@@ -128,6 +129,7 @@ const ICON_PATHS = {
   chevronUp: '<path d="M6 14.5l6-6 6 6"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5.2-4.6 3.4 2.9 3-2.5 4.9 4.6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12.5l-2.5 4 2.5 4H5"/>',
 };
 
 function icon(name) {
@@ -249,18 +251,30 @@ function postById(id) {
   return data.posts.find((p) => p.id === id) || null;
 }
 
-/* Hide posts: a person who hides posts shows none of their posts to others.
-   The owner still sees them. Staff still see them. */
-function postsHidden(authorId) {
-  const author = userById(authorId);
-  if (!author) return true;
-  const viewer = data.user;
-  if (viewer && (viewer.id === authorId || viewer.staff)) return false;
-  return author.allowPosts === false;
+/* Each post decides its own comments, GIFs and followers-only rule.
+   The viewer setting hideComments only hides comments for that viewer. */
+function commentAllowed(post, viewer) {
+  if (!post || !viewer) return false;
+  if (post.userId === viewer.id) return true;
+  if (post.allowComments === false) return false;
+  if (post.followersOnly && !followingInfo(post.userId)) return false;
+  return true;
 }
 
-function postVisible(post) {
-  return !!post && !postsHidden(post.userId);
+function postGifsAllowed(post) {
+  return !post || post.allowGifs !== false;
+}
+
+/* The signed-in person's own row in the users list (has the viewer settings). */
+function viewerRow() {
+  const user = me();
+  if (!user) return null;
+  return (data.users || []).find((u) => u.id === user.id) || user;
+}
+
+function viewerHidesComments() {
+  const row = viewerRow();
+  return !!(row && row.hideComments);
 }
 
 let toastTimer = 0;
@@ -414,6 +428,7 @@ function route() {
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
+  if (name === "reports") return { name: "reports" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
@@ -538,7 +553,7 @@ async function submitAuth(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, caption: "" };
+    draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -969,9 +984,65 @@ function gifPicker(owner) {
   return entry;
 }
 
+const REPORT_REASONS = ["Spam", "Hate or bullying", "Violence or threats", "Sexual content", "Scam or fake", "Other"];
+
+function reportDialog(target) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let chosen = "";
+    const reasonGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Report reason" });
+    const sendButton = el("button", { class: "btn danger", type: "button", text: "Send report", disabled: true });
+    const cancelButton = el("button", { class: "btn", type: "button", text: "Cancel" });
+    for (const reason of REPORT_REASONS) {
+      const input = el("input", {
+        type: "radio", name: "report-reason", value: reason,
+        onchange: () => { chosen = reason; sendButton.disabled = false; },
+      });
+      reasonGroup.append(
+        el("label", { class: "set-opt" }, input,
+          el("span", { class: "set-opt-name", text: reason }))
+      );
+    }
+    const dialog = el(
+      "div",
+      { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Report" },
+      el("h2", { class: "modal-title", text: "Report" }),
+      el("p", { class: "modal-body", text: "Pick a reason. Staff will see it in Settings > Reports." }),
+      reasonGroup,
+      el("div", { class: "modal-actions" }, cancelButton, sendButton)
+    );
+    const back = el("div", { class: "modal-back" }, dialog);
+    const close = (value) => {
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      resolve(value);
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(false); };
+    cancelButton.onclick = () => close(false);
+    back.onclick = (event) => { if (event.target === back) close(false); };
+    sendButton.onclick = async () => {
+      if (!chosen) return;
+      spin(sendButton, true);
+      try {
+        await api("/reports", { method: "POST", body: { kind: target.kind, postId: target.postId || null, commentId: target.commentId || null, reason: chosen } });
+      } catch (err) {
+        spin(sendButton, false);
+        toast(err.message);
+        return;
+      }
+      toast("Report sent. Thank you.");
+      close(true);
+    };
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    cancelButton.focus();
+  });
+}
+
 function postCard(post, viewer, alwaysOpen = false) {
   const author = userById(post.userId);
-  if (!author || !postVisible(post)) return el("div");
+  if (!author) return el("div");
   const likes = data.likes[post.id] || [];
   const liked = likes.includes(viewer.id);
   const dislikes = (data.dislikes || {})[post.id] || [];
@@ -1004,6 +1075,16 @@ function postCard(post, viewer, alwaysOpen = false) {
 
   if (post.caption) {
     card.append(el("div", { class: "post-body" }, el("p", { class: "post-text", text: post.caption })));
+  }
+
+  if (post.tags && post.tags.length) {
+    card.append(
+      el(
+        "div",
+        { class: "post-tags" },
+        ...post.tags.map((tag) => el("span", { class: "post-tag", text: "#" + tag }))
+      )
+    );
   }
 
   if (post.imageUrl) {
@@ -1088,6 +1169,16 @@ function postCard(post, viewer, alwaysOpen = false) {
         onclick: () => deletePost(post.id),
       }, icon("trash"))
     );
+  } else {
+    actions.append(
+      el("button", {
+        class: "act spacer",
+        type: "button",
+        title: "Report post",
+        "aria-label": "Report post",
+        onclick: () => reportDialog({ kind: "post", postId: post.id }),
+      }, icon("flag"))
+    );
   }
 
   card.append(actions);
@@ -1097,11 +1188,12 @@ function postCard(post, viewer, alwaysOpen = false) {
     const top = comments.filter((c) => !c.parentId);
     if (top.length) {
       for (const comment of top) box.append(commentThread(post, comment, comments));
-    } else if (author.allowComments || author.id === viewer.id) {
+    } else if (commentAllowed(post, viewer)) {
       box.append(el("div", { class: "comment muted", text: "No comments yet." }));
     }
 
-    if (!author.allowComments && author.id !== viewer.id) {
+    const hiddenForViewer = author.id !== viewer.id && viewerHidesComments();
+    if (hiddenForViewer || !commentAllowed(post, viewer)) {
       box.append(el("div", { class: "comment muted", text: "Comments are turned off for this post." }));
       card.append(box);
       return card;
@@ -1151,6 +1243,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         addComment(post.id, text, null, gif)
       );
     };
+    if (!postGifsAllowed(post)) picker.button.hidden = true;
     box.append(
       el("div", { class: "gif-wrap" },
         picker.panel,
@@ -1254,7 +1347,8 @@ function openCommentsModal(postId) {
     scroller.scrollTop = keep;
   };
 
-  const canComment = author && (author.allowComments || author.id === viewer.id);
+  const viewerHides = author && author.id !== viewer.id && viewerHidesComments();
+  const canComment = author && commentAllowed(post, viewer) && !viewerHides;
   let footer;
   if (canComment) {
     const input = el("input", {
@@ -1264,6 +1358,7 @@ function openCommentsModal(postId) {
       "aria-label": "Write a comment",
     });
     const picker = gifPicker("modal:" + postId);
+    if (!postGifsAllowed(post)) picker.button.hidden = true;
     const preview = el("div", { class: "gif-preview", hidden: true });
     const paintPreview = () => {
       const chosen = picker.chosen();
@@ -1319,6 +1414,8 @@ function openCommentsModal(postId) {
       ),
       preview
     );
+  } else if (viewerHides && commentAllowed(post, viewer)) {
+    footer = el("div", { class: "comments-foot comments-off", text: "You hid comments. Turn it off in Settings > Preferences." });
   } else {
     footer = el("div", { class: "comments-foot comments-off", text: "Comments are turned off for this post." });
   }
@@ -1371,6 +1468,7 @@ function commentItem(comment, post) {
   const likeLabel = liked ? "Unlike comment" : "Like comment";
   const dislikeLabel = disliked ? "Remove dislike" : "Dislike comment";
 
+  const canReportComment = !!viewer && comment.userId !== viewer.id;
   const meta = el(
     "div",
     { class: "comment-meta" },
@@ -1400,7 +1498,20 @@ function commentItem(comment, post) {
       },
       icon("thumbsDown"),
       dislikes.length ? el("span", { class: "act-count", text: String(dislikes.length) }) : null
-    )
+    ),
+    canReportComment
+      ? el(
+          "button",
+          {
+            class: "comment-act",
+            type: "button",
+            title: "Report comment",
+            "aria-label": "Report comment",
+            onclick: () => reportDialog({ kind: "comment", commentId: comment.id }),
+          },
+          icon("flag")
+        )
+      : null
   );
 
   const bubbleParts = [
@@ -1507,6 +1618,7 @@ function commentThread(post, comment, all, depth = 0) {
       "aria-label": "Write a reply",
     });
     const picker = gifPicker("reply:" + comment.id);
+    if (!postGifsAllowed(post)) picker.button.hidden = true;
     const preview = el("div", { class: "gif-preview", hidden: true });
     const paintPreview = () => {
       const chosen = picker.chosen();
@@ -1584,7 +1696,7 @@ function friendLink(userId) {
 function matchesQuery(post, query) {
   if (!query) return true;
   const author = userById(post.userId);
-  const hay = [post.caption, author?.name, author?.username].filter(Boolean).join(" ").toLowerCase();
+  const hay = [post.caption, author?.name, author?.username, ...(post.tags || [])].filter(Boolean).join(" ").toLowerCase();
   return hay.includes(query);
 }
 
@@ -1917,7 +2029,7 @@ function homeView(user) {
   const feed = el("div");
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
-    const posts = rankPosts(data.posts.filter(postVisible), user).filter((post) => matchesQuery(post, query));
+    const posts = rankPosts(data.posts, user).filter((post) => matchesQuery(post, query));
     feed.replaceChildren(postFeed(user, posts, query));
   };
 
@@ -1942,7 +2054,7 @@ function homeView(user) {
 
 function postView(user, id) {
   const post = postById(id);
-  if (!post || !postVisible(post)) return notFound("This post is not here anymore.");
+  if (!post) return notFound("This post is not here anymore.");
   /* A post link opens the comments popup over the feed. render() opens it. */
   return homeView(user);
 }
@@ -2221,6 +2333,28 @@ function createView(user) {
     },
   });
 
+  card.append(
+    el(
+      "div",
+      {},
+      el("label", { class: "label", for: "caption", text: "Caption" }),
+      el(
+        "textarea",
+        {
+          class: "field",
+          id: "caption",
+          maxlength: "800",
+          placeholder: "Write something…",
+          oninput: (event) => {
+            draft.caption = event.currentTarget.value;
+            syncButton();
+          },
+        },
+        draft.caption
+      )
+    )
+  );
+
   if (draft.image) {
     card.append(
       el(
@@ -2255,21 +2389,25 @@ function createView(user) {
     el(
       "div",
       {},
-      el("label", { class: "label", for: "caption", text: "Caption" }),
-      el(
-        "textarea",
-        {
-          class: "field",
-          id: "caption",
-          maxlength: "800",
-          placeholder: "Write something…",
-          oninput: (event) => {
-            draft.caption = event.currentTarget.value;
-            syncButton();
-          },
-        },
-        draft.caption
-      )
+      el("label", { class: "label", for: "tags", text: "Tags" }),
+      el("input", {
+        class: "field",
+        id: "tags",
+        maxlength: "120",
+        placeholder: "funny, cats, art",
+        value: draft.tags || null,
+        oninput: (event) => { draft.tags = event.currentTarget.value; },
+        "aria-label": "Tags",
+      }),
+      el("p", { class: "notice", text: "Up to 5 tags. Separate them with commas." })
+    ),
+    el(
+      "div",
+      { class: "post-options" },
+      el("span", { class: "label", text: "For this post" }),
+      checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
+      checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Followers only can comment")
     )
   );
 
@@ -2300,13 +2438,23 @@ function createView(user) {
     if (!draft.image && !caption) return;
     spin(submit, true);
     try {
-      await api("/posts", { method: "POST", body: { caption, image: draft.image } });
+      await api("/posts", {
+        method: "POST",
+        body: {
+          caption,
+          image: draft.image,
+          tags: draft.tags || "",
+          allowComments: draft.allowComments,
+          allowGifs: draft.allowGifs,
+          followersOnly: draft.followersOnly,
+        },
+      });
     } catch (err) {
       spin(submit, false);
       toast(err.message);
       return;
     }
-    draft = { image: null, caption: "" };
+    draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Posted.");
     go("#/home");
     await reload();
@@ -2396,7 +2544,11 @@ function settingsView() {
   const saveSettings = async (patch, message) => {
     try {
       const result = await api("/settings", { method: "PATCH", body: patch });
-      if (result?.settings) data.settings = result.settings;
+      if (result?.settings) {
+        data.settings = result.settings;
+        const row = (data.users || []).find((u) => me() && u.id === me().id);
+        if (row) row.hideComments = !!result.settings.hideComments;
+      }
     } catch (err) {
       toast(err.message);
       return;
@@ -2550,14 +2702,12 @@ function settingsView() {
   wrap.append(feedbackCard);
 
   parentCard.append(
+    el("p", { class: "notice", text: "These rules are for your account only. They do not change other people's posts." }),
     el(
       "div",
       { class: "set-options" },
-      toggleRow("Hide comments", "People cannot comment on your posts", !settings.allowComments, (on) =>
-        saveSettings({ allowComments: !on }, on ? "Comments are hidden." : "Comments are shown.")
-      ),
-      toggleRow("Hide posts", "People cannot see your posts", !settings.allowPosts, (on) =>
-        saveSettings({ allowPosts: !on }, on ? "Posts are hidden." : "Posts are shown.")
+      toggleRow("Hide comments", "You cannot view or add comments on any post", settings.hideComments, (on) =>
+        saveSettings({ hideComments: on }, on ? "Comments are hidden for you." : "Comments are shown for you.")
       )
     )
   );
@@ -2578,6 +2728,46 @@ function settingsView() {
     )
   );
   wrap.append(prefCard);
+
+  if (me() && me().staff) {
+    const reportCard = el("div", { class: "card set-card" });
+    reportCard.append(el("h2", { class: "section-title", text: "Reports" }));
+    const reports = data.reports || [];
+    if (!reports.length) {
+      reportCard.append(el("p", { class: "notice", text: "No reports yet." }));
+    } else {
+      const list = el("div", { class: "report-list" });
+      for (const report of reports) {
+        const reporter = userById(report.reporterId);
+        const targetUser = userById(report.kind === "post" ? report.postUserId : report.commentUserId);
+        const targetText = report.kind === "post"
+          ? (report.postCaption ? "\u201c" + report.postCaption + "\u201d" : "a post with no text")
+          : (report.commentText ? "\u201c" + report.commentText + "\u201d" : report.commentGifUrl ? "a GIF comment" : "a comment");
+        const openHref = report.kind === "post" && report.postId ? "#/post/" + encodeURIComponent(report.postId) : null;
+        list.append(
+          el(
+            "div",
+            { class: "report-row" },
+            el("span", { class: "report-reason", text: report.reason }),
+            el(
+              "div",
+              { class: "report-main" },
+              el("p", { class: "alert-text" },
+                reporter ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(reporter.username), text: reporter.name }) : "Someone",
+                " reported ",
+                targetUser ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(targetUser.username), text: targetUser.name }) : "someone",
+                "'s " + report.kind + ": " + targetText
+              ),
+              el("div", { class: "sub", text: timeAgo(report.createdAt) }),
+              openHref ? el("a", { class: "link-btn", href: openHref, text: "Open " + report.kind }) : null
+            )
+          )
+        );
+      }
+      reportCard.append(list);
+    }
+    wrap.append(reportCard);
+  }
   return wrap;
 }
 
@@ -2783,6 +2973,12 @@ function sidebar(user) {
       name: "comment",
       active: current.name === "feedback",
     });
+    items.push({
+      href: "#/settings",
+      label: "Reports",
+      name: "flag",
+      active: current.name === "reports",
+    });
   }
 
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
@@ -2907,6 +3103,10 @@ function viewFor(user) {
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
+  if (current.name === "reports") {
+    if (!user.staff) return notFound("This page is for the team.");
+    return settingsView(user);
+  }
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);

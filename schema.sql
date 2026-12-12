@@ -28,11 +28,25 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS posts (
-  id         TEXT PRIMARY KEY,
-  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  caption    TEXT NOT NULL DEFAULT '',
-  image      TEXT,
-  created_at INTEGER NOT NULL
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  caption        TEXT NOT NULL DEFAULT '',
+  tags           TEXT NOT NULL DEFAULT '',
+  allow_comments INTEGER NOT NULL DEFAULT 1,
+  allow_gifs     INTEGER NOT NULL DEFAULT 1,
+  followers_only INTEGER NOT NULL DEFAULT 0,
+  image          TEXT,
+  created_at     INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id          TEXT PRIMARY KEY,
+  reporter_id TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  post_id     TEXT,
+  comment_id  TEXT,
+  reason      TEXT NOT NULL,
+  created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS posts_user ON posts(user_id, created_at DESC);
@@ -110,6 +124,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   allow_friends         INTEGER NOT NULL DEFAULT 1,
   hide_from_search      INTEGER NOT NULL DEFAULT 0,
   allow_posts           INTEGER NOT NULL DEFAULT 1,
+  hide_comments         INTEGER NOT NULL DEFAULT 0,
   desktop_notifications INTEGER NOT NULL DEFAULT 1
 );
 

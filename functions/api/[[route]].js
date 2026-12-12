@@ -197,6 +197,20 @@ async function ensureSchema(env) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN pronouns TEXT NOT NULL DEFAULT ''").run();
   }
 
+  const postColumns = await columnsFor("posts");
+  if (!postColumns.includes("tags")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN tags TEXT NOT NULL DEFAULT ''").run();
+  }
+  if (!postColumns.includes("allow_comments")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN allow_comments INTEGER NOT NULL DEFAULT 1").run();
+  }
+  if (!postColumns.includes("allow_gifs")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN allow_gifs INTEGER NOT NULL DEFAULT 1").run();
+  }
+  if (!postColumns.includes("followers_only")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN followers_only INTEGER NOT NULL DEFAULT 0").run();
+  }
+
   const commentColumns = await columnsFor("comments");
   if (!commentColumns.includes("parent_id")) {
     await env.DB.prepare("ALTER TABLE comments ADD COLUMN parent_id TEXT").run();
@@ -216,6 +230,12 @@ async function ensureSchema(env) {
   }
 
   await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS reports (
+         id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, target_kind TEXT NOT NULL,
+         post_id TEXT, comment_id TEXT, reason TEXT NOT NULL, created_at INTEGER NOT NULL
+       )`
+    ),
     env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS follows (
          follower_id TEXT NOT NULL, followee_id TEXT NOT NULL,
@@ -270,6 +290,9 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("allow_posts")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN allow_posts INTEGER NOT NULL DEFAULT 1").run();
   }
+  if (!settingsColumns.includes("hide_comments")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_comments INTEGER NOT NULL DEFAULT 0").run();
+  }
 
   schemaReady = true;
 }
@@ -278,16 +301,17 @@ async function ensureSchema(env) {
 
 const DEFAULT_SETTINGS = {
   allowComments: 1,
+  hideComments: 0,
   allowFriends: 1,
   hideFromSearch: 0,
-  allowPosts: 1,
   desktopNotifications: 1,
 };
 
 async function settingsFor(env, userId) {
   const row = await env.DB.prepare(
     `SELECT allow_comments AS allowComments, allow_friends AS allowFriends,
-            hide_from_search AS hideFromSearch, allow_posts AS allowPosts,
+            hide_from_search AS hideFromSearch,
+            COALESCE(hide_comments, 0) AS hideComments,
             desktop_notifications AS desktopNotifications
        FROM user_settings WHERE user_id = ?`
   )
@@ -328,15 +352,17 @@ async function buildState(env, user) {
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
               COALESCE(s.allow_comments, 1) AS allowComments,
-              COALESCE(s.hide_from_search, 0) AS hideFromSearch,
-              COALESCE(s.allow_posts, 1) AS allowPosts
+              COALESCE(s.hide_comments, 0) AS hideComments,
+              COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
         ORDER BY u.created_at`
     ).all(),
     env.DB.prepare(
-      `SELECT id, user_id AS userId, caption, created_at AS createdAt, (image IS NOT NULL) AS hasImage
+      `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
+              allow_gifs AS allowGifs, followers_only AS followersOnly,
+              created_at AS createdAt, (image IS NOT NULL) AS hasImage
          FROM posts ORDER BY created_at DESC`
     ).all(),
     env.DB.prepare(
@@ -399,13 +425,17 @@ async function buildState(env, user) {
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
       staff: isStaff(u),
       allowComments: !!u.allowComments,
-      allowPosts: !!u.allowPosts,
+      hideComments: !!u.hideComments,
       hidden: !!u.hideFromSearch,
     })),
     posts: (posts.results || []).map((p) => ({
       id: p.id,
       userId: p.userId,
       caption: p.caption,
+      tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
+      allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
+      allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
+      followersOnly: !!p.followersOnly,
       createdAt: p.createdAt,
       imageUrl: p.hasImage ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
     })),
@@ -424,11 +454,12 @@ async function buildState(env, user) {
     })),
     notifications: (notifications.results || []).map((n) => ({ ...n, read: !!n.read })),
     feedback: user.staff ? await feedbackList(env) : [],
+    reports: user.staff ? await reportList(env) : [],
     settings: {
       allowComments: !!settings.allowComments,
+      hideComments: !!settings.hideComments,
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
-      allowPosts: !!settings.allowPosts,
       desktopNotifications: !!settings.desktopNotifications,
     },
   };
@@ -594,6 +625,18 @@ async function createPost(request, env, user) {
   if (!body) return fail("Send the post.");
   const caption = String(body.caption || "").trim().slice(0, 800);
   const image = typeof body.image === "string" && body.image ? body.image : null;
+  /* Tags: free text, comma separated. Clean each one: letters, numbers, _ and -. */
+  const cleanTag = (raw) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^#+/, "")
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 30);
+  const tags = [...new Set((Array.isArray(body.tags) ? body.tags.join(",") : String(body.tags || "")).split(",").map(cleanTag).filter(Boolean))].slice(0, 5);
+  const allowComments = body.allowComments === undefined ? true : !!body.allowComments;
+  const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
+  const followersOnly = !!body.followersOnly;
 
   if (!caption && !image) return fail("Add a photo or some text.");
   if (image) {
@@ -602,8 +645,10 @@ async function createPost(request, env, user) {
   }
 
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO posts (id, user_id, caption, image, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, user.id, caption, image, Date.now())
+  await env.DB.prepare(
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, image, Date.now())
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
@@ -813,19 +858,66 @@ async function searchGifs(request, env) {
   return json({ results, page }, 200, { "cache-control": "private, max-age=60" });
 }
 
+const REPORT_REASONS = ["Spam", "Hate or bullying", "Violence or threats", "Sexual content", "Scam or fake", "Other"];
+
+async function createReport(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the report.");
+  const kind = body.kind === "comment" ? "comment" : "post";
+  const reason = String(body.reason || "").trim().slice(0, 60);
+  if (!REPORT_REASONS.includes(reason)) return fail("Pick a reason for this report.");
+  if (kind === "post") {
+    const post = await env.DB.prepare("SELECT id, user_id AS userId FROM posts WHERE id = ?").bind(String(body.postId || "")).first();
+    if (!post) return fail("This post is not here anymore.", 404);
+    if (post.userId === user.id) return fail("You cannot report your own post.");
+    await env.DB.prepare(
+      "INSERT INTO reports (id, reporter_id, target_kind, post_id, comment_id, reason, created_at) VALUES (?, ?, 'post', ?, NULL, ?, ?)"
+    ).bind(crypto.randomUUID(), user.id, post.id, reason, Date.now()).run();
+  } else {
+    const comment = await env.DB.prepare("SELECT id, user_id AS userId FROM comments WHERE id = ?").bind(String(body.commentId || "")).first();
+    if (!comment) return fail("This comment is not here anymore.", 404);
+    if (comment.userId === user.id) return fail("You cannot report your own comment.");
+    await env.DB.prepare(
+      "INSERT INTO reports (id, reporter_id, target_kind, post_id, comment_id, reason, created_at) VALUES (?, ?, 'comment', NULL, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), user.id, comment.id, reason, Date.now()).run();
+  }
+  return json({ ok: true });
+}
+
+async function reportList(env) {
+  const rows = await env.DB.prepare(
+    `SELECT r.id, r.reporter_id AS reporterId, r.target_kind AS kind, r.post_id AS postId,
+            r.comment_id AS commentId, r.reason, r.created_at AS createdAt,
+            p.caption AS postCaption, p.user_id AS postUserId,
+            c.text AS commentText, c.user_id AS commentUserId, c.gif_url AS commentGifUrl
+       FROM reports r
+       LEFT JOIN posts p ON p.id = r.post_id
+       LEFT JOIN comments c ON c.id = r.comment_id
+      ORDER BY r.created_at DESC LIMIT 200`
+  ).all();
+  return rows.results || [];
+}
+
 async function addComment(request, env, user, postId) {
   const body = await readJson(request);
   const text = String(body?.text || "").trim().slice(0, 500);
   const gifUrl = safeGifUrl(body?.gifUrl);
   if (!text && !gifUrl) return fail("Write a comment first.");
 
-  const post = await env.DB.prepare("SELECT id, user_id AS userId FROM posts WHERE id = ?").bind(postId).first();
+  const post = await env.DB.prepare(
+    "SELECT id, user_id AS userId, allow_comments AS allowComments, allow_gifs AS allowGifs, followers_only AS followersOnly FROM posts WHERE id = ?"
+  ).bind(postId).first();
   if (!post) return fail("This post is not here anymore.", 404);
 
   if (post.userId !== user.id) {
-    const ownerSettings = await settingsFor(env, post.userId);
-    if (!ownerSettings.allowComments) return fail("Comments are turned off for this post.", 403);
+    if (post.allowComments === 0) return fail("Comments are turned off for this post.", 403);
+    if (post.followersOnly === 1) {
+      const followingOwner = await env.DB.prepare("SELECT follower_id FROM follows WHERE follower_id = ? AND followee_id = ?")
+        .bind(user.id, post.userId).first();
+      if (!followingOwner) return fail("Only followers can comment on this post.", 403);
+    }
   }
+  if (gifUrl && post.allowGifs === 0) return fail("GIFs are turned off for this post.", 403);
 
   let parentId = null;
   let parentAuthor = null;
@@ -1012,24 +1104,25 @@ async function updateSettings(request, env, user) {
   const current = await settingsFor(env, user.id);
   const next = {
     allowComments: body.allowComments === undefined ? !!current.allowComments : !!body.allowComments,
+    hideComments: body.hideComments === undefined ? !!current.hideComments : !!body.hideComments,
     allowFriends: body.allowFriends === undefined ? !!current.allowFriends : !!body.allowFriends,
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
-    allowPosts: body.allowPosts === undefined ? !!current.allowPosts : !!body.allowPosts,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
   };
 
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, desktop_notifications)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, desktop_notifications)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
        hide_from_search = excluded.hide_from_search,
        allow_posts = excluded.allow_posts,
+       hide_comments = excluded.hide_comments,
        desktop_notifications = excluded.desktop_notifications`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, next.allowPosts ? 1 : 0, next.desktopNotifications ? 1 : 0)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.desktopNotifications ? 1 : 0)
     .run();
 
   return json({ settings: next });
@@ -1070,7 +1163,7 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
-          settings: { allowComments: true, allowFriends: true, hideFromSearch: false, allowPosts: true, desktopNotifications: true },
+          settings: { allowComments: true, hideComments: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
         });
       }
       return json(await buildState(env, user));
@@ -1171,6 +1264,11 @@ export async function onRequest(context) {
     if (path === "/notifications/read" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await readNotifications(env, user);
+    }
+
+    if (path === "/reports" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await createReport(request, env, user);
     }
 
     if (path === "/feedback" && method === "POST") {

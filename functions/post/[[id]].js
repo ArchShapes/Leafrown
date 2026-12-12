@@ -85,7 +85,7 @@ export async function onRequest(context) {
   try {
     row = await env.DB.prepare(
       `SELECT p.caption, (p.image IS NOT NULL) AS hasImage,
-              u.name AS authorName, u.username, COALESCE(s.allow_posts, 1) AS allowPosts
+              u.name AS authorName, u.username
          FROM posts p JOIN users u ON u.id = p.user_id
          LEFT JOIN user_settings s ON s.user_id = u.id
         WHERE p.id = ?`
@@ -96,7 +96,7 @@ export async function onRequest(context) {
     row = null;
   }
 
-  if (!row || !row.allowPosts) {
+  if (!row) {
     return html(
       embedPage({
         title: "Leafrown",
