@@ -296,6 +296,28 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("hide_comments")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_comments INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!settingsColumns.includes("filter_words")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN filter_words INTEGER NOT NULL DEFAULT 1").run();
+  }
+  if (!settingsColumns.includes("hide_filtered_words")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_filtered_words INTEGER NOT NULL DEFAULT 0").run();
+  }
+
+  await env.DB.batch([
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_user ON posts(user_id, created_at DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS comments_post ON comments(post_id, created_at)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS comments_parent ON comments(parent_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS follows_followee ON follows(followee_id, follower_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS friendships_from ON friendships(from_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS friendships_to ON friendships(to_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS post_likes_user ON post_likes(user_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS post_dislikes_user ON post_dislikes(user_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS comment_likes_user ON comment_likes(user_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS comment_dislikes_user ON comment_dislikes(user_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_created ON reports(created_at DESC)"),
+  ]);
 
   schemaReady = true;
 }
@@ -305,6 +327,8 @@ async function ensureSchema(env) {
 const DEFAULT_SETTINGS = {
   allowComments: 1,
   hideComments: 0,
+  filterWords: 1,
+  hideFilteredWords: 0,
   allowFriends: 1,
   hideFromSearch: 0,
   desktopNotifications: 1,
@@ -315,6 +339,8 @@ async function settingsFor(env, userId) {
     `SELECT allow_comments AS allowComments, allow_friends AS allowFriends,
             hide_from_search AS hideFromSearch,
             COALESCE(hide_comments, 0) AS hideComments,
+            COALESCE(filter_words, 1) AS filterWords,
+            COALESCE(hide_filtered_words, 0) AS hideFilteredWords,
             desktop_notifications AS desktopNotifications
        FROM user_settings WHERE user_id = ?`
   )
@@ -374,14 +400,16 @@ async function buildState(env, user) {
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
-         FROM posts ORDER BY created_at DESC`
+         FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
     env.DB.prepare(
       `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt
-         FROM comments ORDER BY created_at`
+         FROM comments
+         WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200)
+         ORDER BY created_at`
     ).all(),
-    env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_likes").all(),
-    env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_dislikes").all(),
+    env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_likes WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200)").all(),
+    env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_dislikes WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200)").all(),
     env.DB.prepare("SELECT followee_id AS userId, notify FROM follows WHERE follower_id = ?")
       .bind(user.id)
       .all(),
@@ -399,8 +427,8 @@ async function buildState(env, user) {
       .bind(user.id)
       .all(),
     settingsFor(env, user.id),
-    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_likes").all(),
-    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes").all(),
+    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200))").all(),
+    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200))").all(),
   ]);
 
   const likeMap = {};
@@ -470,6 +498,8 @@ async function buildState(env, user) {
     settings: {
       allowComments: !!settings.allowComments,
       hideComments: !!settings.hideComments,
+      filterWords: settings.filterWords === undefined ? true : !!settings.filterWords,
+      hideFilteredWords: !!settings.hideFilteredWords,
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
@@ -841,7 +871,8 @@ async function searchGifs(request, env) {
   /* No search text: still show GIFs. Giphy needs a word, so pick a random
      fun word each time. The picker looks new on every open. */
   const words = ["funny", "happy", "love", "wow", "cute", "dance", "celebrate", "yes"];
-  upstream.searchParams.set("q", q || words[Math.floor(Math.random() * words.length)]);
+  const word = words[Math.floor(Date.now() / 600000) % words.length];
+  upstream.searchParams.set("q", q || word);
   upstream.searchParams.set("limit", "24");
   /* Page number from the app. Scrolling loads the next page. */
   const page = Math.min(20, Math.max(0, Math.floor(Number(url.searchParams.get("page")) || 0)));
@@ -850,7 +881,10 @@ async function searchGifs(request, env) {
   upstream.searchParams.set("lang", "en");
   let payload;
   try {
-    const res = await fetch(upstream.href, { headers: { accept: "application/json" } });
+    const res = await fetch(upstream.href, {
+      headers: { accept: "application/json" },
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
     if (!res.ok) return fail("GIF search did not work. Try again.", 502);
     payload = await res.json();
   } catch (err) {
@@ -860,10 +894,11 @@ async function searchGifs(request, env) {
     .map((item) => {
       /* downsized is the small, fast one. Its real size keeps the true
          shape. Do not force a box on it. */
-      const small = item.images?.downsized || item.images?.fixed_width;
+      const small = item.images?.fixed_width_small || item.images?.fixed_width || item.images?.downsized_small || item.images?.downsized;
+      const posted = item.images?.fixed_height_downsized || item.images?.downsized || item.images?.fixed_width;
       const original = item.images?.original;
       const imageUrl = safeGifUrl(small?.url) || safeGifUrl(original?.url);
-      const gifUrl = safeGifUrl(original?.url) || imageUrl;
+      const gifUrl = safeGifUrl(posted?.url) || imageUrl;
       if (!imageUrl || !gifUrl) return null;
       const w = Number(small?.width) || Number(original?.width) || 200;
       const h = Number(small?.height) || Number(original?.height) || 200;
@@ -877,7 +912,7 @@ async function searchGifs(request, env) {
       };
     })
     .filter(Boolean);
-  return json({ results, page }, 200, { "cache-control": "private, max-age=60" });
+  return json({ results, page }, 200, { "cache-control": "private, max-age=300" });
 }
 
 const REPORT_REASONS = ["Spam", "Hate or bullying", "Violence or threats", "Sexual content", "Scam or fake", "Other"];
@@ -1115,6 +1150,15 @@ async function removeFriend(env, user, id) {
   return json({ ok: true });
 }
 
+async function notificationsList(env, user) {
+  const rows = await env.DB.prepare(
+    `SELECT id, actor_id AS actorId, kind, post_id AS postId, comment_id AS commentId,
+            read, created_at AS createdAt
+       FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 60`
+  ).bind(user.id).all();
+  return json({ notifications: (rows.results || []).map((n) => ({ ...n, read: !!n.read })) });
+}
+
 async function readNotifications(env, user) {
   await env.DB.prepare("UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0").bind(user.id).run();
   return json({ ok: true });
@@ -1127,24 +1171,29 @@ async function updateSettings(request, env, user) {
   const next = {
     allowComments: body.allowComments === undefined ? !!current.allowComments : !!body.allowComments,
     hideComments: body.hideComments === undefined ? !!current.hideComments : !!body.hideComments,
+    filterWords: body.filterWords === undefined ? (current.filterWords === undefined ? true : !!current.filterWords) : !!body.filterWords,
+    hideFilteredWords: body.hideFilteredWords === undefined ? !!current.hideFilteredWords : !!body.hideFilteredWords,
     allowFriends: body.allowFriends === undefined ? !!current.allowFriends : !!body.allowFriends,
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
   };
 
+  if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, desktop_notifications)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
        hide_from_search = excluded.hide_from_search,
        allow_posts = excluded.allow_posts,
        hide_comments = excluded.hide_comments,
+       filter_words = excluded.filter_words,
+       hide_filtered_words = excluded.hide_filtered_words,
        desktop_notifications = excluded.desktop_notifications`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.desktopNotifications ? 1 : 0)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0)
     .run();
 
   return json({ settings: next });
@@ -1185,7 +1234,7 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
-          settings: { allowComments: true, hideComments: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
         });
       }
       return json(await buildState(env, user));
@@ -1281,6 +1330,11 @@ export async function onRequest(context) {
     if (answerMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await answerFriend(request, env, user, decodeURIComponent(answerMatch[1]), answerMatch[2] === "accept");
+    }
+
+    if (path === "/notifications" && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      return await notificationsList(env, user);
     }
 
     if (path === "/notifications/read" && method === "POST") {

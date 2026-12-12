@@ -15,7 +15,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
-  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -246,14 +246,24 @@ const SWEAR_WORDS = new Set([
   "bitch","bitches","bitchy","asshole","assholes","bastard","bastards","damn","damned",
   "hell","cunt","cunts","whore","whores","slut","sluts","dick","dicks","cock","cocks",
   "pussy","nigger","niggers","nigga","niggas","faggot","faggots","ass","arse","porn","dildo",
-  "wanker","twat","prick","bollocks"
+  "wanker","twat","prick","bollocks","shithead","dumbass","jackass","smartass","skank",
+  "retard","retarded","rape","rapist","pedophile","pedo","tranny","dyke","kike","spic","chink","gook",
+  "hoe","hoes","motherfuckers","fucktard","clusterfuck","dipshit","horseshit","goddamn","goddamned"
 ]);
 function swearKey(token) {
   return token.toLowerCase().replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e")
     .replace(/4/g,"a").replace(/5/g,"s").replace(/7/g,"t").replace(/@/g,"a").replace(/\$/g,"s");
 }
+function filterOn() {
+  const s = data.settings || {};
+  return !!(s.filterWords || s.hideFilteredWords);
+}
+function filteredLocked() {
+  return !!(data.settings && data.settings.hideFilteredWords);
+}
 function censoredNodes(text) {
   if (!text) return [];
+  if (!filterOn()) return [document.createTextNode(String(text))];
   const nodes = [];
   const parts = String(text).split(/(\s+)/);
   for (const part of parts) {
@@ -263,6 +273,17 @@ function censoredNodes(text) {
     if (m && SWEAR_WORDS.has(swearKey(m[2]))) {
       if (m[1]) nodes.push(document.createTextNode(m[1]));
       const word = m[2];
+      if (filteredLocked()) {
+        const locked = el("span", {
+          class: "censored-word locked",
+          title: "Filtered word",
+          "aria-label": "Filtered word",
+          text: "*".repeat(word.length),
+        });
+        nodes.push(locked);
+        if (m[3]) nodes.push(document.createTextNode(m[3]));
+        continue;
+      }
       const btn = el("button", {
         class: "censored-word", type: "button",
         title: "Tap to view",
@@ -864,6 +885,18 @@ async function sharePost(post) {
 /* One GIF picker, shared by every comment box.
    It searches Giphy through our server, so the key stays on the server. */
 const gifPickerRegistry = new Map();
+const gifResultCache = new Map();
+
+async function fetchGifs(query, page) {
+  const key = (query || "") + "|" + page;
+  if (gifResultCache.has(key)) return gifResultCache.get(key);
+  const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=" + page : "/gifs?page=" + page;
+  const result = await api(path);
+  const results = result.results || [];
+  if (gifResultCache.size > 60) gifResultCache.clear();
+  gifResultCache.set(key, results);
+  return results;
+}
 
 function gifPicker(owner) {
   let entry = gifPickerRegistry.get(owner);
@@ -911,6 +944,8 @@ function gifPicker(owner) {
             src: gif.imageUrl,
             alt: "",
             loading: "lazy",
+            decoding: "async",
+            fetchpriority: "low",
             width: gif.width || undefined,
             height: gif.height || undefined,
           })
@@ -938,10 +973,8 @@ function gifPicker(owner) {
     nextCol = 0;
     status.textContent = "Loading GIFs…";
     try {
-      const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=0" : "/gifs?page=0";
-      const result = await api(path);
+      const results = await fetchGifs(query, 0);
       if (mine !== seq) return;
-      const results = result.results || [];
       if (!results.length) {
         status.textContent = "No GIFs found.";
         return;
@@ -965,10 +998,8 @@ function gifPicker(owner) {
     const next = loadedPage + 1;
     try {
       const query = loadedQuery;
-      const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=" + next : "/gifs?page=" + next;
-      const result = await api(path);
+      const results = await fetchGifs(query, next);
       if (mine !== seq) return;
-      const results = result.results || [];
       if (!results.length) {
         noMore = true;
         return;
@@ -989,7 +1020,7 @@ function gifPicker(owner) {
 
   search.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => load(search.value.trim()), 350);
+    timer = setTimeout(() => load(search.value.trim()), 200);
   });
 
   const button = el(
@@ -1366,8 +1397,7 @@ function openCommentsModal(postId) {
     back.remove();
     if (activeComments && activeComments.back === back) activeComments = null;
     if (previous && previous.focus && document.contains(previous)) previous.focus();
-    /* Opened from a post link: close goes back to the feed. */
-    if (route().name === "post" && route().id === postId) go("#/home");
+
   };
 
   /* A question box opened from here (delete) sits on top and takes Escape first. */
@@ -1478,7 +1508,7 @@ function openCommentsModal(postId) {
       preview
     );
   } else if (viewerHides && commentAllowed(post, viewer)) {
-    footer = el("div", { class: "comments-foot comments-off", text: "You hid comments. Turn it off in Settings > Preferences." });
+    footer = el("div", { class: "comments-foot comments-off", text: "You hid comments. Turn it off in Settings > Parental Controls." });
   } else {
     footer = el("div", { class: "comments-foot comments-off", text: "Comments are turned off for this post." });
   }
@@ -1596,6 +1626,7 @@ function commentItem(comment, post) {
         src: comment.gifUrl,
         alt: "GIF",
         loading: "lazy",
+        decoding: "async",
       })
     : null;
 
@@ -1911,8 +1942,10 @@ function checkNewNotifications() {
 }
 
 async function pollNotifications() {
+  if (document.hidden || !me()) return;
   try {
-    await refresh();
+    const result = await api("/notifications");
+    if (result && Array.isArray(result.notifications)) data.notifications = result.notifications;
   } catch (err) {
     return;
   }
@@ -2132,8 +2165,10 @@ function homeView(user) {
 function postView(user, id) {
   const post = postById(id);
   if (!post) return notFound("This post is not here anymore.");
-  /* A post link opens the comments popup over the feed. render() opens it. */
-  return homeView(user);
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Post" })));
+  wrap.append(postCard(post, user, true));
+  return wrap;
 }
 
 function profileView(viewer, username) {
@@ -2639,7 +2674,11 @@ function settingsView() {
       if (result?.settings) {
         data.settings = result.settings;
         const row = (data.users || []).find((u) => me() && u.id === me().id);
-        if (row) row.hideComments = !!result.settings.hideComments;
+        if (row) {
+          row.hideComments = !!result.settings.hideComments;
+          row.filterWords = !!result.settings.filterWords;
+          row.hideFilteredWords = !!result.settings.hideFilteredWords;
+        }
       }
     } catch (err) {
       toast(err.message);
@@ -2649,16 +2688,17 @@ function settingsView() {
     render();
   };
 
-  const toggleRow = (label, hint, checked, onChange) => {
+  const toggleRow = (label, hint, checked, onChange, disabled = false) => {
     const input = el("input", {
       type: "checkbox",
       class: "check-input",
       checked: checked ? true : null,
+      disabled: disabled ? true : null,
       onchange: (event) => onChange(event.currentTarget.checked),
     });
     return el(
       "label",
-      { class: "set-opt" + (checked ? " on" : "") },
+      { class: "set-opt" + (checked ? " on" : "") + (disabled ? " locked-opt" : "") },
       input,
       el("span", { class: "check-box", "aria-hidden": "true" }),
       el("span", { class: "set-opt-name", text: label }),
@@ -2800,17 +2840,27 @@ function settingsView() {
       { class: "set-options" },
       toggleRow("Hide comments", "You cannot view or add comments on any post", settings.hideComments, (on) =>
         saveSettings({ hideComments: on }, on ? "Comments are hidden for you." : "Comments are shown for you.")
+      ),
+      toggleRow("Disable viewing filtered words", "Filtered words stay as *****. You cannot see them", settings.hideFilteredWords, (on) =>
+        saveSettings({ hideFilteredWords: on }, on ? "Filtered words are hidden. You cannot view them." : "Filtered words can be tapped to view.")
       )
     )
   );
   wrap.append(parentCard);
 
   const prefCard = el("div", { class: "card set-card" });
-  prefCard.append(el("h2", { class: "section-title", text: "Preferences" }));
+  prefCard.append(el("h2", { class: "section-title", text: "Other Preferences" }));
   prefCard.append(
     el(
       "div",
       { class: "set-options" },
+      toggleRow(
+        "Filter possible swears, slurs & more",
+        settings.hideFilteredWords ? "Always on. Parental Controls blocks filtered words" : "Hide swear words and slurs in posts and comments",
+        !!(settings.filterWords || settings.hideFilteredWords),
+        (on) => saveSettings({ filterWords: on }, on ? "Word filter is on." : "Word filter is off."),
+        settings.hideFilteredWords
+      ),
       toggleRow("Allow friend requests", "People can ask to be your friend", settings.allowFriends, (on) =>
         saveSettings({ allowFriends: on }, on ? "Friend requests are on." : "Friend requests are off.")
       ),
@@ -3223,16 +3273,6 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
-  if (
-    current.name === "post" &&
-    postById(current.id) &&
-    !(activeComments && activeComments.postId === current.id)
-  ) {
-    const pid = current.id;
-    setTimeout(() => {
-      if (route().name === "post" && route().id === pid) openCommentsModal(pid);
-    }, 0);
-  }
 }
 
 document.addEventListener("paste", pasteImage);

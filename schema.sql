@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS comments_parent ON comments(parent_id);
+CREATE INDEX IF NOT EXISTS follows_followee ON follows(followee_id, follower_id);
+CREATE INDEX IF NOT EXISTS friendships_from ON friendships(from_id);
+CREATE INDEX IF NOT EXISTS friendships_to ON friendships(to_id);
+CREATE INDEX IF NOT EXISTS reports_created ON reports(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id               TEXT PRIMARY KEY,
@@ -126,6 +131,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   hide_from_search      INTEGER NOT NULL DEFAULT 0,
   allow_posts           INTEGER NOT NULL DEFAULT 1,
   hide_comments         INTEGER NOT NULL DEFAULT 0,
+  filter_words          INTEGER NOT NULL DEFAULT 1,
+  hide_filtered_words   INTEGER NOT NULL DEFAULT 0,
   desktop_notifications INTEGER NOT NULL DEFAULT 1
 );
 
