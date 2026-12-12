@@ -1,10 +1,10 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1254";
+const CACHE = "leafrown-shell-v1255";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=1254",
-  "/app.js?v=1254",
+  "/styles.css?v=1255",
+  "/app.js?v=1255",
   "/favicon.svg",
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -32,6 +32,31 @@ self.addEventListener("fetch", (event) => {
 
   /* Never cache the API. Posts and sign-in must always be fresh. */
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/post/")) return;
+
+  /* GIF images: keep them on this device. A GIF you saw before opens at once. */
+  const isGifImage =
+    url.pathname.endsWith(".gif") ||
+    url.origin === "https://media.giphy.com" ||
+    url.origin === "https://media0.giphy.com" ||
+    url.origin === "https://media1.giphy.com" ||
+    url.origin === "https://media2.giphy.com" ||
+    url.origin === "https://media3.giphy.com" ||
+    url.origin === "https://media4.giphy.com";
+  if (isGifImage && request.destination === "image") {
+    event.respondWith(
+      caches.match(request).then((hit) => {
+        if (hit) return hit;
+        return fetch(request).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
 
   /* Page loads: network first, then the saved shell. */
   if (request.mode === "navigate") {

@@ -59,7 +59,32 @@ async function api(path, options = {}) {
   return payload;
 }
 
+function preloadFirstGifs() {
+  try {
+    const urls = [];
+    for (const post of data.posts || []) {
+      if (post.isGif && post.imageUrl) urls.push(post.imageUrl);
+    }
+    for (const c of data.comments || []) {
+      if (c.gifUrl) urls.push(c.gifUrl);
+    }
+    for (const src of [...new Set(urls)].slice(0, 6)) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.href = src;
+      document.head.appendChild(link);
+    }
+  } catch (err) { /* preload is only a fast start, never needed */ }
+}
+
 async function refresh() {
+  const _r = refreshInner();
+  _r.then(() => preloadFirstGifs()).catch(() => {});
+  return _r;
+}
+
+async function refreshInner() {
   try {
     data = (await api("/state")) || { ...EMPTY_DATA };
   } catch (err) {
@@ -74,6 +99,7 @@ async function refresh() {
 async function reload() {
   try {
     await refresh();
+    preloadFirstGifs();
     render();
   } catch (err) {
     toast(err.message);
@@ -1502,12 +1528,12 @@ function postCard(post, viewer, alwaysOpen = false) {
         "div",
         { class: "post-img-wrap post-gif-wrap" },
         el("img", {
-          class: "post-img post-gif gif-blur",
+          class: "post-img post-gif",
           src: postImages[0],
           alt: post.caption || "GIF",
-          loading: "lazy",
+          loading: "eager",
+          fetchpriority: "high",
           decoding: "async",
-          onload: (event) => event.currentTarget.classList.add("gif-loaded"),
           onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
         })
       )
@@ -1958,12 +1984,11 @@ function commentItem(comment, post) {
   /* The GIF has no box. It sits alone, right below the text box. */
   const gifNode = comment.gifUrl
     ? el("img", {
-        class: "comment-gif gif-blur",
+        class: "comment-gif",
         src: comment.gifUrl,
         alt: "GIF",
-        loading: "lazy",
+        loading: "eager",
         decoding: "async",
-        onload: (event) => event.currentTarget.classList.add("gif-loaded"),
         onerror: (event) => event.currentTarget.remove(),
       })
     : null;

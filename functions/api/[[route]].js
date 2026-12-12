@@ -1098,7 +1098,9 @@ async function searchGifs(request, env) {
       /* downsized is the small, fast one. Its real size keeps the true
          shape. Do not force a box on it. */
       const small = item.images?.fixed_width_small || item.images?.fixed_width || item.images?.downsized_small || item.images?.downsized;
-      const posted = item.images?.fixed_height_downsized || item.images?.downsized || item.images?.fixed_width;
+      /* The posted GIF uses the small fast version too. It looks the same
+         on a phone and loads much sooner. */
+      const posted = item.images?.downsized_small || small || item.images?.downsized || item.images?.fixed_width;
       const original = item.images?.original;
       const imageUrl = safeGifUrl(small?.url) || safeGifUrl(original?.url);
       const gifUrl = safeGifUrl(posted?.url) || imageUrl;

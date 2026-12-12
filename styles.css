@@ -2979,16 +2979,7 @@ textarea.field {
 }
 
 
-/* GIFs start blurred, then clear when loaded. Likes count in place. */
-.gif-blur {
-  filter: blur(14px);
-  opacity: 0.55;
-  transition: filter 0.45s var(--ease), opacity 0.45s var(--ease);
-}
-.gif-blur.gif-loaded {
-  filter: blur(0);
-  opacity: 1;
-}
+/* Likes count in place. */
 @keyframes count-bump-in {
   0% { transform: scale(1.25); }
   100% { transform: scale(1); }
@@ -2999,6 +2990,5 @@ textarea.field {
 }
 [hidden].act-count { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .gif-blur { transition: none; }
   .act-count.count-bump { animation: none; }
 }
