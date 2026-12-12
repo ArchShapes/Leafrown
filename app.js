@@ -126,6 +126,51 @@ function avatar(user, extraClass = "") {
   return node;
 }
 
+/* In-app question box. Replaces the browser popup. */
+function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = "Cancel" }) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let done = false;
+
+    const close = (answer) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      resolve(answer);
+    };
+
+    const onKey = (event) => {
+      if (event.key === "Escape") close(false);
+    };
+
+    const cancelButton = el("button", { class: "btn", type: "button", text: cancelText, onclick: () => close(false) });
+    const dialog = el(
+      "div",
+      { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
+      el("h2", { class: "modal-title", text: title }),
+      body ? el("p", { class: "modal-body", text: body }) : null,
+      el(
+        "div",
+        { class: "modal-actions" },
+        cancelButton,
+        el("button", { class: "btn danger", type: "button", text: confirmText, onclick: () => close(true) })
+      )
+    );
+    const back = el("div", {
+      class: "modal-back",
+      onclick: (event) => {
+        if (event.target === back) close(false);
+      },
+    }, dialog);
+
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    cancelButton.focus();
+  });
+}
+
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   return el("span", { class: "badge", title: "Leafrown staff", text: "Staff" });
@@ -421,7 +466,12 @@ async function deletePost(postId) {
   const post = postById(postId);
   const user = me();
   if (!post || !user || post.userId !== user.id) return;
-  if (!confirm("Delete this post? This cannot be undone.")) return;
+  const sure = await confirmDialog({
+    title: "Delete this post?",
+    body: "This cannot be undone.",
+    confirmText: "Delete",
+  });
+  if (!sure) return;
   try {
     await api("/posts/" + encodeURIComponent(postId), { method: "DELETE" });
   } catch (err) {
@@ -626,6 +676,24 @@ function commentThread(post, comment, all) {
 
 /* ---------- views ---------- */
 
+/* Home feed ranking.
+   A post goes up when it is new, and when people like it or comment on it.
+   score = (1 + likes * 2 + comments * 3) / (age in hours + 2) ^ 1.5
+   Posts you liked or commented on get a small extra lift. */
+function rankPosts(posts, viewer) {
+  const now = Date.now();
+  const score = (post) => {
+    const likes = data.likes[post.id] || [];
+    const comments = data.comments.filter((c) => c.postId === post.id).length;
+    const ageHours = Math.max(0, now - post.createdAt) / 3600000;
+    let value = (1 + likes.length * 2 + comments * 3) / Math.pow(ageHours + 2, 1.5);
+    const mine = likes.includes(viewer.id) || data.comments.some((c) => c.postId === post.id && c.userId === viewer.id);
+    if (mine) value *= 1.15;
+    return value;
+  };
+  return [...posts].sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
+}
+
 function homeView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Home" })));
@@ -638,7 +706,7 @@ function homeView(user) {
     )
   );
 
-  const posts = [...data.posts].sort((a, b) => b.createdAt - a.createdAt);
+  const posts = rankPosts(data.posts, user);
   if (!posts.length) {
     const empty = el(
       "div",
