@@ -1127,13 +1127,18 @@ function openCommentsModal(postId) {
     });
   const chips = { top: sortButton("top", "Top"), new: sortButton("new", "Newest") };
 
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", close);
     document.body.style.overflow = previousOverflow;
     back.remove();
     if (activeComments && activeComments.back === back) activeComments = null;
     if (previous && previous.focus && document.contains(previous)) previous.focus();
+    /* Opened from a post link: close goes back to the feed. */
+    if (route().name === "post" && route().id === postId) go("#/home");
   };
 
   /* A question box opened from here (delete) sits on top and takes Escape first. */
@@ -1269,7 +1274,7 @@ function openCommentsModal(postId) {
     },
   }, dialog);
 
-  activeComments = { back, close, paint };
+  activeComments = { back, close, paint, postId };
   document.body.style.overflow = "hidden";
   document.body.append(back);
   document.addEventListener("keydown", onKey);
@@ -1857,12 +1862,8 @@ function homeView(user) {
 function postView(user, id) {
   const post = postById(id);
   if (!post) return notFound("This post is not here anymore.");
-  return el(
-    "div",
-    {},
-    el("a", { class: "back", href: "#/home", text: "← Back to home" }),
-    postCard(post, user, true)
-  );
+  /* A post link opens the comments popup over the feed. render() opens it. */
+  return homeView(user);
 }
 
 function profileView(viewer, username) {
@@ -2682,7 +2683,11 @@ function sidebar(user) {
         "a",
         {
           href: item.href,
-          class: "navlink" + (item.active ? " active" : ""),
+          class:
+            "navlink" +
+            (item.active ? " active" : "") +
+            (item.href === "#/create" ? " nav-create" : "") +
+            (item.href === "#/notifications" ? " nav-notifications" : ""),
           "aria-label": item.label,
           title: item.label,
           "aria-current": item.active ? "page" : null,
@@ -2820,6 +2825,16 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
+  if (
+    current.name === "post" &&
+    postById(current.id) &&
+    !(activeComments && activeComments.postId === current.id)
+  ) {
+    const pid = current.id;
+    setTimeout(() => {
+      if (route().name === "post" && route().id === pid) openCommentsModal(pid);
+    }, 0);
+  }
 }
 
 document.addEventListener("paste", pasteImage);
