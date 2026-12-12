@@ -197,6 +197,9 @@ async function ensureSchema(env) {
   if (!commentColumns.includes("parent_id")) {
     await env.DB.prepare("ALTER TABLE comments ADD COLUMN parent_id TEXT").run();
   }
+  if (!commentColumns.includes("gif_url")) {
+    await env.DB.prepare("ALTER TABLE comments ADD COLUMN gif_url TEXT").run();
+  }
 
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS feedback (
@@ -233,6 +236,18 @@ async function ensureSchema(env) {
       `CREATE TABLE IF NOT EXISTS post_dislikes (
          post_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
          PRIMARY KEY (post_id, user_id)
+       )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS comment_likes (
+         comment_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+         PRIMARY KEY (comment_id, user_id)
+       )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS comment_dislikes (
+         comment_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+         PRIMARY KEY (comment_id, user_id)
        )`
     ),
     env.DB.prepare(
@@ -296,7 +311,7 @@ async function userByName(env, username) {
 /* ---------- state ---------- */
 
 async function buildState(env, user) {
-  const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings] = await Promise.all([
+  const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
@@ -312,7 +327,7 @@ async function buildState(env, user) {
          FROM posts ORDER BY created_at DESC`
     ).all(),
     env.DB.prepare(
-      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, created_at AS createdAt
+      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt
          FROM comments ORDER BY created_at`
     ).all(),
     env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_likes").all(),
@@ -334,6 +349,8 @@ async function buildState(env, user) {
       .bind(user.id)
       .all(),
     settingsFor(env, user.id),
+    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_likes").all(),
+    env.DB.prepare("SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes").all(),
   ]);
 
   const likeMap = {};
@@ -344,6 +361,16 @@ async function buildState(env, user) {
   const dislikeMap = {};
   for (const row of dislikes.results || []) {
     (dislikeMap[row.postId] = dislikeMap[row.postId] || []).push(row.userId);
+  }
+
+  const commentLikeMap = {};
+  for (const row of commentLikes.results || []) {
+    (commentLikeMap[row.commentId] = commentLikeMap[row.commentId] || []).push(row.userId);
+  }
+
+  const commentDislikeMap = {};
+  for (const row of commentDislikes.results || []) {
+    (commentDislikeMap[row.commentId] = commentDislikeMap[row.commentId] || []).push(row.userId);
   }
 
   return {
@@ -370,6 +397,8 @@ async function buildState(env, user) {
     comments: comments.results || [],
     likes: likeMap,
     dislikes: dislikeMap,
+    commentLikes: commentLikeMap,
+    commentDislikes: commentDislikeMap,
     following: (following.results || []).map((r) => ({ userId: r.userId, notify: !!r.notify })),
     friends: (friendships.results || []).map((r) => ({
       id: r.id,
@@ -569,12 +598,18 @@ async function deletePost(env, user, id) {
   if (!post) return fail("This post is not here anymore.", 404);
   if (post.userId !== user.id && !isStaff(user)) return fail("You can only delete your own post.", 403);
 
-  await env.DB.batch([
+  const commentIds = await env.DB.prepare("SELECT id FROM comments WHERE post_id = ?").bind(id).all();
+  const ops = [
     env.DB.prepare("DELETE FROM comments WHERE post_id = ?").bind(id),
     env.DB.prepare("DELETE FROM post_likes WHERE post_id = ?").bind(id),
     env.DB.prepare("DELETE FROM post_dislikes WHERE post_id = ?").bind(id),
     env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id),
-  ]);
+  ];
+  for (const row of commentIds.results || []) {
+    ops.push(env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ?").bind(row.id));
+    ops.push(env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(row.id));
+  }
+  await env.DB.batch(ops);
   return json({ ok: true });
 }
 
@@ -593,10 +628,16 @@ async function deleteComment(env, user, id) {
   const allowed = comment.userId === user.id || post?.userId === user.id || isStaff(user);
   if (!allowed) return fail("You can only delete your own comment.", 403);
 
-  await env.DB.batch([
+  const childIds = await env.DB.prepare("SELECT id FROM comments WHERE id = ? OR parent_id = ?").bind(id, id).all();
+  const ops = [
     env.DB.prepare("DELETE FROM comments WHERE id = ? OR parent_id = ?").bind(id, id),
     env.DB.prepare("DELETE FROM notifications WHERE comment_id = ?").bind(id),
-  ]);
+  ];
+  for (const row of childIds.results || []) {
+    ops.push(env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ?").bind(row.id));
+    ops.push(env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(row.id));
+  }
+  await env.DB.batch(ops);
   return json({ ok: true });
 }
 
@@ -653,10 +694,90 @@ async function toggleReaction(env, user, postId, kind) {
   return json({ on: true });
 }
 
+/* A person can like a comment or dislike it, not both. */
+async function toggleCommentReaction(env, user, commentId, kind) {
+  const comment = await env.DB.prepare("SELECT id FROM comments WHERE id = ?").bind(commentId).first();
+  if (!comment) return fail("This comment is not here anymore.", 404);
+
+  const table = kind === "dislike" ? "comment_dislikes" : "comment_likes";
+  const other = kind === "dislike" ? "comment_likes" : "comment_dislikes";
+
+  const existing = await env.DB.prepare(`SELECT 1 AS ok FROM ${table} WHERE comment_id = ? AND user_id = ?`)
+    .bind(commentId, user.id)
+    .first();
+
+  if (existing) {
+    await env.DB.prepare(`DELETE FROM ${table} WHERE comment_id = ? AND user_id = ?`).bind(commentId, user.id).run();
+    return json({ on: false });
+  }
+
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM ${other} WHERE comment_id = ? AND user_id = ?`).bind(commentId, user.id),
+    env.DB.prepare(`INSERT INTO ${table} (comment_id, user_id, created_at) VALUES (?, ?, ?)`)
+      .bind(commentId, user.id, Date.now()),
+  ]);
+  return json({ on: true });
+}
+
+function safeGifUrl(value) {
+  const url = String(value || "").trim();
+  if (!url || url.length > 500) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const okHost = host === "giphy.com" || host.endsWith(".giphy.com");
+    const isGif = /\.gif($|\?)/i.test(parsed.pathname) || host.includes("media");
+    if (parsed.protocol !== "https:" || !okHost || !isGif) return null;
+    return parsed.href;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function searchGifs(request, env) {
+  const key = env.GIPHY_API_KEY;
+  if (!key) return fail("GIF search is not set up yet.", 503);
+  const url = new URL(request.url);
+  const q = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+  const upstream = new URL("https://api.giphy.com/v1/gifs/search");
+  upstream.searchParams.set("api_key", key);
+  if (q) upstream.searchParams.set("q", q);
+  upstream.searchParams.set("limit", "24");
+  upstream.searchParams.set("rating", "g");
+  upstream.searchParams.set("lang", "en");
+  let payload;
+  try {
+    const res = await fetch(upstream.href, { headers: { accept: "application/json" } });
+    if (!res.ok) return fail("GIF search did not work. Try again.", 502);
+    payload = await res.json();
+  } catch (err) {
+    return fail("GIF search did not work. Try again.", 502);
+  }
+  const results = (payload.data || [])
+    .map((item) => {
+      const fixed = item.images?.fixed_width;
+      const original = item.images?.original;
+      const imageUrl = safeGifUrl(fixed?.url) || safeGifUrl(original?.url);
+      const gifUrl = safeGifUrl(original?.url) || imageUrl;
+      if (!imageUrl || !gifUrl) return null;
+      return {
+        id: String(item.id || ""),
+        title: String(item.title || "GIF").slice(0, 120),
+        imageUrl,
+        gifUrl,
+        width: Number(fixed?.width) || 200,
+        height: Number(fixed?.height) || 200,
+      };
+    })
+    .filter(Boolean);
+  return json({ results }, 200, { "cache-control": "private, max-age=60" });
+}
+
 async function addComment(request, env, user, postId) {
   const body = await readJson(request);
   const text = String(body?.text || "").trim().slice(0, 500);
-  if (!text) return fail("Write a comment first.");
+  const gifUrl = safeGifUrl(body?.gifUrl);
+  if (!text && !gifUrl) return fail("Write a comment first.");
 
   const post = await env.DB.prepare("SELECT id, user_id AS userId FROM posts WHERE id = ?").bind(postId).first();
   if (!post) return fail("This post is not here anymore.", 404);
@@ -681,9 +802,9 @@ async function addComment(request, env, user, postId) {
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO comments (id, post_id, user_id, parent_id, text, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT INTO comments (id, post_id, user_id, parent_id, text, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, postId, user.id, parentId, text, Date.now())
+    .bind(id, postId, user.id, parentId, text, gifUrl, Date.now())
     .run();
 
   await addNotifications(
@@ -892,6 +1013,8 @@ export async function onRequest(context) {
           comments: [],
           likes: {},
           dislikes: {},
+          commentLikes: {},
+          commentDislikes: {},
           following: [],
           friends: [],
           notifications: [],
@@ -932,6 +1055,17 @@ export async function onRequest(context) {
     if (dislikeMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await toggleReaction(env, user, decodeURIComponent(dislikeMatch[1]), "dislike");
+    }
+
+    if (path === "/gifs" && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      return await searchGifs(request, env);
+    }
+
+    const commentLikeMatch = /^\/comments\/([^/]+)\/(like|dislike)$/.exec(path);
+    if (commentLikeMatch && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await toggleCommentReaction(env, user, decodeURIComponent(commentLikeMatch[1]), commentLikeMatch[2]);
     }
 
     const commentDeleteMatch = /^\/comments\/([^/]+)$/.exec(path);

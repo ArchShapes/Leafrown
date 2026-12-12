@@ -8,6 +8,8 @@ const EMPTY_DATA = {
   comments: [],
   likes: {},
   dislikes: {},
+  commentLikes: {},
+  commentDislikes: {},
   following: [],
   friends: [],
   notifications: [],
@@ -21,6 +23,7 @@ let editingProfile = false;
 let draft = { image: null, caption: "" };
 let activeComments = null; // the open comments box, if any
 let popPostId = null;
+let popCommentId = null;
 let lastRouteKey = "";
 
 /* ---------- API ---------- */
@@ -121,6 +124,8 @@ const ICON_PATHS = {
   share: '<path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
+  gif: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 15.2V8.8h2.7c1.2 0 2 .7 2 1.7 0 1-.8 1.7-2 1.7H7.8v5.4"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5.2-4.6 3.4 2.9 3-2.5 4.9 4.6"/>',
 };
 
 function icon(name) {
@@ -594,6 +599,57 @@ async function toggleDislike(postId) {
   repaintPost(postId);
 }
 
+/* Keeps one comment reaction list in line with the server answer. */
+function setCommentReaction(map, commentId, userId, on) {
+  if (!map[commentId]) map[commentId] = [];
+  const list = map[commentId];
+  const at = list.indexOf(userId);
+  if (on && at === -1) list.push(userId);
+  if (!on && at !== -1) list.splice(at, 1);
+}
+
+async function toggleCommentLike(commentId) {
+  const user = me();
+  if (!user) return;
+  try {
+    const result = await api("/comments/" + encodeURIComponent(commentId) + "/like", { method: "POST" });
+    data.commentLikes = data.commentLikes || {};
+    data.commentDislikes = data.commentDislikes || {};
+    setCommentReaction(data.commentLikes, commentId, user.id, !!result.on);
+    if (result.on) setCommentReaction(data.commentDislikes, commentId, user.id, false);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  if (result && result.on) {
+    popCommentId = commentId;
+    setTimeout(() => {
+      popCommentId = null;
+    }, 420);
+  }
+  if (activeComments) activeComments.paint();
+  const gone = (data.comments || []).find((c) => c.id === commentId);
+  if (gone && route().name === "post") repaintPost(gone.postId);
+}
+
+async function toggleCommentDislike(commentId) {
+  const user = me();
+  if (!user) return;
+  try {
+    const result = await api("/comments/" + encodeURIComponent(commentId) + "/dislike", { method: "POST" });
+    data.commentLikes = data.commentLikes || {};
+    data.commentDislikes = data.commentDislikes || {};
+    setCommentReaction(data.commentDislikes, commentId, user.id, !!result.on);
+    if (result.on) setCommentReaction(data.commentLikes, commentId, user.id, false);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  if (activeComments) activeComments.paint();
+  const gone = (data.comments || []).find((c) => c.id === commentId);
+  if (gone && route().name === "post") repaintPost(gone.postId);
+}
+
 async function deleteComment(commentId) {
   const sure = await confirmDialog({
     title: "Delete this comment?",
@@ -608,19 +664,24 @@ async function deleteComment(commentId) {
     return;
   }
   data.comments = (data.comments || []).filter((c) => c.id !== commentId && c.parentId !== commentId);
+  data.commentLikes = data.commentLikes || {};
+  data.commentDislikes = data.commentDislikes || {};
+  delete data.commentLikes[commentId];
+  delete data.commentDislikes[commentId];
   if (activeComments) activeComments.paint();
   if (gone && repaintPost(gone.postId)) toast("Comment deleted.");
   else await reload();
 }
 
-async function addComment(postId, text, parentId = null) {
+async function addComment(postId, text, parentId = null, gif = null) {
   const user = me();
-  const body = text.trim();
-  if (!user || !body) return;
+  const body = String(text || "").trim();
+  const gifUrl = gif && typeof gif.gifUrl === "string" ? gif.gifUrl : null;
+  if (!user || (!body && !gifUrl)) return;
   try {
     await api("/posts/" + encodeURIComponent(postId) + "/comments", {
       method: "POST",
-      body: { text: body.slice(0, 500), parentId },
+      body: { text: body.slice(0, 500), parentId, gifUrl },
     });
   } catch (err) {
     toast(err.message);
@@ -662,6 +723,12 @@ async function deletePost(postId) {
   }
 
   data.posts = (data.posts || []).filter((p) => p.id !== postId);
+  for (const c of data.comments || []) {
+    if (c.postId === postId) {
+      delete (data.commentLikes || {})[c.id];
+      delete (data.commentDislikes || {})[c.id];
+    }
+  }
   data.comments = (data.comments || []).filter((c) => c.postId !== postId);
   delete (data.likes || {})[postId];
   delete (data.dislikes || {})[postId];
@@ -712,6 +779,127 @@ async function sharePost(post) {
   }
   if (copyText(url)) toast("Link copied.");
   else toast("Could not copy the link.");
+}
+
+/* One GIF picker, shared by every comment box.
+   It searches Giphy through our server, so the key stays on the server. */
+const gifPickerRegistry = new Map();
+
+function gifPicker(owner) {
+  let entry = gifPickerRegistry.get(owner);
+  if (entry) return entry;
+
+  const search = el("input", {
+    class: "field gif-search",
+    type: "search",
+    placeholder: "Search GIFs",
+    "aria-label": "Search GIFs",
+  });
+  const grid = el("div", { class: "gif-grid", role: "listbox", "aria-label": "GIF results" });
+  const status = el("p", { class: "notice gif-status", role: "status", text: "Search for a GIF." });
+  const panel = el("div", { class: "gif-panel", hidden: true }, search, status, grid);
+
+  let timer = 0;
+  let seq = 0;
+  let selected = null;
+  let onPick = null;
+
+  const load = async (query) => {
+    const mine = ++seq;
+    status.textContent = "Loading GIFs…";
+    grid.replaceChildren();
+    try {
+      const path = query ? "/gifs?q=" + encodeURIComponent(query) : "/gifs";
+      const result = await api(path);
+      if (mine !== seq) return;
+      const results = result.results || [];
+      grid.replaceChildren();
+      if (!results.length) {
+        status.textContent = "No GIFs found.";
+        return;
+      }
+      status.textContent = "";
+      for (const gif of results) {
+        const button = el(
+          "button",
+          {
+            class: "gif-thumb" + (selected && selected.gifUrl === gif.gifUrl ? " picked" : ""),
+            type: "button",
+            role: "option",
+            "aria-selected": selected && selected.gifUrl === gif.gifUrl ? "true" : "false",
+            title: gif.title || "GIF",
+            "aria-label": "Use GIF: " + (gif.title || "GIF"),
+          },
+          el("img", { src: gif.imageUrl, alt: "", loading: "lazy" })
+        );
+        button.addEventListener("click", () => {
+          selected = gif;
+          entry.button.classList.add("has-gif");
+          if (onPick) onPick(gif);
+          panel.hidden = true;
+          entry.button.setAttribute("aria-expanded", "false");
+          entry.button.classList.remove("active");
+        });
+        grid.append(button);
+      }
+    } catch (err) {
+      if (mine !== seq) return;
+      grid.replaceChildren();
+      status.textContent = err.message || "GIF search did not work.";
+    }
+  };
+
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => load(search.value.trim()), 350);
+  });
+
+  const button = el(
+    "button",
+    {
+      class: "btn icon-only gif-button",
+      type: "button",
+      title: "Add a GIF",
+      "aria-label": "Add a GIF",
+      "aria-expanded": "false",
+      "aria-controls": "",
+    },
+    icon("gif")
+  );
+  const panelId = "gif-panel-" + Math.random().toString(36).slice(2, 9);
+  panel.id = panelId;
+  button.setAttribute("aria-controls", panelId);
+  button.addEventListener("click", () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.classList.toggle("active", open);
+    if (open) {
+      load(search.value.trim());
+      search.focus();
+    }
+  });
+
+  entry = {
+    button,
+    panel,
+    search,
+    chosen: () => selected,
+    clear: () => {
+      selected = null;
+      entry.button.classList.remove("has-gif");
+      grid.querySelectorAll(".gif-thumb").forEach((n) => n.classList.remove("picked"));
+    },
+    setChosen: (gif) => {
+      selected = gif;
+      entry.button.classList.toggle("has-gif", !!gif);
+    },
+    setOnPick: (fn) => {
+      onPick = fn;
+    },
+  };
+  gifPickerRegistry.set(owner, entry);
+  return entry;
 }
 
 function postCard(post, viewer, alwaysOpen = false) {
@@ -851,21 +1039,55 @@ function postCard(post, viewer, alwaysOpen = false) {
       maxlength: "500",
       "aria-label": "Write a comment",
     });
-    box.append(
-      el(
-        "form",
-        {
-          class: "comment-form",
-          onsubmit: (event) => {
-            event.preventDefault();
-            const text = input.value;
-            if (!text.trim()) return;
-            input.value = "";
-            withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () => addComment(post.id, text));
+    const picker = gifPicker("post:" + post.id);
+    const preview = el("div", { class: "gif-preview", hidden: true });
+    const paintPreview = () => {
+      const chosen = picker.chosen();
+      preview.replaceChildren();
+      preview.hidden = !chosen;
+      if (chosen) {
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const remove = el(
+          "button",
+          {
+            class: "link-btn icon-only gif-clear",
+            type: "button",
+            title: "Remove GIF",
+            "aria-label": "Remove GIF",
           },
-        },
-        input,
-        el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+          icon("x")
+        );
+        remove.addEventListener("click", () => {
+          picker.clear();
+          paintPreview();
+        });
+        preview.append(thumb, remove);
+      }
+    };
+    picker.setOnPick(() => paintPreview());
+    const sendInline = async (event) => {
+      event.preventDefault();
+      const text = input.value;
+      const gif = picker.chosen();
+      if (!text.trim() && !gif) return;
+      input.value = "";
+      picker.clear();
+      paintPreview();
+      await withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () =>
+        addComment(post.id, text, null, gif)
+      );
+    };
+    box.append(
+      el("div", { class: "gif-wrap" },
+        picker.panel,
+        el(
+          "form",
+          { class: "comment-form", onsubmit: sendInline },
+          picker.button,
+          input,
+          el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+        ),
+        preview
       )
     );
     card.append(box);
@@ -875,7 +1097,7 @@ function postCard(post, viewer, alwaysOpen = false) {
 }
 
 /* Comments box: opens over the page with a blurred backdrop.
-   Sort by Top (most replies) or Newest. */
+   Sort by Top (most likes, then most dislikes removed) or Newest. */
 function openCommentsModal(postId) {
   const post = postById(postId);
   const viewer = me();
@@ -928,12 +1150,12 @@ function openCommentsModal(postId) {
     const all = (data.comments || [])
       .filter((c) => c.postId === postId)
       .sort((a, b) => a.createdAt - b.createdAt);
-    const replies = {};
-    for (const c of all) if (c.parentId) replies[c.parentId] = (replies[c.parentId] || 0) + 1;
+    const score = (c) =>
+      ((data.commentLikes || {})[c.id] || []).length - ((data.commentDislikes || {})[c.id] || []).length;
     const top = all.filter((c) => !c.parentId);
     top.sort(
       sort === "top"
-        ? (a, b) => (replies[b.id] || 0) - (replies[a.id] || 0) || b.createdAt - a.createdAt
+        ? (a, b) => score(b) - score(a) || b.createdAt - a.createdAt
         : (a, b) => b.createdAt - a.createdAt
     );
 
@@ -962,23 +1184,61 @@ function openCommentsModal(postId) {
       maxlength: "500",
       "aria-label": "Write a comment",
     });
+    const picker = gifPicker("modal:" + postId);
+    const preview = el("div", { class: "gif-preview", hidden: true });
+    const paintPreview = () => {
+      const chosen = picker.chosen();
+      preview.replaceChildren();
+      preview.hidden = !chosen;
+      if (chosen) {
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const remove = el(
+          "button",
+          {
+            class: "link-btn icon-only gif-clear",
+            type: "button",
+            title: "Remove GIF",
+            "aria-label": "Remove GIF",
+          },
+          icon("x")
+        );
+        remove.addEventListener("click", () => {
+          picker.clear();
+          paintPreview();
+        });
+        preview.append(thumb, remove);
+      }
+    };
+    picker.setOnPick(() => paintPreview());
     footer = el(
-      "form",
-      {
-        class: "comment-form comments-foot",
-        onsubmit: async (event) => {
-          event.preventDefault();
-          const text = input.value;
-          if (!text.trim()) return;
-          input.value = "";
-          await withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () => addComment(postId, text));
-          sort = "new";
-          paint();
-          scroller.scrollTop = 0;
+      "div",
+      { class: "gif-wrap comments-foot" },
+      picker.panel,
+      el(
+        "form",
+        {
+          class: "comment-form",
+          onsubmit: async (event) => {
+            event.preventDefault();
+            const text = input.value;
+            const gif = picker.chosen();
+            if (!text.trim() && !gif) return;
+            input.value = "";
+            picker.clear();
+            paintPreview();
+            await withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () =>
+              addComment(postId, text, null, gif)
+            );
+            sort = "new";
+            paint();
+            scroller.scrollTop = 0;
+          },
         },
-      },
-      input,
-      el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+        picker.button,
+        input,
+        el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+      ),
+      preview
     );
   } else {
     footer = el("div", { class: "comments-foot comments-off", text: "Comments are turned off for this post." });
@@ -1025,14 +1285,65 @@ function commentItem(comment, post) {
   const mayDelete =
     !!viewer && (comment.userId === viewer.id || (post && post.userId === viewer.id) || viewer.staff);
 
-  const meta = el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }));
+  const likes = (data.commentLikes || {})[comment.id] || [];
+  const dislikes = (data.commentDislikes || {})[comment.id] || [];
+  const liked = !!viewer && likes.includes(viewer.id);
+  const disliked = !!viewer && dislikes.includes(viewer.id);
+  const likeLabel = liked ? "Unlike comment" : "Like comment";
+  const dislikeLabel = disliked ? "Remove dislike" : "Dislike comment";
+
+  const meta = el(
+    "div",
+    { class: "comment-meta" },
+    el("span", { text: timeAgo(comment.createdAt) }),
+    el(
+      "button",
+      {
+        class: "comment-act" + (liked ? " liked" : "") + (popCommentId === comment.id ? " pop" : ""),
+        type: "button",
+        title: likeLabel,
+        "aria-label": likeLabel + (likes.length ? ", " + likes.length + " likes" : ""),
+        "aria-pressed": liked ? "true" : "false",
+        onclick: () => toggleCommentLike(comment.id),
+      },
+      icon("heart"),
+      likes.length ? el("span", { class: "act-count", text: String(likes.length) }) : null
+    ),
+    el(
+      "button",
+      {
+        class: "comment-act" + (disliked ? " disliked" : ""),
+        type: "button",
+        title: dislikeLabel,
+        "aria-label": dislikeLabel + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""),
+        "aria-pressed": disliked ? "true" : "false",
+        onclick: () => toggleCommentDislike(comment.id),
+      },
+      icon("thumbsDown"),
+      dislikes.length ? el("span", { class: "act-count", text: String(dislikes.length) }) : null
+    )
+  );
+
+  const bubbleParts = [
+    el("a", { class: "comment-name", href, text: name }),
+    staffBadge(commenter),
+  ];
+  if (comment.text) bubbleParts.push(el("p", { class: "comment-text", text: comment.text }));
+  if (comment.gifUrl) {
+    bubbleParts.push(
+      el("img", {
+        class: "comment-gif",
+        src: comment.gifUrl,
+        alt: "GIF",
+        loading: "lazy",
+      })
+    );
+  }
 
   const bubble = el(
     "div",
     { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
-    el("a", { class: "comment-name", href, text: name }),
-    staffBadge(commenter),
-    el("p", { class: "comment-text", text: comment.text })
+    ...bubbleParts
   );
 
   if (mayDelete) {
@@ -1086,9 +1397,36 @@ function commentThread(post, comment, all) {
       maxlength: "500",
       "aria-label": "Write a reply",
     });
+    const picker = gifPicker("reply:" + comment.id);
+    const preview = el("div", { class: "gif-preview", hidden: true });
+    const paintPreview = () => {
+      const chosen = picker.chosen();
+      preview.replaceChildren();
+      preview.hidden = !chosen;
+      if (chosen) {
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const remove = el(
+          "button",
+          {
+            class: "link-btn icon-only gif-clear",
+            type: "button",
+            title: "Remove GIF",
+            "aria-label": "Remove GIF",
+          },
+          icon("x")
+        );
+        remove.addEventListener("click", () => {
+          picker.clear();
+          paintPreview();
+        });
+        preview.append(thumb, remove);
+      }
+    };
+    picker.setOnPick(() => paintPreview());
     const form = el(
       "form",
       { class: "comment-form reply-form" },
+      picker.button,
       input,
       el("button", { class: "btn icon-only", type: "submit", title: "Send reply", "aria-label": "Send reply" }, icon("send")),
       el("button", { class: "link-btn icon-only", type: "button", title: "Cancel", "aria-label": "Cancel the reply", onclick: () => form.remove() }, icon("x"))
@@ -1096,11 +1434,15 @@ function commentThread(post, comment, all) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text) return;
+      const gif = picker.chosen();
+      if (!text && !gif) return;
       input.value = "";
-      withSpinner(form.querySelector('button[type="submit"]'), () => addComment(post.id, text, comment.id));
+      picker.clear();
+      paintPreview();
+      withSpinner(form.querySelector('button[type="submit"]'), () => addComment(post.id, text, comment.id, gif));
     });
-    main.append(form);
+    const wrap = el("div", { class: "gif-wrap reply-wrap" }, picker.panel, form, preview);
+    main.append(wrap);
     input.focus();
   });
   meta.append(replyButton);
