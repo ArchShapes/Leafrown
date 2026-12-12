@@ -274,6 +274,37 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
   render();
 });
 
+/* ---------- sidebar position ---------- */
+
+/* "left" is the default. The value is "left", "right", "top" or "bottom". */
+const NAV_KEY = "leafrown-nav";
+const NAV_PREFS = ["left", "right", "top", "bottom"];
+
+function navPref() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(NAV_KEY);
+  } catch (err) {
+    saved = null;
+  }
+  return NAV_PREFS.includes(saved) ? saved : "left";
+}
+
+function applyNav() {
+  document.documentElement.dataset.nav = navPref();
+}
+
+function setNavPref(pref) {
+  if (!NAV_PREFS.includes(pref)) return;
+  try {
+    if (pref === "left") localStorage.removeItem(NAV_KEY);
+    else localStorage.setItem(NAV_KEY, pref);
+  } catch (err) {
+    /* Private mode may block storage. The sidebar still moves for this visit. */
+  }
+  applyNav();
+}
+
 /* ---------- routing ---------- */
 
 function route() {
@@ -1058,6 +1089,42 @@ function settingsView() {
   }
   card.append(group);
   wrap.append(card);
+
+  const nav = navPref();
+  const navCard = el("div", { class: "card set-card" });
+  navCard.append(el("h2", { class: "section-title", text: "Sidebar" }));
+  navCard.append(el("p", { class: "notice", text: "Choose where the menu sits." }));
+
+  const navGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Sidebar position" });
+  for (const option of [
+    { value: "left", name: "Left", hint: "Menu on the left" },
+    { value: "right", name: "Right", hint: "Menu on the right" },
+    { value: "top", name: "Up", hint: "Bar across the top" },
+    { value: "bottom", name: "Down", hint: "Bar across the bottom" },
+  ]) {
+    const on = nav === option.value;
+    const input = el("input", {
+      type: "radio",
+      name: "sidebar",
+      value: option.value,
+      checked: on ? true : null,
+      onchange: () => {
+        setNavPref(option.value);
+        render();
+      },
+    });
+    navGroup.append(
+      el(
+        "label",
+        { class: "set-opt" + (on ? " on" : "") },
+        input,
+        el("span", { class: "set-opt-name", text: option.name }),
+        el("span", { class: "set-opt-hint", text: option.hint })
+      )
+    );
+  }
+  navCard.append(navGroup);
+  wrap.append(navCard);
   return wrap;
 }
 
@@ -1224,6 +1291,7 @@ window.addEventListener("hashchange", () => {
 
 async function boot() {
   applyTheme();
+  applyNav();
   try {
     await refresh();
   } catch (err) {

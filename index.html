@@ -18,8 +18,11 @@
           var saved = localStorage.getItem("leafrown-theme");
           var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
           document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved : dark ? "dark" : "light";
+          var nav = localStorage.getItem("leafrown-nav");
+          document.documentElement.dataset.nav = ["right", "top", "bottom"].indexOf(nav) >= 0 ? nav : "left";
         } catch (err) {
           document.documentElement.dataset.theme = "light";
+          document.documentElement.dataset.nav = "left";
         }
       })();
     </script>
