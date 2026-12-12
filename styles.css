@@ -2750,3 +2750,8 @@ textarea.field {
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-preview img { max-height: 240px; object-fit: contain; }
 .gif-row { display: flex; flex-direction: column; gap: 8px; }
+
+.comment-target .comment-bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

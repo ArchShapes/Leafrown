@@ -524,6 +524,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
+  targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
   if (name === "create") return { name: "create" };
   if (name === "settings") return { name: "settings" };
   if (name === "friends") return { name: "friends" };
@@ -1696,9 +1697,10 @@ function commentItem(comment, post) {
     );
   }
 
+  const isTarget = targetCommentId && comment.id === targetCommentId;
   return el(
     "div",
-    { class: "comment" },
+    { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
     el("div", { class: "comment-main" }, bubble, gifNode, meta)
   );
@@ -1818,6 +1820,8 @@ function commentThread(post, comment, all, depth = 0) {
 
 
 /* ---------- follows, friends and alerts ---------- */
+
+let targetCommentId = null;
 
 let homeQuery = "";
 let profileQuery = "";
@@ -2057,7 +2061,10 @@ function notificationText(n) {
 }
 
 function notificationHref(n) {
-  if (n.postId) return "#/post/" + encodeURIComponent(n.postId);
+  if (n.postId) {
+    const base = "#/post/" + encodeURIComponent(n.postId);
+    return n.commentId ? base + "?c=" + encodeURIComponent(n.commentId) : base;
+  }
   const actor = userById(n.actorId);
   return actor ? "#/u/" + encodeURIComponent(actor.username) : "#/notifications";
 }
@@ -2326,10 +2333,19 @@ function homeView(user) {
 
 function postView(user, id) {
   const post = postById(id);
-  if (!post) return notFound("This post is not here anymore.");
+  if (!post) {
+    setTimeout(() => { if (route().name === "post") reload(); }, 0);
+    return notFound("This post is not here anymore.");
+  }
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Post" })));
   wrap.append(postCard(post, user, true));
+  if (targetCommentId) {
+    setTimeout(() => {
+      const node = document.getElementById("comment-" + targetCommentId);
+      if (node) node.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
+  }
   return wrap;
 }
 
@@ -3480,6 +3496,11 @@ document.addEventListener("paste", pasteImage);
 window.addEventListener("hashchange", () => {
   if (me()) editingProfile = false;
   render();
+  const current = route();
+  if (current.name === "post") {
+    reload();
+    return;
+  }
   window.scrollTo({ top: 0 });
 });
 
