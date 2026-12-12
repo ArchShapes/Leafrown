@@ -2449,6 +2449,75 @@ textarea.field {
   width: 40px;
 }
 
+/* Placeholder menu: same spots as the real one. On a phone it becomes
+   the bottom bar placeholder. */
+.sk-brand {
+  width: 120px;
+  height: 30px;
+  margin: 4px 14px 10px;
+}
+
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+}
+
+.sk-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+}
+
+.sk-label {
+  height: 13px;
+}
+
+.side-skeleton .sk-name {
+  width: 110px;
+}
+
+.side-skeleton .sk-sub {
+  width: 70px;
+}
+
+@media (max-width: 780px) {
+  .side-skeleton .sk-brand,
+  .side-skeleton .side-foot {
+    display: none;
+  }
+
+  .side-skeleton {
+    gap: 0;
+  }
+
+  .side-skeleton .nav {
+    flex-direction: row;
+    flex: 1;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .sk-row {
+    flex: 1;
+    justify-content: center;
+    padding: 4px 2px;
+  }
+
+  .sk-label {
+    display: none;
+  }
+
+  .sk-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-md);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .boot-spinner {
     animation: spin 1.6s linear infinite;

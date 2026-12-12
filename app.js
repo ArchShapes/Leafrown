@@ -2922,12 +2922,48 @@ function feedSkeleton() {
   return el("div", { class: "feed-skeleton" }, one(true), one(false), one(true));
 }
 
+/* Placeholder sidebar: same grey shapes, in the same spots as the real menu. */
+function sideSkeleton() {
+  const link = (w) =>
+    el(
+      "div",
+      { class: "sk-row" },
+      el("div", { class: "sk sk-icon" }),
+      el("div", { class: "sk sk-label", style: "width:" + w + "px" })
+    );
+  return el(
+    "aside",
+    { class: "side side-skeleton", "aria-hidden": "true" },
+    el("div", { class: "sk sk-brand" }),
+    el(
+      "nav",
+      { class: "nav" },
+      link(52),
+      link(58),
+      link(72),
+      link(112),
+      link(62),
+      link(78)
+    ),
+    el(
+      "div",
+      { class: "side-foot" },
+      el(
+        "div",
+        { class: "me-row" },
+        el("div", { class: "sk sk-avatar" }),
+        el("div", null, el("div", { class: "sk sk-name" }), el("div", { class: "sk sk-sub" }))
+      )
+    )
+  );
+}
+
 function showFeedSkeleton() {
   app.replaceChildren(
     el(
       "div",
       { class: "shell" },
-      el("aside", { class: "side", "aria-hidden": "true" }),
+      sideSkeleton(),
       el("main", { class: "main" }, el("div", { class: "page-head" }, el("div", { class: "sk sk-name" })), feedSkeleton())
     )
   );
