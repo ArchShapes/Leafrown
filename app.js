@@ -1335,22 +1335,22 @@ function commentItem(comment, post) {
     staffBadge(commenter),
   ];
   if (comment.text) bubbleParts.push(el("p", { class: "comment-text", text: comment.text }));
-  if (comment.gifUrl) {
-    bubbleParts.push(
-      el("img", {
-        class: "comment-gif",
-        src: comment.gifUrl,
-        alt: "GIF",
-        loading: "lazy",
-      })
-    );
-  }
 
   const bubble = el(
     "div",
     { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
     ...bubbleParts
   );
+
+  /* The GIF has no box. It sits alone, right below the text box. */
+  const gifNode = comment.gifUrl
+    ? el("img", {
+        class: "comment-gif",
+        src: comment.gifUrl,
+        alt: "GIF",
+        loading: "lazy",
+      })
+    : null;
 
   if (mayDelete) {
     bubble.append(
@@ -1372,7 +1372,7 @@ function commentItem(comment, post) {
     "div",
     { class: "comment" },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
-    el("div", { class: "comment-main" }, bubble, meta)
+    el("div", { class: "comment-main" }, bubble, gifNode, meta)
   );
 }
 

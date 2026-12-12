@@ -2089,7 +2089,6 @@ textarea.field {
   max-width: min(280px, 100%);
   margin-top: 8px;
   border-radius: var(--radius-md);
-  background: var(--image-bg);
 }
 
 /* Replies stay hidden until you tap the toggle. */
