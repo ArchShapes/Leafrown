@@ -24,7 +24,6 @@ let editingProfile = false;
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
-const hiddenCommentEmbeds = new Set();
 let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
@@ -360,7 +359,6 @@ function censoredTextEl(tag, cls, text) {
 }
 
 const LINK_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
-const LEAFROWN_POST_RE = /^(?:https?:\/\/[^/]+)?\/#\/post\/([A-Za-z0-9-]+)$/;
 
 function linkHref(raw) {
   if (!raw) return null;
@@ -388,80 +386,6 @@ function richTextEl(tag, cls, text, ownerId) {
     }));
   }
   return wrap;
-}
-
-function leafrownPostIdFromUrl(url) {
-  const m = String(url || "").match(LEAFROWN_POST_RE);
-  return m ? m[1] : null;
-}
-
-function postEmbedEl(post, viewer, holderPostId) {
-  const author = userById(post.userId);
-  if (!author) return null;
-  const box = el("div", { class: "post-embed" });
-  const main = el("a", { class: "post-embed-main", href: "#/post/" + encodeURIComponent(post.id) });
-  const thumb = post.imageUrls?.length ? post.imageUrls[0] : post.imageUrl;
-  if (thumb) main.append(el("img", { class: "post-embed-thumb", src: thumb, alt: "", loading: "lazy" }));
-  main.append(el("div", { class: "post-embed-text" },
-    el("div", { class: "post-embed-name", text: (author.name || author.username) + " on Leafrown" }),
-    el("p", { class: "post-embed-caption", text: post.caption || "Shared a post on Leafrown." })
-  ));
-  box.append(main);
-  if (viewer && holderPostId && ownerIdOf(postById(holderPostId)) === viewer.id) {
-    box.append(el("button", {
-      class: "post-embed-x", type: "button",
-      title: "Remove embed", "aria-label": "Remove embed from this post",
-      onclick: async (event) => {
-        event.preventDefault(); event.stopPropagation();
-        const ok = await confirmDialog({ title: "Remove this embed?", body: "The preview card will be taken off this post. The link itself stays as text.", confirmText: "Remove", danger: true });
-        if (!ok) return;
-        if (holderPostId && postById(holderPostId)) await hidePostEmbed(holderPostId, post.id);
-        else {
-          try {
-            await api("/comments/" + encodeURIComponent(holderPostId) + "/embed", { method: "DELETE", body: { linkedPostId: post.id } });
-            data.hiddenEmbeds = [...(data.hiddenEmbeds || []), holderPostId + ":" + post.id];
-          } catch (err) {
-            hiddenCommentEmbeds.add(holderPostId + ":" + post.id);
-          }
-          render();
-        }
-      },
-    }, icon("x")));
-  }
-  return box;
-}
-
-function ownerIdOf(post) { return post ? post.userId : null; }
-
-async function hidePostEmbed(postId, linkedPostId) {
-  try {
-    await api("/posts/" + encodeURIComponent(postId) + "/embed", { method: "DELETE", body: { linkedPostId: linkedPostId || null } });
-    data.hiddenEmbeds = [...(data.hiddenEmbeds || []), postId + ":" + (linkedPostId || "*")];
-    render();
-  } catch (err) {
-    toast(err.message || "That embed could not be removed.");
-  }
-}
-
-function embedsFor(ownerId, text, viewer) {
-  const out = [];
-  if (!text) return out;
-  const holder = postById(ownerId);
-  if (holder && holder.embedHidden) return out;
-  const hiddenSet = new Set(data.hiddenEmbeds || []);
-  if (hiddenSet.has(ownerId + ":*")) return out;
-  for (const m of String(text).matchAll(LINK_RE)) {
-    const href = linkHref(m[0]);
-    const pid = href ? leafrownPostIdFromUrl(href) : null;
-    if (!pid) continue;
-    const post = postById(pid);
-    if (!post || post.id === ownerId) continue;
-    if (out.some((e) => e.postId === pid)) continue;
-    if (post.embedHidden) continue;
-    if (hiddenSet.has(ownerId + ":" + pid)) continue;
-    out.push({ postId: pid, node: postEmbedEl(post, viewer, ownerId) });
-  }
-  return out.filter((e) => e.node);
 }
 
 function me() {
@@ -590,7 +514,7 @@ function setPublishProgress(pct) {
     const pct = publishState.pct;
     return el("div", { class: "card publish-card", role: "status" },
       el("div", { class: "publish-head" },
-        el("span", { class: "publish-label", text: "Posting your post…" }),
+        el("span", { class: "publish-label", text: "Posting..." }),
         el("span", { class: "publish-pct", text: pct + "%" })
       ),
       el("div", { class: "publish-bar", role: "progressbar", "aria-label": "Posting progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
@@ -1411,10 +1335,6 @@ function postCard(post, viewer, alwaysOpen = false) {
     card.append(el("div", { class: "post-body" }, richTextEl("p", "post-text", post.caption, post.id)));
   }
 
-  for (const emb of embedsFor(post.id, post.caption, viewer)) {
-    card.append(emb.node);
-  }
-
   if (post.tags && post.tags.length) {
     card.append(
       el(
@@ -1913,17 +1833,12 @@ function commentItem(comment, post) {
   }
 
   const isTarget = targetCommentId && comment.id === targetCommentId;
-  const commentEmbeds = embedsFor(comment.id, comment.text, viewer).filter((e) => !hiddenCommentEmbeds.has(comment.id + ":" + e.postId));
   const commentNode = el(
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
     el("div", { class: "comment-main" }, bubble, gifNode, meta)
   );
-  for (const emb of commentEmbeds) {
-    const holder = commentNode.querySelector(".comment-main");
-    if (holder) holder.append(emb.node);
-  }
   return commentNode;
 }
 
