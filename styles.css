@@ -2996,3 +2996,9 @@ textarea.field {
 @media (prefers-reduced-motion: reduce) {
   .act-count.count-bump { animation: none; }
 }
+
+/* Ban and unban: two different icons, two different looks. */
+.ban-btn { color: var(--muted); }
+.ban-btn:hover { color: var(--danger); }
+.ban-btn.is-banned { color: var(--accent); background: var(--halo); border-radius: 50%; }
+.ban-btn.is-banned:hover { color: var(--accent-dark); }

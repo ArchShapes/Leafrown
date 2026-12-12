@@ -160,6 +160,8 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12.5l-2.5 4 2.5 4H5"/>',
   shield: '<path d="M12 3.5 5 6v5c0 4.6 3 7.7 7 9.4 4-1.7 7-4.8 7-9.4V6z"/><path d="m9.3 11.8 2 2 3.6-3.8"/>',
+  ban: '<circle cx="12" cy="12" r="8.2"/><path d="M6 6l12 12"/>',
+  unban: '<path d="M15.8 5.6a5 5 0 1 0 4 6.2"/><path d="M20.2 4.2v4.6h-4.6"/><path d="m9.5 14.8 2 2 3.6-3.8"/>',
   hammers: '<path d="M13.2 3.6 20 10.4a2.2 2.2 0 0 1-2.5 3.2l-1.7-.6-6 6A1.6 1.6 0 1 1 7.5 16.7l6-6-.6-1.7a2.2 2.2 0 0 1 3.2-2.5z"/><path d="M10.8 3.6 4 10.4a2.2 2.2 0 0 0 2.5 3.2l1.7-.6 6 6a1.6 1.6 0 0 0 2.3-2.3l-6-6 .6-1.7a2.2 2.2 0 0 0-3.2-2.5z"/>',
 };
 
@@ -255,7 +257,7 @@ function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
   const banned = !!target.banned;
   return el("button", {
-    class: "link-btn icon-only",
+    class: "link-btn icon-only ban-btn" + (banned ? " is-banned" : ""),
     type: "button",
     title: banned ? "Unban " + target.name : "Ban " + target.name,
     "aria-label": (banned ? "Unban " : "Ban ") + target.name,
@@ -276,7 +278,7 @@ function banButtons(target, viewer) {
         }
       });
     },
-  }, icon("shield"));
+  }, icon(banned ? "unban" : "ban"));
 }
 
 function installButton() {
