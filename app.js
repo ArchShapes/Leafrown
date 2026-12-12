@@ -111,6 +111,8 @@ const ICON_PATHS = {
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M18.5 6.5v5M16 9h5"/>',
+  pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14.5 5.5l4 4"/>',
+  logout: '<path d="M10.5 5H6v14h4.5"/><path d="M10.5 12H20"/><path d="M16.5 8.5 20 12l-3.5 3.5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
   share: '<path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/>',
   thumbsDown:
@@ -1381,27 +1383,36 @@ function profileView(viewer, username) {
     ? el(
         "div",
         { class: "profile-actions" },
-        el("button", {
-          class: "btn",
-          type: "button",
-          text: editingProfile ? "Close editor" : "Edit profile",
-          onclick: () => {
-            editingProfile = !editingProfile;
-            render();
+        el(
+          "button",
+          {
+            class: "btn icon-only",
+            type: "button",
+            title: editingProfile ? "Close editor" : "Edit profile",
+            "aria-label": editingProfile ? "Close editor" : "Edit profile",
+            onclick: () => {
+              editingProfile = !editingProfile;
+              render();
+            },
           },
-        }),
-        el("button", { class: "btn", type: "button", text: "Sign out", onclick: signOut })
+          icon(editingProfile ? "x" : "pencil")
+        ),
+        el(
+          "button",
+          { class: "btn icon-only", type: "button", title: "Sign out", "aria-label": "Sign out", onclick: signOut },
+          icon("logout")
+        )
       )
     : el(
         "div",
         { class: "profile-actions" },
         el("button", {
-          class: "btn icon-only" + (follow ? "" : " primary"),
+          class: "btn icon-only" + (follow ? " followed" : " primary"),
           type: "button",
           title: follow ? "Following" : "Follow",
           "aria-label": follow ? "You follow " + user.name : "Follow " + user.name,
           onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(user)),
-        }, icon(follow ? "check" : "userPlus")),
+        }, icon("heart")),
         friendButtons(user, viewer),
         follow
           ? el(

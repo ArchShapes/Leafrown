@@ -804,6 +804,12 @@ img.avatar {
   height: 20px;
 }
 
+/* A heart shows that you follow this person. */
+.btn.followed .icon {
+  color: var(--accent);
+  fill: currentColor;
+}
+
 /* Off-screen field that holds the text for the old copy method. */
 .copy-field {
   position: fixed;
