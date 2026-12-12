@@ -127,6 +127,7 @@ const ICON_PATHS = {
   chevronDown: '<path d="M6 9.5l6 6 6-6"/>',
   chevronUp: '<path d="M6 14.5l6-6 6 6"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5.2-4.6 3.4 2.9 3-2.5 4.9 4.6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
 };
 
 function icon(name) {
@@ -962,7 +963,14 @@ function postCard(post, viewer, alwaysOpen = false) {
       el(
         "a",
         { class: "post-img-link", href: "#/post/" + encodeURIComponent(post.id) },
-        el("img", { class: "post-img", src: post.imageUrl, alt: post.caption || "Post image", loading: "lazy" })
+        el("img", {
+          class: "post-img",
+          alt: post.caption || "Post image",
+          loading: "lazy",
+          onload: (event) => event.currentTarget.classList.add("loaded"),
+          onerror: (event) => event.currentTarget.classList.add("loaded"),
+          src: post.imageUrl,
+        })
       )
     );
   }
@@ -1692,6 +1700,7 @@ function searchField(placeholder, value, onInput) {
   return el(
     "div",
     { class: "search" },
+    el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")),
     el("input", {
       class: "field search-field",
       type: "search",
@@ -2881,10 +2890,67 @@ window.addEventListener("hashchange", () => {
   window.scrollTo({ top: 0 });
 });
 
+/* Placeholder posts, like YouTube: grey shapes while the real posts load. */
+function feedSkeleton() {
+  const one = (withMedia) =>
+    el(
+      "div",
+      { class: "sk-post", "aria-hidden": "true" },
+      el(
+        "div",
+        { class: "sk-head" },
+        el("div", { class: "sk sk-avatar" }),
+        el("div", null, el("div", { class: "sk sk-name" }), el("div", { class: "sk sk-sub" }))
+      ),
+      el("div", { class: "sk sk-line" }),
+      el("div", { class: "sk sk-line short" }),
+      withMedia ? el("div", { class: "sk sk-media" }) : null,
+      el(
+        "div",
+        { class: "sk-actions" },
+        el("div", { class: "sk sk-pill" }),
+        el("div", { class: "sk sk-pill" }),
+        el("div", { class: "sk sk-pill sm" })
+      )
+    );
+  return el("div", { class: "feed-skeleton" }, one(true), one(false), one(true));
+}
+
+function showFeedSkeleton() {
+  app.replaceChildren(
+    el(
+      "div",
+      { class: "shell" },
+      el("aside", { class: "side", "aria-hidden": "true" }),
+      el("main", { class: "main" }, el("div", { class: "page-head" }, el("div", { class: "sk sk-name" })), feedSkeleton())
+    )
+  );
+}
+
+/* Wait for the fonts, so the page never shows with the wrong font first.
+   Quotes: never wait forever. */
+async function waitForFonts() {
+  if (!document.fonts || !document.fonts.load) return;
+  const wanted = [
+    document.fonts.load('700 34px "Caveat"'),
+    document.fonts.load('400 15px "Lexend"'),
+    document.fonts.load('600 15px "Lexend"'),
+    document.fonts.ready,
+  ];
+  await Promise.race([
+    Promise.allSettled(wanted),
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ]);
+}
+
 async function boot() {
   applyTheme();
   applyNav();
   try {
+    /* Only the loading circle shows until the fonts are in. */
+    await waitForFonts();
+    /* Then placeholder posts show while the posts load. */
+    showFeedSkeleton();
     await refresh();
   } catch (err) {
     app.replaceChildren(
