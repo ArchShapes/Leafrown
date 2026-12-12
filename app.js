@@ -216,9 +216,9 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  const svg = icon("hammers");
-  svg.setAttribute("width", "17");
-  svg.setAttribute("height", "17");
+  const svg = icon("shield");
+  svg.setAttribute("width", "15");
+  svg.setAttribute("height", "15");
   return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
