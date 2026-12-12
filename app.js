@@ -28,6 +28,7 @@ let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
+let bootChecked = false; // false until the first login check ends
 
 /* ---------- API ---------- */
 
@@ -3878,8 +3879,21 @@ function viewFor(user) {
   return homeView(user);
 }
 
+/* Only a loading circle until the login check ends. No sign-in flash. */
+function bootView() {
+  return el(
+    "div",
+    { class: "boot-loading", role: "status", "aria-label": "Loading Leafrown" },
+    el("span", { class: "boot-spinner", "aria-hidden": "true" })
+  );
+}
+
 function render() {
   app.replaceChildren();
+  if (!bootChecked) {
+    app.append(bootView());
+    return;
+  }
   const user = me();
   if (!user) {
     lastRouteKey = "";
@@ -4010,13 +4024,14 @@ async function boot() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
+  bootChecked = false;
   try {
-    /* Only the loading circle shows until the fonts are in. */
+    /* Only the loading circle shows until the login check ends. */
     await waitForFonts();
-    /* Then placeholder posts show while the posts load. */
-    showFeedSkeleton();
     await refresh();
+    bootChecked = true;
   } catch (err) {
+    bootChecked = true;
     app.replaceChildren(
       el(
         "div",
