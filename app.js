@@ -3721,7 +3721,7 @@ function sidebar(user) {
   }
   return el(
     "aside",
-    { class: "side" },
+    { class: "side" + (user.staff ? " side-staff" : "") },
     el("a", { class: "brand", href: "#/home", text: "Leafrown" }),
     nav,
     el(

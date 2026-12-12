@@ -1779,9 +1779,13 @@ textarea.field {
     display: none;
   }
 
-  /* People lives in Profile on a phone. */
+  /* People lives in Profile on a phone. The owner keeps the tab. */
   .navlink.nav-people {
     display: none;
+  }
+
+  .side-staff .navlink.nav-people {
+    display: flex;
   }
 
   .nav {
