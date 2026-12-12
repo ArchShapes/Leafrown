@@ -111,6 +111,7 @@ const ICON_PATHS = {
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M18.5 6.5v5M16 9h5"/>',
+  reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
 };
@@ -807,7 +808,7 @@ function postCard(post, viewer, alwaysOpen = false) {
           },
         },
         input,
-        el("button", { class: "btn", type: "submit" }, icon("send"), "Send")
+        el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
       )
     );
     card.append(box);
@@ -875,7 +876,11 @@ function commentThread(post, comment, all) {
     main.append(list);
   }
 
-  const replyButton = el("button", { class: "comment-reply", type: "button", text: "Reply" });
+  const replyButton = el(
+    "button",
+    { class: "comment-reply", type: "button", title: "Reply", "aria-label": "Reply to this comment" },
+    icon("reply")
+  );
   replyButton.addEventListener("click", () => {
     if (main.querySelector(".reply-form")) return;
     const input = el("input", {
@@ -888,8 +893,8 @@ function commentThread(post, comment, all) {
       "form",
       { class: "comment-form reply-form" },
       input,
-      el("button", { class: "btn", type: "submit" }, icon("send"), "Send"),
-      el("button", { class: "link-btn", type: "button", text: "Cancel", onclick: () => form.remove() })
+      el("button", { class: "btn icon-only", type: "submit", title: "Send reply", "aria-label": "Send reply" }, icon("send")),
+      el("button", { class: "link-btn icon-only", type: "button", title: "Cancel", "aria-label": "Cancel the reply", onclick: () => form.remove() }, icon("x"))
     );
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1489,7 +1494,7 @@ function editProfileForm(user) {
       "div",
       { class: "create-foot" },
       el("span", { class: "notice", text: "Name, photo and bio can change any time." }),
-      el("button", { class: "btn primary", type: "submit" }, icon("check"), "Save")
+      el("button", { class: "btn primary icon-only", type: "submit", title: "Save", "aria-label": "Save profile" }, icon("check"))
     )
   );
 
@@ -1592,7 +1597,7 @@ function createView(user) {
 
   card.append(fileInput);
 
-  const submit = el("button", { class: "btn primary", type: "submit" }, icon("send"), "Post");
+  const submit = el("button", { class: "btn primary icon-only", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
   const syncButton = () => {
     submit.disabled = !draft.image && !draft.caption.trim();
   };
@@ -1806,8 +1811,10 @@ function settingsView() {
   const feedbackButton = el(
     "button",
     {
-      class: "btn primary",
+      class: "btn primary icon-only",
       type: "button",
+      title: "Send feedback",
+      "aria-label": "Send feedback",
       onclick: async () => {
         const text = feedbackText.value.trim();
         if (!text && !feedbackDraft.image) return;
@@ -1824,8 +1831,7 @@ function settingsView() {
         });
       },
     },
-    icon("send"),
-    "Send feedback"
+    icon("send")
   );
 
   const attach = el(
@@ -1833,9 +1839,14 @@ function settingsView() {
     { class: "attach" },
     el(
       "button",
-      { class: "btn small", type: "button", onclick: () => feedbackFile.click() },
-      icon("camera"),
-      feedbackDraft.image ? "Change image" : "Add image"
+      {
+        class: "btn small icon-only",
+        type: "button",
+        title: feedbackDraft.image ? "Change image" : "Add image",
+        "aria-label": feedbackDraft.image ? "Change image" : "Add image",
+        onclick: () => feedbackFile.click(),
+      },
+      icon("camera")
     ),
     feedbackDraft.image
       ? el(
@@ -1851,13 +1862,13 @@ function settingsView() {
             },
           }, icon("x"), "Remove")
         )
-      : el("span", { class: "attach-hint", text: "or press Ctrl + V to paste an image" }),
+      : el("span", { class: "attach-hint", text: "Ctrl + V to paste an image" }),
     feedbackFile
   );
 
   const feedbackCard = el("div", { class: "card set-card" });
   feedbackCard.append(el("h2", { class: "section-title", text: "Feedback" }));
-  feedbackCard.append(el("p", { class: "notice", text: "Send a note to the team at ArchShapes." }));
+
   feedbackCard.append(el("div", { class: "feedback-form" }, feedbackText, el("div", { class: "feedback-tools" }, attach, feedbackButton)));
   wrap.append(feedbackCard);
 
@@ -1926,7 +1937,7 @@ function notificationsView(user) {
       { class: "page-head" },
       el("h1", { text: "Notifications" }),
       unreadCount()
-        ? el("button", { class: "btn small", type: "button", onclick: () => markNotificationsRead() }, icon("check"), "Mark all as read")
+        ? el("button", { class: "btn small icon-only", type: "button", title: "Mark all as read", "aria-label": "Mark all as read", onclick: () => markNotificationsRead() }, icon("check"))
         : null
     )
   );
@@ -2087,6 +2098,8 @@ function sidebar(user) {
         {
           href: item.href,
           class: "navlink" + (item.active ? " active" : ""),
+          "aria-label": item.label,
+          title: item.label,
           "aria-current": item.active ? "page" : null,
         },
         icon(item.name),

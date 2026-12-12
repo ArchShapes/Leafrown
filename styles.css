@@ -1676,6 +1676,100 @@ textarea.field {
   border: 1px solid var(--border);
 }
 
+/* Room to breathe: more space between the parts of a post. */
+.post {
+  margin: 0 0 14px;
+  padding: 20px 22px 12px;
+}
+
+.post-head {
+  gap: 14px;
+}
+
+.post-actions {
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.comments {
+  margin-top: 12px;
+  padding: 16px;
+  gap: 16px;
+}
+
+.comment {
+  gap: 12px;
+}
+
+.comment-meta {
+  gap: 14px;
+}
+
+.comment-form {
+  gap: 8px;
+}
+
+.comment-reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.comment-reply .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.comment-form .field {
+  min-height: 40px;
+  padding: 8px 16px;
+}
+
+/* On a narrow screen the menu keeps icons only. */
+@media (max-width: 560px) {
+  .nav .navlink > span:not(.nav-badge) {
+    display: none;
+  }
+
+  .navlink {
+    gap: 0;
+  }
+}
+
+.person {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+}
+
+.alert {
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.feedback-tools {
+  justify-content: flex-start;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.feedback-tools .attach {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.feedback-tools .attach-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.icon-only .icon,
+.link-btn.icon-only .icon {
+  width: 18px;
+  height: 18px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
