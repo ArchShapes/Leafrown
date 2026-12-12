@@ -2921,7 +2921,7 @@ function createView(user) {
 
   card.append(fileInput);
 
-  const submit = el("button", { class: "btn primary icon-only", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
+  const submit = el("button", { class: "btn primary icon-only arrow-white", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
   const syncButton = () => {
     submit.disabled = !(draft.images?.length || draft.image || draft.gif) && !draft.caption.trim();
   };

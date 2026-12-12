@@ -226,7 +226,7 @@ img {
 .btn:active,
 .act:active,
 .navlink:active {
-  transform: scale(0.97);
+  transform: scale(0.98) translateY(0.5px);
 }
 
 /* Shell */
@@ -2774,6 +2774,12 @@ textarea.field {
 .btn.primary.check-white .icon {
   color: #ffffff;
 }
+.btn.primary.arrow-white {
+  color: #ffffff;
+}
+.btn.primary.arrow-white .icon {
+  color: #ffffff;
+}
 
 /* Motion pack: calmer lifts, presses and page moves. */
 @keyframes card-in {
@@ -2834,8 +2840,7 @@ textarea.field {
   box-shadow: 0 8px 20px var(--halo);
 }
 .btn:active, .act:active, .navlink:active, .link-btn:active, .chip-btn:active, .comment-act:active {
-  transform: scale(0.95);
-  animation: press-pop 0.25s var(--ease);
+  transform: scale(0.97) translateY(1px);
 }
 .btn:focus-visible, .act:focus-visible, .navlink:focus-visible, .link-btn:focus-visible {
   outline: 3px solid var(--halo);
