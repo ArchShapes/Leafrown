@@ -198,17 +198,97 @@ async function ensureSchema(env) {
     await env.DB.prepare("ALTER TABLE comments ADD COLUMN parent_id TEXT").run();
   }
 
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS follows (
+         follower_id TEXT NOT NULL, followee_id TEXT NOT NULL,
+         notify INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL,
+         PRIMARY KEY (follower_id, followee_id)
+       )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS friendships (
+         id TEXT PRIMARY KEY, from_id TEXT NOT NULL, to_id TEXT NOT NULL,
+         status TEXT NOT NULL, created_at INTEGER NOT NULL
+       )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS notifications (
+         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, actor_id TEXT NOT NULL,
+         kind TEXT NOT NULL, post_id TEXT, comment_id TEXT,
+         read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+       )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS user_settings (
+         user_id TEXT PRIMARY KEY,
+         allow_comments INTEGER NOT NULL DEFAULT 1,
+         allow_friends INTEGER NOT NULL DEFAULT 1,
+         hide_from_search INTEGER NOT NULL DEFAULT 0,
+         desktop_notifications INTEGER NOT NULL DEFAULT 1
+       )`
+    ),
+  ]);
+
   schemaReady = true;
+}
+
+/* ---------- settings, follows and notifications ---------- */
+
+const DEFAULT_SETTINGS = {
+  allowComments: 1,
+  allowFriends: 1,
+  hideFromSearch: 0,
+  desktopNotifications: 1,
+};
+
+async function settingsFor(env, userId) {
+  const row = await env.DB.prepare(
+    `SELECT allow_comments AS allowComments, allow_friends AS allowFriends,
+            hide_from_search AS hideFromSearch, desktop_notifications AS desktopNotifications
+       FROM user_settings WHERE user_id = ?`
+  )
+    .bind(userId)
+    .first();
+  return row || { ...DEFAULT_SETTINGS };
+}
+
+async function addNotifications(env, userIds, actorId, kind, postId, commentId) {
+  const targets = [...new Set(userIds)].filter((id) => id && id !== actorId);
+  if (!targets.length) return;
+  const now = Date.now();
+  await env.DB.batch(
+    targets.map((id) =>
+      env.DB.prepare(
+        `INSERT INTO notifications (id, user_id, actor_id, kind, post_id, comment_id, read, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+      ).bind(crypto.randomUUID(), id, actorId, kind, postId || null, commentId || null, now)
+    )
+  );
+}
+
+async function userByName(env, username) {
+  return await env.DB.prepare(
+    `SELECT u.id, u.username, u.name, (a.user_id IS NOT NULL) AS hasAvatar
+       FROM users u LEFT JOIN avatars a ON a.user_id = u.id
+      WHERE u.username = ?`
+  )
+    .bind(String(username || "").trim().toLowerCase())
+    .first();
 }
 
 /* ---------- state ---------- */
 
 async function buildState(env, user) {
-  const [users, posts, comments, likes] = await Promise.all([
+  const [users, posts, comments, likes, following, friendships, notifications, settings] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar
-         FROM users u LEFT JOIN avatars a ON a.user_id = u.id
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
+              COALESCE(s.allow_comments, 1) AS allowComments,
+              COALESCE(s.hide_from_search, 0) AS hideFromSearch
+         FROM users u
+         LEFT JOIN avatars a ON a.user_id = u.id
+         LEFT JOIN user_settings s ON s.user_id = u.id
         ORDER BY u.created_at`
     ).all(),
     env.DB.prepare(
@@ -220,6 +300,23 @@ async function buildState(env, user) {
          FROM comments ORDER BY created_at`
     ).all(),
     env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_likes").all(),
+    env.DB.prepare("SELECT followee_id AS userId, notify FROM follows WHERE follower_id = ?")
+      .bind(user.id)
+      .all(),
+    env.DB.prepare(
+      `SELECT id, from_id AS fromId, to_id AS toId, status, created_at AS createdAt
+         FROM friendships WHERE from_id = ? OR to_id = ? ORDER BY created_at DESC`
+    )
+      .bind(user.id, user.id)
+      .all(),
+    env.DB.prepare(
+      `SELECT id, actor_id AS actorId, kind, post_id AS postId, comment_id AS commentId,
+              read, created_at AS createdAt
+         FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 60`
+    )
+      .bind(user.id)
+      .all(),
+    settingsFor(env, user.id),
   ]);
 
   const likeMap = {};
@@ -238,6 +335,8 @@ async function buildState(env, user) {
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
       staff: isStaff(u),
+      allowComments: !!u.allowComments,
+      hidden: !!u.hideFromSearch,
     })),
     posts: (posts.results || []).map((p) => ({
       id: p.id,
@@ -248,6 +347,21 @@ async function buildState(env, user) {
     })),
     comments: comments.results || [],
     likes: likeMap,
+    following: (following.results || []).map((r) => ({ userId: r.userId, notify: !!r.notify })),
+    friends: (friendships.results || []).map((r) => ({
+      id: r.id,
+      fromId: r.fromId,
+      toId: r.toId,
+      status: r.status,
+      createdAt: r.createdAt,
+    })),
+    notifications: (notifications.results || []).map((n) => ({ ...n, read: !!n.read })),
+    settings: {
+      allowComments: !!settings.allowComments,
+      allowFriends: !!settings.allowFriends,
+      hideFromSearch: !!settings.hideFromSearch,
+      desktopNotifications: !!settings.desktopNotifications,
+    },
   };
 }
 
@@ -417,6 +531,12 @@ async function createPost(request, env, user) {
   await env.DB.prepare("INSERT INTO posts (id, user_id, caption, image, created_at) VALUES (?, ?, ?, ?, ?)")
     .bind(id, user.id, caption, image, Date.now())
     .run();
+
+  const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
+    .bind(user.id)
+    .all();
+  await addNotifications(env, (followers.results || []).map((r) => r.id), user.id, "post", id, null);
+
   return json({ id });
 }
 
@@ -484,24 +604,166 @@ async function addComment(request, env, user, postId) {
   const text = String(body?.text || "").trim().slice(0, 500);
   if (!text) return fail("Write a comment first.");
 
-  const post = await env.DB.prepare("SELECT id FROM posts WHERE id = ?").bind(postId).first();
+  const post = await env.DB.prepare("SELECT id, user_id AS userId FROM posts WHERE id = ?").bind(postId).first();
   if (!post) return fail("This post is not here anymore.", 404);
 
+  if (post.userId !== user.id) {
+    const ownerSettings = await settingsFor(env, post.userId);
+    if (!ownerSettings.allowComments) return fail("Comments are turned off for this post.", 403);
+  }
+
   let parentId = null;
+  let parentAuthor = null;
   if (body?.parentId) {
-    const parent = await env.DB.prepare("SELECT id, parent_id AS parentId FROM comments WHERE id = ? AND post_id = ?")
+    const parent = await env.DB.prepare(
+      "SELECT id, parent_id AS parentId, user_id AS userId FROM comments WHERE id = ? AND post_id = ?"
+    )
       .bind(String(body.parentId), postId)
       .first();
     if (!parent) return fail("That comment is not here anymore.", 404);
     parentId = parent.parentId || parent.id;
+    parentAuthor = parent.userId;
   }
 
+  const id = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO comments (id, post_id, user_id, parent_id, text, created_at) VALUES (?, ?, ?, ?, ?, ?)"
   )
-    .bind(crypto.randomUUID(), postId, user.id, parentId, text, Date.now())
+    .bind(id, postId, user.id, parentId, text, Date.now())
     .run();
+
+  await addNotifications(
+    env,
+    parentAuthor ? [parentAuthor] : [post.userId],
+    user.id,
+    parentAuthor ? "reply" : "comment",
+    postId,
+    id
+  );
   return json({ ok: true });
+}
+
+/* ---------- follows, friends and settings ---------- */
+
+async function toggleFollow(request, env, user) {
+  const body = await readJson(request);
+  const target = await userByName(env, body?.username);
+  if (!target) return fail("No account with that name.", 404);
+  if (target.id === user.id) return fail("You cannot follow yourself.");
+
+  const existing = await env.DB.prepare("SELECT 1 AS ok FROM follows WHERE follower_id = ? AND followee_id = ?")
+    .bind(user.id, target.id)
+    .first();
+
+  if (existing) {
+    await env.DB.prepare("DELETE FROM follows WHERE follower_id = ? AND followee_id = ?").bind(user.id, target.id).run();
+    return json({ following: false });
+  }
+
+  await env.DB.prepare("INSERT INTO follows (follower_id, followee_id, notify, created_at) VALUES (?, ?, 1, ?)")
+    .bind(user.id, target.id, Date.now())
+    .run();
+  await addNotifications(env, [target.id], user.id, "follow", null, null);
+  return json({ following: true });
+}
+
+async function setFollowNotify(request, env, user) {
+  const body = await readJson(request);
+  const target = await userByName(env, body?.username);
+  if (!target) return fail("No account with that name.", 404);
+  await env.DB.prepare("UPDATE follows SET notify = ? WHERE follower_id = ? AND followee_id = ?")
+    .bind(body?.notify ? 1 : 0, user.id, target.id)
+    .run();
+  return json({ notify: !!body?.notify });
+}
+
+async function friendRequest(request, env, user) {
+  const body = await readJson(request);
+  const target = await userByName(env, body?.username);
+  if (!target) return fail("No account with that name.", 404);
+  if (target.id === user.id) return fail("You cannot add yourself.");
+
+  const targetSettings = await settingsFor(env, target.id);
+  if (!targetSettings.allowFriends) return fail("This person is not taking friend requests.", 403);
+
+  const row = await env.DB.prepare(
+    `SELECT id, from_id AS fromId, to_id AS toId, status FROM friendships
+      WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)`
+  )
+    .bind(user.id, target.id, target.id, user.id)
+    .first();
+
+  if (row) {
+    if (row.status === "accepted") return fail("You are already friends.", 409);
+    if (row.fromId === user.id) return fail("The request is already sent.", 409);
+    await env.DB.prepare("UPDATE friendships SET status = 'accepted' WHERE id = ?").bind(row.id).run();
+    await addNotifications(env, [row.fromId], user.id, "friend_accept", null, null);
+    return json({ status: "accepted" });
+  }
+
+  await env.DB.prepare("INSERT INTO friendships (id, from_id, to_id, status, created_at) VALUES (?, ?, ?, 'pending', ?)")
+    .bind(crypto.randomUUID(), user.id, target.id, Date.now())
+    .run();
+  await addNotifications(env, [target.id], user.id, "friend_request", null, null);
+  return json({ status: "pending" });
+}
+
+async function answerFriend(request, env, user, id, accept) {
+  const row = await env.DB.prepare("SELECT from_id AS fromId, to_id AS toId, status FROM friendships WHERE id = ?")
+    .bind(id)
+    .first();
+  if (!row || row.toId !== user.id) return fail("That request is not here anymore.", 404);
+  if (row.status !== "pending") return fail("That request is already answered.", 409);
+
+  if (!accept) {
+    await env.DB.prepare("UPDATE friendships SET status = 'declined' WHERE id = ?").bind(id).run();
+    return json({ status: "declined" });
+  }
+
+  await env.DB.prepare("UPDATE friendships SET status = 'accepted' WHERE id = ?").bind(id).run();
+  await addNotifications(env, [row.fromId], user.id, "friend_accept", null, null);
+  return json({ status: "accepted" });
+}
+
+async function removeFriend(env, user, id) {
+  const row = await env.DB.prepare("SELECT from_id AS fromId, to_id AS toId FROM friendships WHERE id = ?")
+    .bind(id)
+    .first();
+  if (!row || (row.fromId !== user.id && row.toId !== user.id)) return fail("That is not your friend link.", 403);
+  await env.DB.prepare("DELETE FROM friendships WHERE id = ?").bind(id).run();
+  return json({ ok: true });
+}
+
+async function readNotifications(env, user) {
+  await env.DB.prepare("UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0").bind(user.id).run();
+  return json({ ok: true });
+}
+
+async function updateSettings(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the new settings.");
+  const current = await settingsFor(env, user.id);
+  const next = {
+    allowComments: body.allowComments === undefined ? !!current.allowComments : !!body.allowComments,
+    allowFriends: body.allowFriends === undefined ? !!current.allowFriends : !!body.allowFriends,
+    hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
+    desktopNotifications:
+      body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
+  };
+
+  await env.DB.prepare(
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, desktop_notifications)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       allow_comments = excluded.allow_comments,
+       allow_friends = excluded.allow_friends,
+       hide_from_search = excluded.hide_from_search,
+       desktop_notifications = excluded.desktop_notifications`
+  )
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, next.desktopNotifications ? 1 : 0)
+    .run();
+
+  return json({ settings: next });
 }
 
 /* ---------- entry ---------- */
@@ -526,7 +788,17 @@ export async function onRequest(context) {
 
     if (path === "/state" && method === "GET") {
       if (!user) {
-        return json({ user: null, users: [], posts: [], comments: [], likes: {} });
+        return json({
+          user: null,
+          users: [],
+          posts: [],
+          comments: [],
+          likes: {},
+          following: [],
+          friends: [],
+          notifications: [],
+          settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+        });
       }
       return json(await buildState(env, user));
     }
@@ -563,6 +835,43 @@ export async function onRequest(context) {
     if (path === "/me" && method === "PATCH") {
       if (!user) return fail("Sign in first.", 401);
       return await updateMe(request, env, user);
+    }
+
+    if (path === "/settings" && method === "PATCH") {
+      if (!user) return fail("Sign in first.", 401);
+      return await updateSettings(request, env, user);
+    }
+
+    if (path === "/follow" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await toggleFollow(request, env, user);
+    }
+
+    if (path === "/follow/notify" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await setFollowNotify(request, env, user);
+    }
+
+    if (path === "/friends" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await friendRequest(request, env, user);
+    }
+
+    const friendMatch = /^\/friends\/([^/]+)$/.exec(path);
+    if (friendMatch && method === "DELETE") {
+      if (!user) return fail("Sign in first.", 401);
+      return await removeFriend(env, user, decodeURIComponent(friendMatch[1]));
+    }
+
+    const answerMatch = /^\/friends\/([^/]+)\/(accept|decline)$/.exec(path);
+    if (answerMatch && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await answerFriend(request, env, user, decodeURIComponent(answerMatch[1]), answerMatch[2] === "accept");
+    }
+
+    if (path === "/notifications/read" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await readNotifications(env, user);
     }
 
     return fail("Not found.", 404);

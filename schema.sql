@@ -52,3 +52,39 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS comments_post ON comments(post_id, created_at);
+
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id TEXT NOT NULL,
+  followee_id TEXT NOT NULL,
+  notify      INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (follower_id, followee_id)
+);
+
+CREATE TABLE IF NOT EXISTS friendships (
+  id         TEXT PRIMARY KEY,
+  from_id    TEXT NOT NULL,
+  to_id      TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  actor_id   TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  post_id    TEXT,
+  comment_id TEXT,
+  read       INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id               TEXT PRIMARY KEY,
+  allow_comments        INTEGER NOT NULL DEFAULT 1,
+  allow_friends         INTEGER NOT NULL DEFAULT 1,
+  hide_from_search      INTEGER NOT NULL DEFAULT 0,
+  desktop_notifications INTEGER NOT NULL DEFAULT 1
+);

@@ -1,7 +1,17 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const EMPTY_DATA = { user: null, users: [], posts: [], comments: [], likes: {} };
+const EMPTY_DATA = {
+  user: null,
+  users: [],
+  posts: [],
+  comments: [],
+  likes: {},
+  following: [],
+  friends: [],
+  notifications: [],
+  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+};
 let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
@@ -88,6 +98,9 @@ const ICON_PATHS = {
   heart:
     '<path d="M20.3 7.9c0 4.8-5.2 8.4-8.3 10.6C8.9 16.3 3.7 12.7 3.7 7.9a4.4 4.4 0 0 1 8.3-2 4.4 4.4 0 0 1 8.3 2z"/>',
   comment: '<path d="M20.5 11.7a7.8 7.8 0 0 1-8.2 7.5 9 9 0 0 1-2.4-.3L4.5 20.5l1.3-4.4A7.6 7.6 0 0 1 4 11.7a8 8 0 0 1 8.2-7.4 8 8 0 0 1 8.3 7.4z"/>',
+  bell: '<path d="M18 15.5V10a6 6 0 1 0-12 0v5.5L4.5 18h15z"/><path d="M9.6 21a2.6 2.6 0 0 0 4.8 0"/>',
+  users:
+    '<circle cx="9" cy="9" r="3.1"/><path d="M3.6 20a5.4 5.4 0 0 1 10.8 0"/><path d="M16 6.6a3.1 3.1 0 0 1 0 6.2"/><path d="M17.6 20a5.6 5.6 0 0 0-2-4.3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
 };
 
@@ -312,6 +325,8 @@ function route() {
   const [name, rest] = raw.split("/");
   if (name === "create") return { name: "create" };
   if (name === "settings") return { name: "settings" };
+  if (name === "friends") return { name: "friends" };
+  if (name === "notifications") return { name: "notifications" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
@@ -606,8 +621,14 @@ function postCard(post, viewer, alwaysOpen = false) {
     const top = comments.filter((c) => !c.parentId);
     if (top.length) {
       for (const comment of top) box.append(commentThread(post, comment, comments));
-    } else {
+    } else if (author.allowComments || author.id === viewer.id) {
       box.append(el("div", { class: "comment muted", text: "No comments yet." }));
+    }
+
+    if (!author.allowComments && author.id !== viewer.id) {
+      box.append(el("div", { class: "comment muted", text: "Comments are turned off for this post." }));
+      card.append(box);
+      return card;
     }
 
     const input = el("input", {
@@ -705,6 +726,218 @@ function commentThread(post, comment, all) {
   return node;
 }
 
+/* ---------- follows, friends and alerts ---------- */
+
+let homeQuery = "";
+let profileQuery = "";
+let friendsQuery = "";
+
+function unreadCount() {
+  return (data.notifications || []).filter((n) => !n.read).length;
+}
+
+function followingInfo(userId) {
+  return (data.following || []).find((f) => f.userId === userId) || null;
+}
+
+function friendLink(userId) {
+  return (
+    (data.friends || []).find((f) => (f.fromId === userId || f.toId === userId) && f.status !== "declined") || null
+  );
+}
+
+function matchesQuery(post, query) {
+  if (!query) return true;
+  const author = userById(post.userId);
+  const hay = [post.caption, author?.name, author?.username].filter(Boolean).join(" ").toLowerCase();
+  return hay.includes(query);
+}
+
+async function runAction(fn, message) {
+  try {
+    await fn();
+  } catch (err) {
+    toast(err.message);
+    return false;
+  }
+  if (message) toast(message);
+  await reload();
+  return true;
+}
+
+function toggleFollow(user) {
+  return runAction(async () => {
+    const result = await api("/follow", { method: "POST", body: { username: user.username } });
+    toast(result.following ? "You follow " + user.name + "." : "You no longer follow " + user.name + ".");
+  });
+}
+
+function setFollowNotify(user, notify) {
+  return runAction(async () => {
+    await api("/follow/notify", { method: "POST", body: { username: user.username, notify } });
+    toast(notify ? "You will get alerts from " + user.name + "." : "Alerts from " + user.name + " are off.");
+  });
+}
+
+function requestFriend(user) {
+  return runAction(async () => {
+    const result = await api("/friends", { method: "POST", body: { username: user.username } });
+    toast(result.status === "accepted" ? "You are friends now." : "Friend request sent.");
+  });
+}
+
+function answerFriend(id, accept) {
+  return runAction(async () => {
+    await api("/friends/" + encodeURIComponent(id) + "/" + (accept ? "accept" : "decline"), { method: "POST" });
+    toast(accept ? "You are friends now." : "Request declined.");
+  });
+}
+
+function dropFriend(id) {
+  return runAction(async () => {
+    await api("/friends/" + encodeURIComponent(id), { method: "DELETE" });
+    toast("Friend removed.");
+  });
+}
+
+async function markNotificationsRead() {
+  try {
+    await api("/notifications/read", { method: "POST" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  await reload();
+}
+
+function notificationAction(n) {
+  if (n.kind === "reply") return "replied to your comment.";
+  if (n.kind === "comment") return "commented on your post.";
+  if (n.kind === "post") return "posted something new.";
+  if (n.kind === "follow") return "started following you.";
+  if (n.kind === "friend_request") return "sent you a friend request.";
+  if (n.kind === "friend_accept") return "accepted your friend request.";
+  return "sent you new activity.";
+}
+
+function notificationText(n) {
+  const actor = userById(n.actorId);
+  return (actor ? actor.name : "Someone") + " " + notificationAction(n);
+}
+
+function notificationHref(n) {
+  if (n.postId) return "#/post/" + encodeURIComponent(n.postId);
+  const actor = userById(n.actorId);
+  return actor ? "#/u/" + encodeURIComponent(actor.username) : "#/notifications";
+}
+
+const seenNotifications = new Set();
+
+function desktopNotification(notification) {
+  if (!("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+  if (!data.settings?.desktopNotifications) return;
+  try {
+    const note = new Notification("Leafrown", {
+      body: notificationText(notification),
+      icon: "/favicon.svg",
+      tag: notification.id,
+    });
+    note.onclick = () => {
+      window.focus();
+      location.hash = notificationHref(notification);
+      note.close();
+    };
+  } catch (err) {
+    /* Some browsers block this. The alerts page still works. */
+  }
+}
+
+function rememberNotifications() {
+  for (const notification of data.notifications || []) seenNotifications.add(notification.id);
+}
+
+function checkNewNotifications() {
+  for (const notification of data.notifications || []) {
+    if (notification.read || seenNotifications.has(notification.id)) continue;
+    seenNotifications.add(notification.id);
+    if (Date.now() - notification.createdAt > 120000) continue;
+    desktopNotification(notification);
+  }
+}
+
+async function pollNotifications() {
+  try {
+    await refresh();
+  } catch (err) {
+    return;
+  }
+  if (!me()) return;
+  checkNewNotifications();
+  const link = document.querySelector('.navlink[href="#/notifications"]');
+  if (!link) return;
+  const count = unreadCount();
+  let badge = link.querySelector(".nav-badge");
+  if (!count) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = el("span", { class: "nav-badge" });
+    link.append(badge);
+  }
+  badge.textContent = String(count);
+}
+
+function searchField(placeholder, value, onInput) {
+  return el(
+    "div",
+    { class: "search" },
+    el("input", {
+      class: "field search-field",
+      type: "search",
+      placeholder,
+      value: value || null,
+      "aria-label": placeholder,
+      oninput: onInput,
+    })
+  );
+}
+
+function personRow(user, actions) {
+  const href = "#/u/" + encodeURIComponent(user.username);
+  return el(
+    "div",
+    { class: "person" },
+    el("a", { href, "aria-label": user.username }, avatar(user, "sm")),
+    el(
+      "div",
+      { class: "person-main" },
+      el("a", { class: "person-name", href }, user.name, staffBadge(user)),
+      el("div", { class: "sub", text: "@" + user.username })
+    ),
+    actions?.length ? el("div", { class: "person-actions" }, actions) : null
+  );
+}
+
+function friendButtons(target, viewer) {
+  const link = friendLink(target.id);
+  if (!link) {
+    return [el("button", { class: "btn small", type: "button", text: "Add friend", onclick: () => requestFriend(target) })];
+  }
+  if (link.status === "accepted") {
+    return [
+      el("span", { class: "tag", text: "Friends" }),
+      el("button", { class: "link-btn", type: "button", text: "Remove", onclick: () => dropFriend(link.id) }),
+    ];
+  }
+  if (link.fromId === viewer.id) return [el("span", { class: "tag", text: "Request sent" })];
+  return [
+    el("button", { class: "btn small primary", type: "button", text: "Accept", onclick: () => answerFriend(link.id, true) }),
+    el("button", { class: "link-btn", type: "button", text: "Decline", onclick: () => answerFriend(link.id, false) }),
+  ];
+}
+
 /* ---------- views ---------- */
 
 /* Home feed ranking.
@@ -725,9 +958,39 @@ function rankPosts(posts, viewer) {
   return [...posts].sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
 }
 
+function postFeed(user, posts, query) {
+  const feed = el("div", { class: "feed" });
+  if (!posts.length) {
+    feed.append(
+      el(
+        "div",
+        { class: "empty" },
+        el("p", { text: query ? "No post matches “" + query + "”." : "No posts yet." })
+      )
+    );
+    return feed;
+  }
+  for (const post of posts) feed.append(postCard(post, user));
+  return feed;
+}
+
 function homeView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Home" })));
+
+  const feed = el("div");
+  const paint = () => {
+    const query = homeQuery.trim().toLowerCase();
+    const posts = rankPosts(data.posts, user).filter((post) => matchesQuery(post, query));
+    feed.replaceChildren(postFeed(user, posts, query));
+  };
+
+  wrap.append(
+    searchField("Search posts and people", homeQuery, (event) => {
+      homeQuery = event.currentTarget.value;
+      paint();
+    })
+  );
   wrap.append(
     el(
       "a",
@@ -736,19 +999,8 @@ function homeView(user) {
       el("span", { class: "composer-hint", text: "Share something…" })
     )
   );
-
-  const posts = rankPosts(data.posts, user);
-  if (!posts.length) {
-    const empty = el(
-      "div",
-      { class: "empty" },
-      el("p", { text: "No posts yet." }),
-      el("a", { class: "btn primary", href: "#/create", text: "Create the first post" })
-    );
-    wrap.append(empty);
-  } else {
-    for (const post of posts) wrap.append(postCard(post, user));
-  }
+  wrap.append(feed);
+  paint();
   return wrap;
 }
 
@@ -770,6 +1022,56 @@ function profileView(viewer, username) {
   const own = user.id === viewer.id;
   const posts = data.posts.filter((p) => p.userId === user.id).sort((a, b) => b.createdAt - a.createdAt);
   const joined = new Date(user.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const follow = followingInfo(user.id);
+  const friendCount = (data.friends || []).filter((f) => f.status === "accepted" && (f.fromId === user.id || f.toId === user.id)).length;
+
+  const stats =
+    posts.length +
+    (posts.length === 1 ? " post" : " posts") +
+    " · " +
+    friendCount +
+    (friendCount === 1 ? " friend" : " friends") +
+    " · joined " +
+    joined;
+
+  const actions = own
+    ? el(
+        "div",
+        { class: "profile-actions" },
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: editingProfile ? "Close editor" : "Edit profile",
+          onclick: () => {
+            editingProfile = !editingProfile;
+            render();
+          },
+        }),
+        el("button", { class: "btn", type: "button", text: "Sign out", onclick: signOut })
+      )
+    : el(
+        "div",
+        { class: "profile-actions" },
+        el("button", {
+          class: "btn" + (follow ? "" : " primary"),
+          type: "button",
+          text: follow ? "Following" : "Follow",
+          onclick: () => toggleFollow(user),
+        }),
+        friendButtons(user, viewer),
+        follow
+          ? el(
+              "label",
+              { class: "check-inline" },
+              el("input", {
+                type: "checkbox",
+                checked: follow.notify ? true : null,
+                onchange: (event) => setFollowNotify(user, event.currentTarget.checked),
+              }),
+              el("span", { text: "Alert me about new posts" })
+            )
+          : null
+      );
 
   const wrap = el("div");
   wrap.append(
@@ -783,46 +1085,31 @@ function profileView(viewer, username) {
         el("div", { class: "profile-name" }, user.name, staffBadge(user)),
         el("div", { class: "profile-user", text: "@" + user.username }),
         user.bio ? el("p", { class: "profile-bio", text: user.bio }) : null,
-        el("div", {
-          class: "profile-stats",
-          text: posts.length + (posts.length === 1 ? " post" : " posts") + " · joined " + joined,
-        }),
-        own
-          ? el(
-              "div",
-              { class: "profile-actions" },
-              el("button", {
-                class: "btn",
-                type: "button",
-                text: editingProfile ? "Close editor" : "Edit profile",
-                onclick: () => {
-                  editingProfile = !editingProfile;
-                  render();
-                },
-              }),
-              el("button", { class: "btn", type: "button", text: "Sign out", onclick: signOut })
-            )
-          : null
+        el("div", { class: "profile-stats", text: stats }),
+        actions
       )
     )
   );
 
   if (own && editingProfile) wrap.append(editProfileForm(user));
 
-  if (!posts.length) {
-    wrap.append(
-      el(
-        "div",
-        { class: "empty" },
-        el("p", { text: own ? "You have not posted yet." : "No posts yet." }),
-        own ? el("a", { class: "btn primary", href: "#/create", text: "Create a post" }) : null
-      )
-    );
-    return wrap;
-  }
-
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
-  for (const post of posts) wrap.append(postCard(post, viewer));
+
+  const feed = el("div");
+  const paint = () => {
+    const query = profileQuery.trim().toLowerCase();
+    const shown = posts.filter((post) => matchesQuery(post, query));
+    feed.replaceChildren(postFeed(viewer, shown, query));
+  };
+
+  wrap.append(
+    searchField(own ? "Search my posts" : "Search posts", profileQuery, (event) => {
+      profileQuery = event.currentTarget.value;
+      paint();
+    })
+  );
+  wrap.append(feed);
+  paint();
   return wrap;
 }
 
@@ -1125,6 +1412,211 @@ function settingsView() {
   }
   navCard.append(navGroup);
   wrap.append(navCard);
+
+  const settings = data.settings || EMPTY_DATA.settings;
+  const perm = "Notification" in window ? Notification.permission : "unsupported";
+
+  const saveSettings = async (patch, message) => {
+    try {
+      const result = await api("/settings", { method: "PATCH", body: patch });
+      if (result?.settings) data.settings = result.settings;
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
+    if (message) toast(message);
+    render();
+  };
+
+  const toggleRow = (label, hint, checked, onChange) => {
+    const input = el("input", {
+      type: "checkbox",
+      checked: checked ? true : null,
+      onchange: (event) => onChange(event.currentTarget.checked),
+    });
+    return el(
+      "label",
+      { class: "set-opt" + (checked ? " on" : "") },
+      input,
+      el("span", { class: "set-opt-name", text: label }),
+      el("span", { class: "set-opt-hint", text: hint })
+    );
+  };
+
+  const noticeCard = el("div", { class: "card set-card" });
+  noticeCard.append(el("h2", { class: "section-title", text: "Notifications" }));
+  noticeCard.append(el("p", { class: "notice", text: "Get an alert on this device when someone replies to you." }));
+  noticeCard.append(
+    el(
+      "div",
+      { class: "set-options" },
+      toggleRow("Desktop notifications", "Show a system popup", settings.desktopNotifications, (on) =>
+        saveSettings({ desktopNotifications: on }, on ? "Desktop notifications on." : "Desktop notifications off.")
+      ),
+      el(
+        "div",
+        { class: "set-opt" },
+        el("span", { class: "set-opt-name", text: "Browser permission" }),
+        el("span", {
+          class: "set-opt-hint",
+          text: perm === "granted" ? "Allowed" : perm === "denied" ? "Blocked in your browser" : perm === "unsupported" ? "This browser cannot do it" : "Not asked yet",
+        }),
+        perm === "granted" || perm === "unsupported"
+          ? null
+          : el("button", {
+              class: "btn small",
+              type: "button",
+              text: "Allow",
+              onclick: async () => {
+                try {
+                  await Notification.requestPermission();
+                } catch (err) {
+                  toast("Your browser did not answer. Check the site settings.");
+                }
+                render();
+              },
+            })
+      )
+    )
+  );
+  wrap.append(noticeCard);
+
+  const parentCard = el("div", { class: "card set-card" });
+  parentCard.append(el("h2", { class: "section-title", text: "Parent controls" }));
+  parentCard.append(el("p", { class: "notice", text: "Set the rules for your account." }));
+  parentCard.append(
+    el(
+      "div",
+      { class: "set-options" },
+      toggleRow("Allow comments", "People can comment on your posts", settings.allowComments, (on) =>
+        saveSettings({ allowComments: on }, on ? "Comments are on." : "Comments are off.")
+      ),
+      toggleRow("Allow friend requests", "People can ask to be your friend", settings.allowFriends, (on) =>
+        saveSettings({ allowFriends: on }, on ? "Friend requests are on." : "Friend requests are off.")
+      ),
+      toggleRow("Hide me from search", "Your name stays out of search lists", settings.hideFromSearch, (on) =>
+        saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search.")
+      )
+    )
+  );
+  wrap.append(parentCard);
+  return wrap;
+}
+
+function notificationsView(user) {
+  const wrap = el("div");
+  wrap.append(
+    el(
+      "div",
+      { class: "page-head" },
+      el("h1", { text: "Alerts" }),
+      unreadCount()
+        ? el("button", { class: "btn small", type: "button", text: "Mark all as read", onclick: () => markNotificationsRead() })
+        : null
+    )
+  );
+
+  const list = data.notifications || [];
+  if (!list.length) {
+    wrap.append(
+      el(
+        "div",
+        { class: "empty" },
+        el("p", { text: "No alerts yet." }),
+        el("p", { class: "notice", text: "Follow people to hear about their new posts." })
+      )
+    );
+    return wrap;
+  }
+
+  const box = el("div", { class: "alerts" });
+  for (const notification of list) {
+    const actor = userById(notification.actorId);
+    box.append(
+      el(
+        "a",
+        { class: "alert" + (notification.read ? "" : " unread"), href: notificationHref(notification) },
+        actor ? avatar(actor, "sm") : null,
+        el(
+          "div",
+          { class: "alert-main" },
+          el(
+            "p",
+            { class: "alert-text" },
+            actor ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(actor.username), text: actor.name }) : "Someone",
+            " " + notificationAction(notification)
+          ),
+          el("div", { class: "sub", text: timeAgo(notification.createdAt) })
+        )
+      )
+    );
+  }
+  wrap.append(box);
+  return wrap;
+}
+
+function friendsView(user) {
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Friends" })));
+
+  const list = el("div", { class: "people" });
+  const paint = () => {
+    list.replaceChildren();
+    const query = friendsQuery.trim().toLowerCase();
+    const links = data.friends || [];
+
+    const requests = links
+      .filter((l) => l.status === "pending" && l.toId === user.id)
+      .map((l) => ({ link: l, person: userById(l.fromId) }))
+      .filter((r) => r.person);
+    if (requests.length) {
+      list.append(el("h2", { class: "section-title", text: "Requests" }));
+      for (const r of requests) {
+        list.append(
+          personRow(r.person, [
+            el("button", { class: "btn small primary", type: "button", text: "Accept", onclick: () => answerFriend(r.link.id, true) }),
+            el("button", { class: "link-btn", type: "button", text: "Decline", onclick: () => answerFriend(r.link.id, false) }),
+          ])
+        );
+      }
+    }
+
+    const friends = links
+      .filter((l) => l.status === "accepted")
+      .map((l) => ({ link: l, person: userById(l.fromId === user.id ? l.toId : l.fromId) }))
+      .filter((r) => r.person);
+    if (friends.length) {
+      list.append(el("h2", { class: "section-title", text: "Your friends" }));
+      for (const f of friends) {
+        list.append(
+          personRow(f.person, [
+            el("span", { class: "tag", text: "Friends" }),
+            el("button", { class: "link-btn", type: "button", text: "Remove", onclick: () => dropFriend(f.link.id) }),
+          ])
+        );
+      }
+    }
+
+    const people = data.users
+      .filter((u) => u.id !== user.id && !u.hidden)
+      .filter((u) => !query || (u.name + " " + u.username).toLowerCase().includes(query));
+
+    list.append(el("h2", { class: "section-title", text: query ? "Search results" : "People" }));
+    const shown = query ? people : people.slice(0, 12);
+    if (!shown.length) {
+      list.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+    }
+    for (const person of shown) list.append(personRow(person, friendButtons(person, user)));
+  };
+
+  wrap.append(
+    searchField("Search people by name or @username", friendsQuery, (event) => {
+      friendsQuery = event.currentTarget.value;
+      paint();
+    })
+  );
+  wrap.append(list);
+  paint();
   return wrap;
 }
 
@@ -1143,6 +1635,14 @@ function sidebar(user) {
   const current = route();
   const items = [
     { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
+    { href: "#/friends", label: "Friends", name: "users", active: current.name === "friends" },
+    {
+      href: "#/notifications",
+      label: "Alerts",
+      name: "bell",
+      active: current.name === "notifications",
+      badge: unreadCount(),
+    },
     { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
     {
       href: "#/u/" + encodeURIComponent(user.username),
@@ -1166,7 +1666,8 @@ function sidebar(user) {
           "aria-current": item.active ? "page" : null,
         },
         icon(item.name),
-        el("span", { text: item.label })
+        el("span", { text: item.label }),
+        item.badge ? el("span", { class: "nav-badge", text: String(item.badge) }) : null
       )
     );
   }
@@ -1253,6 +1754,8 @@ function viewFor(user) {
   const current = route();
   if (current.name === "create") return createView(user);
   if (current.name === "settings") return settingsView();
+  if (current.name === "friends") return friendsView(user);
+  if (current.name === "notifications") return notificationsView(user);
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);
@@ -1311,6 +1814,8 @@ async function boot() {
     return;
   }
   render();
+  rememberNotifications();
+  setInterval(pollNotifications, 45000);
 }
 
 boot();
