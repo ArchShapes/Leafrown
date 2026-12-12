@@ -168,7 +168,7 @@ function avatar(user, extraClass = "") {
 }
 
 /* In-app question box. Replaces the browser popup. */
-function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = "Cancel" }) {
+function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = "Cancel", danger = true }) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
     let done = false;
@@ -196,7 +196,7 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
         "div",
         { class: "modal-actions" },
         cancelButton,
-        el("button", { class: "btn danger", type: "button", text: confirmText, onclick: () => close(true) })
+        el("button", { class: "btn" + (danger ? " danger" : " primary"), type: "button", text: confirmText, onclick: () => close(true) })
       )
     );
     const back = el("div", {
@@ -1731,7 +1731,14 @@ async function setFollowNotify(user, notify) {
   toast(notify ? "You will get notifications from " + user.name + "." : "Notifications from " + user.name + " are off.");
 }
 
-function requestFriend(user) {
+async function requestFriend(user) {
+  const sure = await confirmDialog({
+    title: "Send friend request?",
+    body: "Send a friend request to " + user.name + " (@" + user.username + ")?",
+    confirmText: "Send request",
+    danger: false,
+  });
+  if (!sure) return;
   return runAction(async () => {
     const result = await api("/friends", { method: "POST", body: { username: user.username } });
     toast(result.status === "accepted" ? "You are friends now." : "Friend request sent.");
@@ -1745,7 +1752,14 @@ function answerFriend(id, accept) {
   });
 }
 
-function dropFriend(id) {
+async function dropFriend(id, person) {
+  const who = person ? person.name + " (@" + person.username + ")" : "this person";
+  const sure = await confirmDialog({
+    title: "Remove friend?",
+    body: "Remove " + who + " as a friend?",
+    confirmText: "Remove friend",
+  });
+  if (!sure) return;
   return runAction(async () => {
     await api("/friends/" + encodeURIComponent(id), { method: "DELETE" });
     toast("Friend removed.");
@@ -1908,7 +1922,7 @@ function friendButtons(target, viewer) {
         type: "button",
         title: "Remove friend",
         "aria-label": "Remove " + target.name + " as a friend",
-        onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(link.id)),
+        onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(link.id, target)),
       }, icon("userMinus")),
     ];
   }
@@ -2896,7 +2910,7 @@ function friendsView(user) {
       for (const f of friends) {
         list.append(
           personRow(f.person, [
-            el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("userMinus")),
+            el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id, f.person)) }, icon("userMinus")),
           ])
         );
       }
