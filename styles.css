@@ -1571,8 +1571,14 @@ textarea.field {
     display: none;
   }
 
+  /* Almost no side gutters on a phone. */
   .main {
-    padding: 26px 18px 120px;
+    max-width: none;
+    padding: 16px 8px 116px;
+  }
+
+  .side {
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
   }
 
   .post-img {
