@@ -8,6 +8,8 @@ let authError = "";
 let editingProfile = false;
 let draft = { image: null, caption: "" };
 const openedComments = new Set();
+let popPostId = null;
+let lastRouteKey = "";
 
 /* ---------- API ---------- */
 
@@ -86,6 +88,7 @@ const ICON_PATHS = {
   heart:
     '<path d="M20.3 7.9c0 4.8-5.2 8.4-8.3 10.6C8.9 16.3 3.7 12.7 3.7 7.9a4.4 4.4 0 0 1 8.3-2 4.4 4.4 0 0 1 8.3 2z"/>',
   comment: '<path d="M20.5 11.7a7.8 7.8 0 0 1-8.2 7.5 9 9 0 0 1-2.4-.3L4.5 20.5l1.3-4.4A7.6 7.6 0 0 1 4 11.7a8 8 0 0 1 8.2-7.4 8 8 0 0 1 8.3 7.4z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
 };
 
 function icon(name) {
@@ -167,18 +170,106 @@ function go(href) {
   else location.hash = href;
 }
 
+/* ---------- theme ---------- */
+
+/* The saved value is "system", "light" or "dark". "system" is the default. */
+const THEME_KEY = "leafrown-theme";
+const THEME_PREFS = ["system", "light", "dark"];
+
+function systemDark() {
+  return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+}
+
+function themePref() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME_KEY);
+  } catch (err) {
+    saved = null;
+  }
+  return THEME_PREFS.includes(saved) ? saved : "system";
+}
+
+function theme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme() {
+  const pref = themePref();
+  const next = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
+  document.documentElement.dataset.theme = next;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", next === "dark" ? "#1e1d1b" : "#faf9f5");
+  return next;
+}
+
+function setThemePref(pref) {
+  if (!THEME_PREFS.includes(pref)) return;
+  try {
+    if (pref === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, pref);
+  } catch (err) {
+    /* Private mode may block storage. The theme still works for this visit. */
+  }
+  applyTheme();
+}
+
+window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+  if (themePref() !== "system") return;
+  applyTheme();
+  render();
+});
+
 /* ---------- routing ---------- */
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [name, rest] = raw.split("/");
   if (name === "create") return { name: "create" };
+  if (name === "settings") return { name: "settings" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
 }
 
 /* ---------- auth ---------- */
+
+function themeRow() {
+  const pref = themePref();
+  const wrap = el("div", { class: "theme-row", role: "radiogroup", "aria-label": "Theme" });
+  const buttons = [];
+
+  const sync = (value) => {
+    for (const button of buttons) {
+      const on = button.dataset.value === value;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-checked", on ? "true" : "false");
+    }
+  };
+
+  for (const [value, label] of [
+    ["system", "System"],
+    ["light", "Light"],
+    ["dark", "Dark"],
+  ]) {
+    const button = el("button", {
+      class: "theme-pick" + (pref === value ? " on" : ""),
+      type: "button",
+      role: "radio",
+      "aria-checked": pref === value ? "true" : "false",
+      text: label,
+    });
+    button.dataset.value = value;
+    button.addEventListener("click", () => {
+      setThemePref(value);
+      sync(value);
+    });
+    buttons.push(button);
+    wrap.append(button);
+  }
+
+  return wrap;
+}
 
 function authView() {
   const isIn = authMode === "in";
@@ -269,7 +360,8 @@ function authView() {
             render();
           },
         })
-      )
+      ),
+      themeRow()
     )
   );
 }
@@ -330,7 +422,11 @@ async function toggleLike(postId) {
     toast(err.message);
     return;
   }
+  popPostId = postId;
   await reload();
+  setTimeout(() => {
+    popPostId = null;
+  }, 420);
 }
 
 async function addComment(postId, text) {
@@ -423,7 +519,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     el(
       "button",
       {
-        class: "act" + (liked ? " liked" : ""),
+        class: "act" + (liked ? " liked" : "") + (popPostId === post.id ? " pop" : ""),
         type: "button",
         "aria-pressed": liked ? "true" : "false",
         onclick: () => toggleLike(post.id),
@@ -767,6 +863,48 @@ function createView(user) {
   return wrap;
 }
 
+function settingsView() {
+  const pref = themePref();
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Settings" })));
+
+  const card = el("div", { class: "card set-card" });
+  card.append(el("h2", { class: "section-title", text: "Theme" }));
+  card.append(el("p", { class: "notice", text: "System follows the theme of your device." }));
+
+  const group = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Theme" });
+  const options = [
+    { value: "system", name: "System", hint: "Match my device" },
+    { value: "light", name: "Light", hint: "Always light" },
+    { value: "dark", name: "Dark", hint: "Always dark" },
+  ];
+  for (const option of options) {
+    const on = pref === option.value;
+    const input = el("input", {
+      type: "radio",
+      name: "theme",
+      value: option.value,
+      checked: on ? true : null,
+      onchange: () => {
+        setThemePref(option.value);
+        render();
+      },
+    });
+    group.append(
+      el(
+        "label",
+        { class: "set-opt" + (on ? " on" : "") },
+        input,
+        el("span", { class: "set-opt-name", text: option.name }),
+        el("span", { class: "set-opt-hint", text: option.hint })
+      )
+    );
+  }
+  card.append(group);
+  wrap.append(card);
+  return wrap;
+}
+
 function notFound(message) {
   return el(
     "div",
@@ -791,6 +929,7 @@ function sidebar(user) {
         current.name === "profile" &&
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
+    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" },
   ];
 
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
@@ -808,7 +947,6 @@ function sidebar(user) {
       )
     );
   }
-
   return el(
     "aside",
     { class: "side" },
@@ -866,6 +1004,7 @@ const app = document.getElementById("app");
 function viewFor(user) {
   const current = route();
   if (current.name === "create") return createView(user);
+  if (current.name === "settings") return settingsView();
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);
@@ -875,12 +1014,23 @@ function render() {
   app.replaceChildren();
   const user = me();
   if (!user) {
+    lastRouteKey = "";
     app.append(authView());
     return;
   }
   const current = route();
   if (current.name !== "profile") editingProfile = false;
-  app.append(el("div", { class: "shell" }, sidebar(user), el("main", { class: "main" }, viewFor(user))));
+  const key = current.name + ":" + (current.id || current.username || "");
+  const enter = key !== lastRouteKey;
+  lastRouteKey = key;
+  app.append(
+    el(
+      "div",
+      { class: "shell" },
+      sidebar(user),
+      el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user))
+    )
+  );
 }
 
 window.addEventListener("hashchange", () => {
@@ -890,6 +1040,7 @@ window.addEventListener("hashchange", () => {
 });
 
 async function boot() {
+  applyTheme();
   try {
     await refresh();
   } catch (err) {
@@ -902,7 +1053,8 @@ async function boot() {
           { class: "auth-card" },
           el("h1", { class: "auth-brand", text: "Leafrown" }),
           el("p", { class: "auth-sub", text: err.message }),
-          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot })
+          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot }),
+          themeRow()
         )
       )
     );
