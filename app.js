@@ -636,6 +636,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     );
   }
 
+  const likeLabel = liked ? "Unlike" : "Like";
   const actions = el(
     "div",
     { class: "post-actions" },
@@ -644,17 +645,25 @@ function postCard(post, viewer, alwaysOpen = false) {
       {
         class: "act" + (liked ? " liked" : "") + (popPostId === post.id ? " pop" : ""),
         type: "button",
+        title: likeLabel,
+        "aria-label": likeLabel + (likes.length ? ", " + likes.length + " likes" : ""),
         "aria-pressed": liked ? "true" : "false",
         onclick: () => toggleLike(post.id),
       },
       icon("heart"),
-      el("span", { text: likes.length ? String(likes.length) : "Like" })
+      likes.length ? el("span", { class: "act-count", text: String(likes.length) }) : null
     ),
     el(
       "button",
-      { class: "act", type: "button", onclick: () => toggleComments(post.id) },
+      {
+        class: "act",
+        type: "button",
+        title: "Comments",
+        "aria-label": "Comments" + (comments.length ? ", " + comments.length : ""),
+        onclick: () => toggleComments(post.id),
+      },
       icon("comment"),
-      el("span", { text: comments.length ? String(comments.length) : "Comment" })
+      comments.length ? el("span", { class: "act-count", text: String(comments.length) }) : null
     )
   );
 
@@ -663,8 +672,10 @@ function postCard(post, viewer, alwaysOpen = false) {
       el("button", {
         class: "act spacer",
         type: "button",
+        title: "Delete post",
+        "aria-label": "Delete post",
         onclick: () => deletePost(post.id),
-      }, icon("trash"), "Delete")
+      }, icon("trash"))
     );
   }
 
@@ -996,34 +1007,42 @@ function friendButtons(target, viewer) {
   if (!link) {
     return [
       el("button", {
-        class: "btn small",
+        class: "btn small icon-only",
         type: "button",
+        title: "Add friend",
+        "aria-label": "Add " + target.name + " as a friend",
         onclick: (event) => withSpinner(event.currentTarget, () => requestFriend(target)),
-      }, icon("userPlus"), "Add friend"),
+      }, icon("userPlus")),
     ];
   }
   if (link.status === "accepted") {
     return [
       el("span", { class: "tag", text: "Friends" }),
       el("button", {
-        class: "link-btn",
+        class: "link-btn icon-only",
         type: "button",
+        title: "Remove friend",
+        "aria-label": "Remove " + target.name + " as a friend",
         onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(link.id)),
-      }, icon("trash"), "Remove"),
+      }, icon("trash")),
     ];
   }
   if (link.fromId === viewer.id) return [el("span", { class: "tag", text: "Request sent" })];
   return [
     el("button", {
-      class: "btn small primary",
+      class: "btn small primary icon-only",
       type: "button",
+      title: "Accept request",
+      "aria-label": "Accept the friend request from " + target.name,
       onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(link.id, true)),
-    }, icon("check"), "Accept"),
+    }, icon("check")),
     el("button", {
-      class: "link-btn",
+      class: "link-btn icon-only",
       type: "button",
+      title: "Decline request",
+      "aria-label": "Decline the friend request from " + target.name,
       onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(link.id, false)),
-    }, icon("x"), "Decline"),
+    }, icon("x")),
   ];
 }
 
@@ -1190,10 +1209,12 @@ function profileView(viewer, username) {
         "div",
         { class: "profile-actions" },
         el("button", {
-          class: "btn" + (follow ? "" : " primary"),
+          class: "btn icon-only" + (follow ? "" : " primary"),
           type: "button",
+          title: follow ? "Following" : "Follow",
+          "aria-label": follow ? "You follow " + user.name : "Follow " + user.name,
           onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(user)),
-        }, icon(follow ? "check" : "userPlus"), follow ? "Following" : "Follow"),
+        }, icon(follow ? "check" : "userPlus")),
         friendButtons(user, viewer),
         follow
           ? el(
@@ -1850,8 +1871,8 @@ function friendsView(user) {
       for (const r of requests) {
         list.append(
           personRow(r.person, [
-            el("button", { class: "btn small primary", type: "button", onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, true)) }, icon("check"), "Accept"),
-            el("button", { class: "link-btn", type: "button", onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, false)) }, icon("x"), "Decline"),
+            el("button", { class: "btn small primary icon-only", type: "button", title: "Accept request", "aria-label": "Accept the friend request from " + r.person.name, onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, true)) }, icon("check")),
+            el("button", { class: "link-btn icon-only", type: "button", title: "Decline request", "aria-label": "Decline the friend request from " + r.person.name, onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, false)) }, icon("x")),
           ])
         );
       }
@@ -1867,7 +1888,7 @@ function friendsView(user) {
         list.append(
           personRow(f.person, [
             el("span", { class: "tag", text: "Friends" }),
-            el("button", { class: "link-btn", type: "button", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("trash"), "Remove"),
+            el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("trash")),
           ])
         );
       }
