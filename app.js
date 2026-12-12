@@ -1063,9 +1063,57 @@ function postFeed(user, posts, query) {
   return feed;
 }
 
+/* Asks for the browser permission while the person is on the home page. */
+function notificationNudge(user) {
+  if (!("Notification" in window)) return null;
+  if (Notification.permission !== "default") return null;
+
+  const button = el("button", {
+    class: "btn primary",
+    type: "button",
+    onclick: async () => {
+      await withSpinner(button, async () => {
+        let answer = "denied";
+        try {
+          answer = await Notification.requestPermission();
+        } catch (err) {
+          answer = "denied";
+        }
+        if (answer !== "granted") {
+          toast("Your browser did not allow notifications.");
+          render();
+          return;
+        }
+        try {
+          const result = await api("/settings", { method: "PATCH", body: { desktopNotifications: true } });
+          if (result?.settings) data.settings = result.settings;
+        } catch (err) {
+          /* The permission is on. The setting can wait. */
+        }
+        toast("You will get notifications on this device.");
+        render();
+      });
+    },
+  }, icon("bell"), "Allow");
+
+  return el(
+    "div",
+    { class: "card nudge" },
+    el(
+      "div",
+      { class: "nudge-main" },
+      el("p", { class: "nudge-title", text: "Receive notifications!" }),
+      el("p", { class: "nudge-text", text: "Receive notifications from Leafrown by allowing notifications." })
+    ),
+    button
+  );
+}
+
 function homeView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Home" })));
+  const nudge = notificationNudge(user);
+  if (nudge) wrap.append(nudge);
 
   const feed = el("div");
   const paint = () => {
