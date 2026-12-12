@@ -32,7 +32,34 @@ const BLOCKED_WORDS = [
 ];
 
 // Accounts that show the Staff badge.
-const STAFF_NAMES = ["archshapes"];
+const STAFF_NAMES = ["archshapes", "zolgomoth"];
+
+/* Names that belong to staff. Other people cannot use them.
+   A name counts as used if it matches, or if it holds the staff name
+   with symbols removed. So "archshapes" and "Arch Shapes" are both blocked. */
+function squishName(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function usesStaffName(value) {
+  const squished = squishName(value);
+  if (!squished) return false;
+  return STAFF_NAMES.some((staff) => {
+    const s = squishName(staff);
+    return squished === s || squished.startsWith(s) || squished.endsWith(s) || squished.includes(s);
+  });
+}
+
+function nameIsReserved(value, self = null) {
+  const low = String(value || "").trim().toLowerCase();
+  if (STAFF_NAMES.includes(low)) return !self || !STAFF_NAMES.includes(String(self.username || "").toLowerCase());
+  if (usesStaffName(value)) {
+    if (self && (String(self.username || "").toLowerCase() === low || String(self.name || "").toLowerCase() === low)) return false;
+    if (self && isStaff({ username: self.username, name: self.name })) return false;
+    return true;
+  }
+  return false;
+}
 
 function isBlocked(text) {
   const low = String(text || "").toLowerCase();
@@ -143,7 +170,8 @@ async function currentUser(request, env) {
   if (!token) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-            u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar
+            u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
+            u.banned_at AS bannedAt
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN avatars a ON a.user_id = u.id
@@ -152,6 +180,10 @@ async function currentUser(request, env) {
     .bind(await sha256Hex(token), Date.now())
     .first();
   if (!row) return null;
+  if (row.bannedAt) {
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.id).run().catch(() => {});
+    return null;
+  }
   return {
     id: row.id,
     username: row.username,
@@ -162,6 +194,7 @@ async function currentUser(request, env) {
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
     staff: isStaff(row),
+    banned: false,
   };
 }
 
@@ -196,6 +229,9 @@ async function ensureSchema(env) {
   if (!userColumns.includes("pronouns")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN pronouns TEXT NOT NULL DEFAULT ''").run();
   }
+  if (!userColumns.includes("banned_at")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN banned_at INTEGER").run();
+  }
 
   const postColumns = await columnsFor("posts");
   if (!postColumns.includes("tags")) {
@@ -212,6 +248,9 @@ async function ensureSchema(env) {
   }
   if (!postColumns.includes("images")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN images TEXT").run();
+  }
+  if (!postColumns.includes("gif_url")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN gif_url TEXT").run();
   }
 
   const commentColumns = await columnsFor("comments");
@@ -392,7 +431,7 @@ async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, u.banned_at AS bannedAt,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
@@ -403,7 +442,7 @@ async function buildState(env, user) {
     ).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-              allow_gifs AS allowGifs, followers_only AS followersOnly,
+              allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
@@ -468,6 +507,7 @@ async function buildState(env, user) {
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
       staff: isStaff(u),
+      banned: !!u.bannedAt,
       allowComments: !!u.allowComments,
       hideComments: !!u.hideComments,
       hidden: !!u.hideFromSearch,
@@ -481,8 +521,10 @@ async function buildState(env, user) {
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
       followersOnly: !!p.followersOnly,
       createdAt: p.createdAt,
-      imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrl: p.hasImage || p.imagesJson || p.gifUrl ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
+      gifUrl: p.gifUrl || null,
+      isGif: !!p.gifUrl,
     })),
     comments: comments.results || [],
     likes: likeMap,
@@ -526,6 +568,10 @@ async function signup(request, env) {
   }
   if (isBlocked(username)) return fail("That username is not allowed.");
   if (name && isBlocked(name)) return fail("That display name is not allowed.");
+  if ((nameIsReserved(username) && !STAFF_NAMES.includes(username)) ||
+      (name && nameIsReserved(name) && !STAFF_NAMES.includes(name.trim().toLowerCase()))) {
+    return fail("That name is for Leafrown staff. Pick a different name.");
+  }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
@@ -570,7 +616,7 @@ async function signin(request, env) {
 
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
-            u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt,
+            u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt,
             (a.user_id IS NOT NULL) AS hasAvatar
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
       WHERE u.username = ?`
@@ -581,6 +627,7 @@ async function signin(request, env) {
   if (!row || !(await checkPassword(password, row.passwordHash))) {
     return fail("That username and password do not match.", 401);
   }
+  if (row.bannedAt) return fail("This account has been banned.", 403);
 
   const cookie = await startSession(request, env, row.id);
   const user = {
@@ -615,6 +662,9 @@ async function updateMe(request, env, user) {
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
   if (isBlocked(name)) return fail("That display name is not allowed.");
   if (pronouns && isBlocked(pronouns)) return fail("Those pronouns are not allowed.");
+  if (!isStaff(user) && nameIsReserved(name, user)) {
+    return fail("That name is for Leafrown staff. Pick a different name.");
+  }
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
@@ -624,6 +674,9 @@ async function updateMe(request, env, user) {
       return fail("Use 3 to 20 letters, numbers or underscores for the username.");
     }
     if (isBlocked(wanted)) return fail("That username is not allowed.");
+    if (!isStaff(user) && nameIsReserved(wanted, user)) {
+      return fail("That username is for Leafrown staff. Pick a different one.");
+    }
     if (usernameChangedAt) {
       const wait = usernameChangedAt + USERNAME_CHANGE_MS - Date.now();
       if (wait > 0) {
@@ -673,6 +726,7 @@ async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
   const caption = String(body.caption || "").trim().slice(0, 800);
+  const gifUrl = safeGifUrl(body.gifUrl);
   const rawImages = Array.isArray(body.images) ? body.images : (typeof body.image === "string" && body.image ? [body.image] : []);
   const images = rawImages.filter((x) => typeof x === "string" && x).slice(0, 7);
   const image = images.length ? images[0] : null;
@@ -689,7 +743,7 @@ async function createPost(request, env, user) {
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
 
-  if (!caption && !image) return fail("Add a photo or some text.");
+  if (!caption && !image && !gifUrl) return fail("Add a photo, a GIF, or some text.");
   if (rawImages.length > 7) return fail("You can add up to 7 photos.");
   for (const one of images) {
     if (!one.startsWith("data:image/")) return fail("That image format is not supported.");
@@ -697,6 +751,27 @@ async function createPost(request, env, user) {
   }
 
   const id = crypto.randomUUID();
+  if (gifUrl) {
+    const useGifs = !!(await ensureGifsDb(env));
+    if (useGifs) {
+      try {
+        const res = await fetch(gifUrl, { headers: { accept: "image/gif" }, cf: { cacheTtl: 86400, cacheEverything: true } });
+        if (res.ok) {
+          const buf = new Uint8Array(await res.arrayBuffer());
+          if (buf.length && buf.length <= 8 * 1024 * 1024) {
+            let bin = "";
+            const step = 8192;
+            for (let i = 0; i < buf.length; i += step) bin += String.fromCharCode(...buf.subarray(i, i + step));
+            await gifsPutPost(env, id, "data:image/gif;base64," + btoa(bin));
+          } else {
+            return fail("That GIF is too large. Pick a smaller one.", 413);
+          }
+        }
+      } catch (err) {
+        return fail("That GIF could not be added. Try again.", 502);
+      }
+    }
+  }
   const useMedia = !!(await ensureMedia(env));
   if (useMedia && images.length) {
     await env.MEDIA.batch(images.map((one, i) =>
@@ -706,11 +781,12 @@ async function createPost(request, env, user) {
       ).bind(id, i, one)));
   }
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
-      useMedia && image ? "media" : image,
-      useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null),
+      gifUrl ? "gif" : (useMedia && image ? "media" : image),
+      gifUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
+      gifUrl || null,
       Date.now())
     .run();
 
@@ -740,6 +816,7 @@ async function deletePost(env, user, id) {
   }
   await env.DB.batch(ops);
   await mediaDeletePost(env, id).catch(() => {});
+  await gifsDeletePost(env, id).catch(() => {});
   return json({ ok: true });
 }
 
@@ -783,6 +860,10 @@ async function deleteComment(env, user, id) {
 async function postImage(env, id, request) {
   const url = new URL(request ? request.url : "http://x/");
   const idx = Math.max(0, Math.floor(Number(url.searchParams.get("i")) || 0));
+  if (idx === 0) {
+    const fromGifs = await gifsGetPost(env, id);
+    if (fromGifs) return dataUrlResponse(fromGifs);
+  }
   const fromMedia = await mediaGet(env, "post", id, idx);
   if (fromMedia) return dataUrlResponse(fromMedia);
   const row = await env.DB.prepare("SELECT image, images FROM posts WHERE id = ?").bind(id).first();
@@ -808,6 +889,37 @@ async function userAvatar(env, id) {
 /* Media lives in a second D1 database (binding MEDIA). The main database
    keeps only a flag. If the binding is not there, the old columns are used. */
 let mediaReady = false;
+let gifsReady = false;
+async function ensureGifsDb(env) {
+  if (!env.GIFS || gifsReady) return !!env.GIFS;
+  await env.GIFS.batch([
+    env.GIFS.prepare(`CREATE TABLE IF NOT EXISTS post_gifs (
+       post_id TEXT PRIMARY KEY, image TEXT NOT NULL, created_at INTEGER NOT NULL)`),
+  ]);
+  gifsReady = true;
+  return true;
+}
+
+async function gifsGetPost(env, postId) {
+  if (!(await ensureGifsDb(env))) return null;
+  const r = await env.GIFS.prepare("SELECT image FROM post_gifs WHERE post_id = ?").bind(postId).first().catch(() => null);
+  return r ? r.image : null;
+}
+
+async function gifsPutPost(env, postId, image) {
+  if (!(await ensureGifsDb(env))) return false;
+  await env.GIFS.prepare(
+    `INSERT INTO post_gifs (post_id, image, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(post_id) DO UPDATE SET image = excluded.image, created_at = excluded.created_at`
+  ).bind(postId, image, Date.now()).run();
+  return true;
+}
+
+async function gifsDeletePost(env, postId) {
+  if (!(await ensureGifsDb(env))) return;
+  await env.GIFS.prepare("DELETE FROM post_gifs WHERE post_id = ?").bind(postId).run().catch(() => {});
+}
+
 async function ensureMedia(env) {
   if (!env.MEDIA || mediaReady) return !!env.MEDIA;
   await env.MEDIA.batch([
@@ -1377,6 +1489,25 @@ async function searchAll(env, user, rawQuery) {
   });
 }
 
+async function setBan(request, env, user) {
+  if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
+  const body = await readJson(request);
+  const targetId = String(body?.userId || "");
+  const banned = !!body?.banned;
+  if (!targetId) return fail("Pick a person first.");
+  const target = await env.DB.prepare("SELECT id, username, name FROM users WHERE id = ?").bind(targetId).first();
+  if (!target) return fail("That person is not here anymore.", 404);
+  if (target.id === user.id) return fail("You cannot ban yourself.");
+  if (isStaff(target)) return fail("You cannot ban a Leafrown staff member.", 403);
+  if (banned) {
+    await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(target.id).run();
+  } else {
+    await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").bind(target.id).run();
+  }
+  return json({ ok: true, banned, userId: target.id });
+}
+
 async function notificationsList(env, user) {
   const rows = await env.DB.prepare(
     `SELECT id, actor_id AS actorId, kind, post_id AS postId, comment_id AS commentId,
@@ -1520,6 +1651,11 @@ export async function onRequest(context) {
     if (commentMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await addComment(request, env, user, decodeURIComponent(commentMatch[1]));
+    }
+
+    if (path === "/admin/ban" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await setBan(request, env, user);
     }
 
     if (path === "/me" && method === "PATCH") {

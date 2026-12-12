@@ -616,7 +616,7 @@ img.avatar {
   display: inline-block;
   max-width: 100%;
   padding: 9px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--hover);
 }
 
@@ -2738,3 +2738,15 @@ textarea.field {
 
 .search-comment { margin-bottom: 10px; }
 .search-comment .link-btn { margin-top: 4px; }
+
+.badge-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  color: var(--accent);
+  vertical-align: -2px;
+}
+.badge-icon .icon { width: 15px; height: 15px; }
+.post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
+.post-gif-preview img { max-height: 240px; object-fit: contain; }
+.gif-row { display: flex; flex-direction: column; gap: 8px; }

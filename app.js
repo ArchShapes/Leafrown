@@ -130,6 +130,7 @@ const ICON_PATHS = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5.2-4.6 3.4 2.9 3-2.5 4.9 4.6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12.5l-2.5 4 2.5 4H5"/>',
+  shield: '<path d="M12 3.5 5 6v5c0 4.6 3 7.7 7 9.4 4-1.7 7-4.8 7-9.4V6z"/><path d="m9.3 11.8 2 2 3.6-3.8"/>',
 };
 
 function icon(name) {
@@ -214,7 +215,38 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  return el("span", { class: "badge", title: "Leafrown staff", text: "Staff" });
+  const svg = icon("shield");
+  svg.setAttribute("width", "15");
+  svg.setAttribute("height", "15");
+  return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
+}
+
+function banButtons(target, viewer) {
+  if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
+  const banned = !!target.banned;
+  return el("button", {
+    class: "link-btn icon-only",
+    type: "button",
+    title: banned ? "Unban " + target.name : "Ban " + target.name,
+    "aria-label": (banned ? "Unban " : "Ban ") + target.name,
+    onclick: async (event) => {
+      const ok = await confirmDialog({
+        title: banned ? "Unban " + target.name + "?" : "Ban " + target.name + "?",
+        body: banned ? target.name + " will be able to sign in again." : target.name + " will be signed out. They will see \u201cThis account has been banned.\u201d when they try to sign in.",
+        confirmText: banned ? "Unban" : "Ban",
+      });
+      if (!ok) return;
+      await withSpinner(event.currentTarget, async () => {
+        try {
+          await api("/admin/ban", { method: "POST", body: { userId: target.id, banned: !banned } });
+          toast(banned ? target.name + " is unbanned." : target.name + " is banned.");
+          await reload();
+        } catch (err) {
+          toast(err.message);
+        }
+      });
+    },
+  }, icon("shield"));
 }
 
 function timeAgo(ts) {
@@ -1177,7 +1209,23 @@ function postCard(post, viewer, alwaysOpen = false) {
   }
 
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
-  if (postImages.length) {
+  if (post.isGif && postImages.length) {
+    card.append(
+      el(
+        "div",
+        { class: "post-img-wrap post-gif-wrap" },
+        el("img", {
+          class: "post-img post-gif",
+          src: postImages[0],
+          alt: post.caption || "GIF",
+          loading: "lazy",
+          decoding: "async",
+          onload: (event) => event.currentTarget.classList.add("loaded"),
+          onerror: (event) => event.currentTarget.classList.add("loaded"),
+        })
+      )
+    );
+  } else if (postImages.length) {
     const img = (src, alt) =>
       el("img", {
         class: "post-img",
@@ -2094,6 +2142,9 @@ function searchField(placeholder, value, onInput) {
 
 function personRow(user, actions) {
   const href = "#/u/" + encodeURIComponent(user.username);
+  const viewer = data.user;
+  const ban = banButtons(user, viewer);
+  const all = [...(actions || []), ...(ban ? [ban] : [])];
   return el(
     "div",
     { class: "person" },
@@ -2104,7 +2155,7 @@ function personRow(user, actions) {
       el("a", { class: "person-name", href }, user.name, staffBadge(user)),
       el("div", { class: "sub", text: "@" + user.username })
     ),
-    actions?.length ? el("div", { class: "person-actions" }, actions) : null
+    all.length ? el("div", { class: "person-actions" }, ...all) : null
   );
 }
 
@@ -2336,6 +2387,7 @@ function profileView(viewer, username) {
           onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(user)),
         }, icon("heart")),
         friendButtons(user, viewer),
+        banButtons(user, viewer),
         follow
           ? el(
               "div",
@@ -2581,6 +2633,26 @@ function createView(user) {
   );
 
   const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
+
+  if (draft.gif) {
+    card.append(
+      el(
+        "div",
+        { class: "preview-wrap post-gif-preview" },
+        el("img", { src: draft.gif.gifUrl || draft.gif.imageUrl, alt: draft.gif.title || "GIF preview" }),
+        el("button", {
+          class: "preview-x",
+          type: "button",
+          "aria-label": "Remove GIF",
+          title: "Remove GIF",
+          text: "\u00d7",
+          onclick: () => { draft.gif = null; render(); },
+        })
+      ),
+      el("p", { class: "notice", text: "This GIF will be saved in the GIF database when you post." })
+    );
+  }
+
   if (draftImages.length) {
     const tiles = draftImages.map((src, i) =>
       el(
@@ -2624,6 +2696,20 @@ function createView(user) {
     );
   }
 
+  const postGifPicker = gifPicker("create:post");
+  postGifPicker.setOnPick((gif) => {
+    draft.gif = gif;
+    render();
+  });
+  card.append(
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", text: "Add a GIF to this post" }),
+      el("div", { class: "gif-row" }, postGifPicker.button, postGifPicker.panel)
+    )
+  );
+
   card.append(
     el(
       "div",
@@ -2652,7 +2738,7 @@ function createView(user) {
 
   const submit = el("button", { class: "btn primary icon-only", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
   const syncButton = () => {
-    submit.disabled = !(draft.images?.length || draft.image) && !draft.caption.trim();
+    submit.disabled = !(draft.images?.length || draft.image || draft.gif) && !draft.caption.trim();
   };
 
   syncButton();
@@ -2673,7 +2759,7 @@ function createView(user) {
     event.preventDefault();
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
-    if (!images.length && !caption) return;
+    if (!images.length && !caption && !draft.gif) return;
     spin(submit, true);
     try {
       await api("/posts", {
@@ -2682,6 +2768,7 @@ function createView(user) {
           caption,
           image: images[0] || null,
           images,
+          gifUrl: draft.gif ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
           tags: draft.tags || "",
           allowComments: draft.allowComments,
           allowGifs: draft.allowGifs,
@@ -2693,7 +2780,7 @@ function createView(user) {
       toast(err.message);
       return;
     }
-    draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Posted.");
     go("#/home");
     await reload();

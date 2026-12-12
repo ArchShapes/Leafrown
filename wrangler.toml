@@ -12,3 +12,8 @@ database_id = "cdcc30d4-f116-48ac-a2da-52f76f482cdf"
 binding = "MEDIA"
 database_name = "leafrown-media"
 database_id = "8677c514-d9ad-4f90-9196-22bc7179e0cf"
+
+[[d1_databases]]
+binding = "GIFS"
+database_name = "leafrown-gifs"
+database_id = "4773e72d-3386-4e96-9de6-06893b72d7de"
