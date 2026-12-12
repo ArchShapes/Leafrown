@@ -890,11 +890,92 @@ async function toggleLike(postId) {
     toast(err.message);
     return;
   }
-  popPostId = postId;
-  repaintPost(postId);
+  updatePostButtons(postId, true);
   setTimeout(() => {
     popPostId = null;
+    document.querySelectorAll(".post .act.pop").forEach((b) => b.classList.remove("pop"));
   }, 420);
+}
+
+/* Like YouTube: only the number and the heart change. The post stays. */
+function paintCount(span, n) {
+  if (!span) return;
+  span.textContent = String(n);
+  span.hidden = !n;
+}
+function animateCount(span) {
+  if (!span) return;
+  span.classList.remove("count-bump");
+  void span.offsetWidth;
+  span.classList.add("count-bump");
+}
+function updatePostButtons(postId, pop) {
+  const node = document.querySelector('.post[data-post-id="' + postId.replace(/"/g, "") + '"]');
+  if (!node) return false;
+  const viewer = me();
+  if (!viewer) return false;
+  const likes = (data.likes || {})[postId] || [];
+  const dislikes = (data.dislikes || {})[postId] || [];
+  const comments = (data.comments || []).filter((c) => c.postId === postId);
+  const liked = likes.includes(viewer.id);
+  const disliked = dislikes.includes(viewer.id);
+  const btns = node.querySelectorAll(".post-actions .act");
+  const [likeBtn, dislikeBtn, commentBtn] = btns;
+  if (likeBtn) {
+    const was = likeBtn.classList.contains("liked");
+    likeBtn.classList.toggle("liked", liked);
+    likeBtn.setAttribute("aria-pressed", liked ? "true" : "false");
+    likeBtn.title = liked ? "Unlike" : "Like";
+    likeBtn.setAttribute("aria-label", (liked ? "Unlike" : "Like") + (likes.length ? ", " + likes.length + " likes" : ""));
+    if (pop && liked && !was) likeBtn.classList.add("pop");
+    const span = likeBtn.querySelector(".act-count");
+    paintCount(span, likes.length);
+    if (pop) animateCount(span);
+  }
+  if (dislikeBtn) {
+    dislikeBtn.classList.toggle("disliked", disliked);
+    dislikeBtn.setAttribute("aria-pressed", disliked ? "true" : "false");
+    dislikeBtn.title = disliked ? "Remove dislike" : "Dislike";
+    dislikeBtn.setAttribute("aria-label", (disliked ? "Remove dislike" : "Dislike") + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""));
+    paintCount(dislikeBtn.querySelector(".act-count"), dislikes.length);
+  }
+  if (commentBtn) {
+    commentBtn.setAttribute("aria-label", "Comments" + (comments.length ? ", " + comments.length : ""));
+    paintCount(commentBtn.querySelector(".act-count"), comments.length);
+  }
+  return true;
+}
+function updateCommentButtons(commentId, pop) {
+  const node = document.getElementById("comment-" + commentId);
+  if (!node) return false;
+  const viewer = me();
+  if (!viewer) return false;
+  const likes = (data.commentLikes || {})[commentId] || [];
+  const dislikes = (data.commentDislikes || {})[commentId] || [];
+  const liked = likes.includes(viewer.id);
+  const disliked = dislikes.includes(viewer.id);
+  // Order is fixed: like is the first action, dislike the second.
+  const acts = node.querySelectorAll(".comment-meta .comment-act");
+  const likeB = acts[0];
+  const dislikeB = acts[1];
+  if (likeB) {
+    likeB.classList.toggle("liked", liked);
+    likeB.setAttribute("aria-pressed", liked ? "true" : "false");
+    likeB.title = liked ? "Unlike" : "Like";
+    likeB.setAttribute("aria-label", (liked ? "Unlike" : "Like") + (likes.length ? ", " + likes.length + " likes" : ""));
+    if (pop && liked) likeB.classList.add("pop");
+    const span = likeB.querySelector(".act-count");
+    paintCount(span, likes.length);
+    if (pop) animateCount(span);
+  }
+  if (dislikeB) {
+    dislikeB.classList.toggle("disliked", disliked);
+    dislikeB.setAttribute("aria-pressed", disliked ? "true" : "false");
+    dislikeB.title = disliked ? "Remove dislike" : "Dislike";
+    dislikeB.setAttribute("aria-label", (disliked ? "Remove dislike" : "Dislike") + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""));
+    paintCount(dislikeB.querySelector(".act-count"), dislikes.length);
+  }
+  return true;
 }
 
 /* Rebuilds one post card in place. The rest of the page stays as it is. */
@@ -928,7 +1009,7 @@ async function toggleDislike(postId) {
     toast(err.message);
     return;
   }
-  repaintPost(postId);
+  updatePostButtons(postId, false);
 }
 
 /* Keeps one comment reaction list in line with the server answer. */
@@ -959,9 +1040,13 @@ async function toggleCommentLike(commentId) {
       popCommentId = null;
     }, 420);
   }
+  updateCommentButtons(commentId, !!(result && result.on));
   if (activeComments) activeComments.paint();
-  const gone = (data.comments || []).find((c) => c.id === commentId);
-  if (gone && route().name === "post") repaintPost(gone.postId);
+  const gone2 = (data.comments || []).find((c) => c.id === commentId);
+  if (gone2 && route().name === "post") {
+    updateCommentButtons(commentId, !!(result && result.on));
+    updatePostButtons(gone2.postId, false);
+  }
 }
 
 async function toggleCommentDislike(commentId) {
@@ -977,9 +1062,10 @@ async function toggleCommentDislike(commentId) {
     toast(err.message);
     return;
   }
+  updateCommentButtons(commentId, false);
   if (activeComments) activeComments.paint();
   const gone = (data.comments || []).find((c) => c.id === commentId);
-  if (gone && route().name === "post") repaintPost(gone.postId);
+  if (gone && route().name === "post") updatePostButtons(gone.postId, false);
 }
 
 async function deleteComment(commentId) {
@@ -1028,7 +1114,7 @@ async function addComment(postId, text, parentId = null, gif = null) {
     toast(err.message);
     return;
   }
-  if (!repaintPost(postId)) render();
+  if (!updatePostButtons(postId, false)) repaintPost(postId);
   if (activeComments) activeComments.paint();
 }
 
@@ -1416,12 +1502,12 @@ function postCard(post, viewer, alwaysOpen = false) {
         "div",
         { class: "post-img-wrap post-gif-wrap" },
         el("img", {
-          class: "post-img post-gif",
+          class: "post-img post-gif gif-blur",
           src: postImages[0],
           alt: post.caption || "GIF",
           loading: "lazy",
           decoding: "async",
-          onload: (event) => event.currentTarget.classList.add("loaded"),
+          onload: (event) => event.currentTarget.classList.add("gif-loaded"),
           onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
         })
       )
@@ -1464,7 +1550,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         onclick: () => toggleLike(post.id),
       },
       icon("heart"),
-      likes.length ? el("span", { class: "act-count", text: String(likes.length) }) : null
+      el("span", { class: "act-count", hidden: !likes.length, text: String(likes.length) })
     ),
     el(
       "button",
@@ -1477,7 +1563,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         onclick: () => toggleDislike(post.id),
       },
       icon("thumbsDown"),
-      dislikes.length ? el("span", { class: "act-count", text: String(dislikes.length) }) : null
+      el("span", { class: "act-count", hidden: !dislikes.length, text: String(dislikes.length) })
     ),
     el(
       "button",
@@ -1489,7 +1575,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         onclick: () => openCommentsModal(post.id),
       },
       icon("comment"),
-      comments.length ? el("span", { class: "act-count", text: String(comments.length) }) : null
+      el("span", { class: "act-count", hidden: !comments.length, "data-comments-count": "1", text: String(comments.length) })
     ),
     el(
       "button",
@@ -1828,7 +1914,7 @@ function commentItem(comment, post) {
         onclick: () => toggleCommentLike(comment.id),
       },
       icon("heart"),
-      likes.length ? el("span", { class: "act-count", text: String(likes.length) }) : null
+      el("span", { class: "act-count", hidden: !likes.length, text: String(likes.length) })
     ),
     el(
       "button",
@@ -1841,7 +1927,7 @@ function commentItem(comment, post) {
         onclick: () => toggleCommentDislike(comment.id),
       },
       icon("thumbsDown"),
-      dislikes.length ? el("span", { class: "act-count", text: String(dislikes.length) }) : null
+      el("span", { class: "act-count", hidden: !dislikes.length, text: String(dislikes.length) })
     ),
     canReportComment
       ? el(
@@ -1872,11 +1958,13 @@ function commentItem(comment, post) {
   /* The GIF has no box. It sits alone, right below the text box. */
   const gifNode = comment.gifUrl
     ? el("img", {
-        class: "comment-gif",
+        class: "comment-gif gif-blur",
         src: comment.gifUrl,
         alt: "GIF",
         loading: "lazy",
         decoding: "async",
+        onload: (event) => event.currentTarget.classList.add("gif-loaded"),
+        onerror: (event) => event.currentTarget.remove(),
       })
     : null;
 
