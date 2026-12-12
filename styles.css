@@ -652,27 +652,71 @@ img.avatar {
   text-decoration: underline;
 }
 
-/* The delete button sits at the far right of the comment meta line. */
+/* The delete button sits in the top-right corner of the comment bubble.
+   On devices with hover it fades in when the bubble is hovered or focused. */
+.comment-bubble {
+  position: relative;
+}
+
+.comment-bubble.has-trash {
+  padding-right: 36px;
+}
+
 .comment-trash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  order: 5;
-  margin-left: auto;
-  padding: 4px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
   color: var(--muted);
+  cursor: pointer;
+  transition: opacity 0.12s, color 0.12s, background 0.12s;
 }
 
 .comment-trash .icon {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
-.comment-trash:hover {
+.comment-trash:hover,
+.comment-trash:focus-visible {
   color: var(--danger);
-  text-decoration: none;
-  background: var(--hover);
+  background: var(--surface-soft);
+}
+
+@media (hover: hover) {
+  .comment-trash {
+    opacity: 0;
+  }
+
+  .comment-bubble:hover .comment-trash,
+  .comment-trash:focus-visible {
+    opacity: 1;
+  }
+}
+
+.comments-more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comments-more:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .replies {
