@@ -428,7 +428,6 @@ function route() {
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
-  if (name === "reports") return { name: "reports" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
@@ -830,6 +829,10 @@ function gifPicker(owner) {
     "aria-label": "Search GIFs",
   });
   const grid = el("div", { class: "gif-grid", role: "listbox", "aria-label": "GIF results" });
+  const colA = el("div", { class: "gif-col" });
+  const colB = el("div", { class: "gif-col" });
+  grid.append(colA, colB);
+  let nextCol = 0;
   const status = el("p", { class: "notice gif-status", role: "status", text: "Loading GIFs…" });
   const panel = el("div", { class: "gif-panel", hidden: true }, search, status, grid);
 
@@ -845,6 +848,8 @@ function gifPicker(owner) {
 
   const addResults = (results) => {
     for (const gif of results) {
+      const targetCol = nextCol % 2 === 0 ? colA : colB;
+      nextCol++;
         const button = el(
           "button",
           {
@@ -871,7 +876,7 @@ function gifPicker(owner) {
           entry.button.setAttribute("aria-expanded", "false");
           entry.button.classList.remove("active");
         });
-        grid.append(button);
+        targetCol.append(button);
       }
     };
 
@@ -881,7 +886,9 @@ function gifPicker(owner) {
     loadedPage = 0;
     noMore = false;
     grid.scrollTop = 0;
-    grid.replaceChildren();
+    colA.replaceChildren();
+    colB.replaceChildren();
+    nextCol = 0;
     status.textContent = "Loading GIFs…";
     try {
       const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=0" : "/gifs?page=0";
@@ -896,7 +903,9 @@ function gifPicker(owner) {
       addResults(results);
     } catch (err) {
       if (mine !== seq) return;
-      grid.replaceChildren();
+      colA.replaceChildren();
+      colB.replaceChildren();
+      nextCol = 0;
       status.textContent = err.message || "GIF search did not work.";
     }
   };
@@ -2987,12 +2996,6 @@ function sidebar(user) {
       name: "comment",
       active: current.name === "feedback",
     });
-    items.push({
-      href: "#/settings",
-      label: "Reports",
-      name: "flag",
-      active: current.name === "reports",
-    });
   }
 
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
@@ -3117,10 +3120,6 @@ function viewFor(user) {
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
-  if (current.name === "reports") {
-    if (!user.staff) return notFound("This page is for the team.");
-    return settingsView(user);
-  }
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);

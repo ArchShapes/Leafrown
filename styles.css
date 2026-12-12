@@ -2277,13 +2277,21 @@ textarea.field {
 }
 
 .gif-grid {
-  display: block;
-  columns: 2;
-  column-gap: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
   max-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+.gif-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .gif-thumb {
@@ -2348,7 +2356,7 @@ textarea.field {
   }
 
   .gif-grid {
-    columns: 2;
+    max-height: 300px;
   }
 }
 
