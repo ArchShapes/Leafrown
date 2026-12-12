@@ -490,12 +490,14 @@ function setNavPref(pref) {
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, "");
-  const [name, rest] = raw.split("/");
+  const [namePart, restPart] = raw.split("?");
+  const [name, rest] = namePart.split("/");
   if (name === "create") return { name: "create" };
   if (name === "settings") return { name: "settings" };
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
+  if (name === "search") return { name: "search" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
@@ -1790,8 +1792,116 @@ function friendLink(userId) {
 function matchesQuery(post, query) {
   if (!query) return true;
   const author = userById(post.userId);
-  const hay = [post.caption, author?.name, author?.username, ...(post.tags || [])].filter(Boolean).join(" ").toLowerCase();
-  return hay.includes(query);
+  const commentText = (data.comments || []).filter((c) => c.postId === post.id).map((c) => c.text || "").join(" ");
+  const hay = [post.caption, author?.name, author?.username, author?.bio, author?.pronouns, ...(post.tags || []), commentText].filter(Boolean).join(" ").toLowerCase();
+  return query.split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+function searchView(user) {
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Search" })));
+  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  let current = params.get("q") || "";
+
+  const input = el("input", {
+    class: "field search-field",
+    type: "search",
+    placeholder: "Search posts, people and comments",
+    "aria-label": "Search posts, people and comments",
+    value: current || null,
+  });
+  const box = el("div", { class: "search-results" });
+  let seq = 0;
+  let timer = 0;
+
+  const paintEmpty = (text) => box.replaceChildren(el("div", { class: "empty" }, el("p", { text })));
+
+  const run = async () => {
+    const q = input.value.trim();
+    current = q;
+    const urlQuery = q ? "?q=" + encodeURIComponent(q) : "";
+    if (location.hash !== "#/search" + urlQuery) history.replaceState(null, "", "#/search" + urlQuery);
+    if (q.length < 2) {
+      paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
+      return;
+    }
+    const mine = ++seq;
+    box.replaceChildren(el("div", { class: "empty" }, el("p", { text: "Searching…" })));
+    let result;
+    try {
+      result = await api("/search?q=" + encodeURIComponent(q));
+    } catch (err) {
+      if (mine === seq) paintEmpty(err.message || "Search did not work.");
+      return;
+    }
+    if (mine !== seq) return;
+
+    const people = result.people || [];
+    const posts = result.posts || [];
+    const comments = result.comments || [];
+    box.replaceChildren();
+
+    if (people.length) {
+      box.append(el("h2", { class: "section-title", text: "People" }));
+      for (const person of people) box.append(personRow(person, friendButtons(person, user)));
+    }
+
+    if (posts.length) {
+      box.append(el("h2", { class: "section-title", text: "Posts" }));
+      const saved = { likes: data.likes, dislikes: data.dislikes, commentLikes: data.commentLikes, commentDislikes: data.commentDislikes, comments: data.comments };
+      if (result.likes) data.likes = { ...saved.likes, ...result.likes };
+      if (result.commentLikes) data.commentLikes = { ...saved.commentLikes, ...result.commentLikes };
+      if (result.commentDislikes) data.commentDislikes = { ...saved.commentDislikes, ...result.commentDislikes };
+      const have = new Set((data.comments || []).map((c) => c.id));
+      const extra = comments.filter((c) => !have.has(c.id));
+      if (extra.length) {
+        const byPost = {};
+        for (const c of comments) (byPost[c.postId] = byPost[c.postId] || []).push(c);
+        for (const post of posts) data.comments = [...(data.comments || []), ...(byPost[post.id] || []).filter((c) => !have.has(c.id))];
+      }
+      for (const post of posts) box.append(postCard(post, user));
+      data.likes = saved.likes; data.dislikes = saved.dislikes;
+      data.commentLikes = saved.commentLikes; data.commentDislikes = saved.commentDislikes;
+      if (extra.length) data.comments = saved.comments;
+    }
+
+    const matchedIds = new Set(posts.map((p) => p.id));
+    const lone = comments.filter((c) => !matchedIds.has(c.postId));
+    if (lone.length) {
+      box.append(el("h2", { class: "section-title", text: "Comments" }));
+      const savedComments = data.comments;
+      const savedLikes = data.commentLikes;
+      const savedDislikes = data.commentDislikes;
+      if (result.commentLikes) data.commentLikes = { ...(savedLikes || {}), ...result.commentLikes };
+      if (result.commentDislikes) data.commentDislikes = { ...(savedDislikes || {}), ...result.commentDislikes };
+      data.comments = [...(savedComments || []), ...lone.filter((c) => !(savedComments || []).some((x) => x.id === c.id))];
+      for (const comment of lone) {
+        const post = { id: comment.postId, userId: comment.userId };
+        const node = commentItem(comment, post);
+        box.append(el("div", { class: "search-comment" }, node,
+          el("a", { class: "link-btn", href: "#/post/" + encodeURIComponent(comment.postId), text: "Open post" })));
+      }
+      data.comments = savedComments;
+      data.commentLikes = savedLikes;
+      data.commentDislikes = savedDislikes;
+    }
+
+    if (!people.length && !posts.length && !comments.length) {
+      paintEmpty("No results for \u201c" + q + "\u201d.");
+    }
+  };
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 250);
+  });
+
+  wrap.append(el("div", { class: "search" }, el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")), input));
+  wrap.append(box);
+  if (current) run();
+  else paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
+  setTimeout(() => input.focus(), 0);
+  return wrap;
 }
 
 async function runAction(fn, message) {
@@ -2144,10 +2254,11 @@ function homeView(user) {
   };
 
   wrap.append(
-    searchField("Search posts and people", homeQuery, (event) => {
-      homeQuery = event.currentTarget.value;
-      paint();
-    })
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(homeQuery.trim())); } },
+      searchField("Search posts, people and comments", homeQuery, (event) => {
+        homeQuery = event.currentTarget.value;
+        paint();
+      }))
   );
   wrap.append(
     el(
@@ -2286,10 +2397,11 @@ function profileView(viewer, username) {
   };
 
   wrap.append(
-    searchField(own ? "Search my posts" : "Search posts", profileQuery, (event) => {
-      profileQuery = event.currentTarget.value;
-      paint();
-    })
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(profileQuery.trim())); } },
+      searchField("Search this profile", profileQuery, (event) => {
+        profileQuery = event.currentTarget.value;
+        paint();
+      }))
   );
   wrap.append(feed);
   paint();
@@ -3246,6 +3358,7 @@ function viewFor(user) {
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
+  if (current.name === "search") return searchView(user);
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);

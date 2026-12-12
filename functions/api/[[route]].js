@@ -698,7 +698,7 @@ async function createPost(request, env, user) {
 
   const id = crypto.randomUUID();
   const useMedia = !!(await ensureMedia(env));
-  if (useMedia) {
+  if (useMedia && images.length) {
     await env.MEDIA.batch(images.map((one, i) =>
       env.MEDIA.prepare(
         `INSERT INTO post_images (post_id, idx, image) VALUES (?, ?, ?)
@@ -1258,6 +1258,125 @@ async function removeFriend(env, user, id) {
   return json({ ok: true });
 }
 
+async function searchAll(env, user, rawQuery) {
+  const q = String(rawQuery || "").trim().slice(0, 80);
+  if (q.length < 2) return json({ posts: [], people: [], comments: [] });
+  const like = "%" + q.replace(/[%_]/g, "\\$&") + "%";
+  const [people, posts, comments] = await Promise.all([
+    env.DB.prepare(
+      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
+              (a.user_id IS NOT NULL) AS hasAvatar,
+              COALESCE(s.hide_from_search, 0) AS hideFromSearch
+         FROM users u LEFT JOIN avatars a ON a.user_id = u.id
+         LEFT JOIN user_settings s ON s.user_id = u.id
+        WHERE u.id != ? AND (u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR u.bio LIKE ? ESCAPE '\\')
+        ORDER BY u.created_at LIMIT 20`
+    ).bind(user.id, like, like, like).all(),
+    env.DB.prepare(
+      `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
+              allow_gifs AS allowGifs, followers_only AS followersOnly, created_at AS createdAt,
+              (image IS NOT NULL) AS hasImage, images AS imagesJson
+         FROM posts
+        WHERE caption LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\'
+        ORDER BY created_at DESC LIMIT 40`
+    ).bind(like, like).all(),
+    env.DB.prepare(
+      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt
+         FROM comments WHERE text LIKE ? ESCAPE '\\'
+        ORDER BY created_at DESC LIMIT 20`
+    ).bind(like).all(),
+  ]);
+  const postRows = posts.results || [];
+  const postIds = postRows.map((p) => p.id);
+  let likeRows = [];
+  let commentRows = comments.results || [];
+  if (postIds.length) {
+    const marks = postIds.map(() => "?").join(",");
+    const [pl, cl, dl] = await Promise.all([
+      env.DB.prepare(`SELECT post_id AS postId, user_id AS userId FROM post_likes WHERE post_id IN (${marks})`).bind(...postIds).all(),
+      env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${marks}))`).bind(...postIds).all(),
+      env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${marks}))`).bind(...postIds).all(),
+    ]);
+    likeRows = [pl.results || [], cl.results || [], dl.results || []];
+  }
+  const [plr, clr, dlr] = likeRows.length ? likeRows : [[], [], []];
+  const likeMap = {}, commentLikeMap = {}, commentDislikeMap = {};
+  for (const r of plr) (likeMap[r.postId] = likeMap[r.postId] || []).push(r.userId);
+  for (const r of clr) (commentLikeMap[r.commentId] = commentLikeMap[r.commentId] || []).push(r.userId);
+  for (const r of dlr) (commentDislikeMap[r.commentId] = commentDislikeMap[r.commentId] || []).push(r.userId);
+  if (commentRows.length) {
+    const marks2 = commentRows.map(() => "?").join(",");
+    const extraIds = commentRows.map((c) => c.postId).filter((v, i, a) => v && a.indexOf(v) === i && !postIds.includes(v));
+    let needPosts = [];
+    if (extraIds.length) {
+      const marks3 = extraIds.map(() => "?").join(",");
+      const found = await env.DB.prepare(
+        `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
+                allow_gifs AS allowGifs, followers_only AS followersOnly, created_at AS createdAt,
+                (image IS NOT NULL) AS hasImage, images AS imagesJson
+           FROM posts WHERE id IN (${marks3})`
+      ).bind(...extraIds).all();
+      needPosts = found.results || [];
+      const needIds = needPosts.map((p) => p.id);
+      if (needIds.length) {
+        const m4 = needIds.map(() => "?").join(",");
+        const [nl, ncl, ndl, nc] = await Promise.all([
+          env.DB.prepare(`SELECT post_id AS postId, user_id AS userId FROM post_likes WHERE post_id IN (${m4})`).bind(...needIds).all(),
+          env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${m4}))`).bind(...needIds).all(),
+          env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${m4}))`).bind(...needIds).all(),
+          env.DB.prepare(`SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt FROM comments WHERE post_id IN (${m4}) ORDER BY created_at`).bind(...needIds).all(),
+        ]);
+        for (const r of nl.results || []) (likeMap[r.postId] = likeMap[r.postId] || []).push(r.userId);
+        for (const r of ncl.results || []) (commentLikeMap[r.commentId] = commentLikeMap[r.commentId] || []).push(r.userId);
+        for (const r of ndl.results || []) (commentDislikeMap[r.commentId] = commentDislikeMap[r.commentId] || []).push(r.userId);
+        commentRows = [...commentRows, ...(nc.results || [])];
+      }
+    }
+    const allPosts = [...postRows, ...needPosts];
+    const seen = new Set();
+    const wantedEmbeds = allPosts.filter((p) => !seen.has(p.id) && seen.add(p.id));
+    const byId = {};
+    for (const p of wantedEmbeds) {
+      byId[p.id] = {
+        id: p.id, userId: p.userId, caption: p.caption,
+        tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
+        allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
+        allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
+        followersOnly: !!p.followersOnly, createdAt: p.createdAt,
+        imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+        imageUrls: postImageUrls(p),
+      };
+    }
+    const outComments = commentRows.filter((c) => byId[c.postId]);
+    return json({
+      people: (people.results || []).filter((u) => u.id === user.id || !u.hideFromSearch).map((u) => ({
+        id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
+        createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
+      })),
+      posts: wantedEmbeds.map((p) => byId[p.id]),
+      comments: outComments,
+      likes: likeMap, commentLikes: commentLikeMap, commentDislikes: commentDislikeMap,
+    });
+  }
+  return json({
+    people: (people.results || []).filter((u) => u.id === user.id || !u.hideFromSearch).map((u) => ({
+      id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
+      createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
+    })),
+    posts: postRows.map((p) => ({
+      id: p.id, userId: p.userId, caption: p.caption,
+      tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
+      allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
+      allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
+      followersOnly: !!p.followersOnly, createdAt: p.createdAt,
+      imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrls: postImageUrls(p),
+    })),
+    comments: [],
+    likes: likeMap, commentLikes: commentLikeMap, commentDislikes: commentDislikeMap,
+  });
+}
+
 async function notificationsList(env, user) {
   const rows = await env.DB.prepare(
     `SELECT id, actor_id AS actorId, kind, post_id AS postId, comment_id AS commentId,
@@ -1438,6 +1557,11 @@ export async function onRequest(context) {
     if (answerMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await answerFriend(request, env, user, decodeURIComponent(answerMatch[1]), answerMatch[2] === "accept");
+    }
+
+    if (path === "/search" && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      return await searchAll(env, user, new URL(request.url).searchParams.get("q"));
     }
 
     if (path === "/notifications" && method === "GET") {

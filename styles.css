@@ -2734,3 +2734,6 @@ textarea.field {
 .locked-opt { opacity: 0.6; }
 .locked-opt input { cursor: not-allowed; }
 .censored-word.locked { text-decoration: none; cursor: text; }
+
+.search-comment { margin-bottom: 10px; }
+.search-comment .link-btn { margin-top: 4px; }
