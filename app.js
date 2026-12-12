@@ -1363,7 +1363,7 @@ function postCard(post, viewer, alwaysOpen = false) {
           loading: "lazy",
           decoding: "async",
           onload: (event) => event.currentTarget.classList.add("loaded"),
-          onerror: (event) => event.currentTarget.classList.add("loaded"),
+          onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
         })
       )
     );
@@ -1374,7 +1374,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         alt: alt || post.caption || "Post image",
         loading: "lazy",
         onload: (event) => event.currentTarget.classList.add("loaded"),
-        onerror: (event) => event.currentTarget.classList.add("loaded"),
+        onerror: (event) => { const t = event.currentTarget; const p = t.parentElement; t.remove(); if (p && p.tagName !== "ARTICLE" && !p.children.length) p.remove(); },
         src,
       });
     if (postImages.length === 1) {
@@ -2562,6 +2562,11 @@ function profileView(viewer, username) {
           icon(editingProfile ? "x" : "pencil")
         ),
         el(
+          "a",
+          { class: "btn icon-only", href: "#/friends", title: "People", "aria-label": "People" },
+          icon("users")
+        ),
+        el(
           "button",
           { class: "btn icon-only", type: "button", title: "Sign out", "aria-label": "Sign out", onclick: signOut },
           icon("logout")
@@ -3460,7 +3465,7 @@ function sidebar(user) {
   const items = [
     { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
     { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
-    { href: "#/friends", label: "People", name: "users", active: current.name === "friends" },
+    { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
     {
       href: "#/notifications",
       label: "Notifications",
@@ -3499,7 +3504,8 @@ function sidebar(user) {
             "navlink" +
             (item.active ? " active" : "") +
             (item.href === "#/create" ? " nav-create" : "") +
-            (item.href === "#/notifications" ? " nav-notifications" : ""),
+            (item.href === "#/notifications" ? " nav-notifications" : "") +
+            (item.cls ? " " + item.cls : ""),
           "aria-label": item.label,
           title: item.label,
           "aria-current": item.active ? "page" : null,

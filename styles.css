@@ -1779,6 +1779,11 @@ textarea.field {
     display: none;
   }
 
+  /* People lives in Profile on a phone. */
+  .navlink.nav-people {
+    display: none;
+  }
+
   .nav {
     flex-direction: row;
     flex: 1;
