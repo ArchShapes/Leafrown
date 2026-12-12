@@ -823,22 +823,13 @@ function gifPicker(owner) {
   let selected = null;
   let onPick = null;
 
-  const load = async (query) => {
-    const mine = ++seq;
-    status.textContent = "Loading GIFs…";
-    grid.replaceChildren();
-    try {
-      const path = query ? "/gifs?q=" + encodeURIComponent(query) : "/gifs";
-      const result = await api(path);
-      if (mine !== seq) return;
-      const results = result.results || [];
-      grid.replaceChildren();
-      if (!results.length) {
-        status.textContent = "No GIFs found.";
-        return;
-      }
-      status.textContent = "";
-      for (const gif of results) {
+  let loadedQuery = null;
+  let loadedPage = 0;
+  let loadingMore = false;
+  let noMore = false;
+
+  const addResults = (results) => {
+    for (const gif of results) {
         const button = el(
           "button",
           {
@@ -867,12 +858,63 @@ function gifPicker(owner) {
         });
         grid.append(button);
       }
+    };
+
+  const load = async (query) => {
+    const mine = ++seq;
+    loadedQuery = query;
+    loadedPage = 0;
+    noMore = false;
+    grid.scrollTop = 0;
+    grid.replaceChildren();
+    status.textContent = "Loading GIFs…";
+    try {
+      const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=0" : "/gifs?page=0";
+      const result = await api(path);
+      if (mine !== seq) return;
+      const results = result.results || [];
+      if (!results.length) {
+        status.textContent = "No GIFs found.";
+        return;
+      }
+      status.textContent = "";
+      addResults(results);
     } catch (err) {
       if (mine !== seq) return;
       grid.replaceChildren();
       status.textContent = err.message || "GIF search did not work.";
     }
   };
+
+  /* Scroll near the bottom: load the next page and add it. */
+  const loadMore = async () => {
+    if (loadingMore || noMore || loadedQuery === null) return;
+    loadingMore = true;
+    const mine = seq;
+    const next = loadedPage + 1;
+    try {
+      const query = loadedQuery;
+      const path = query ? "/gifs?q=" + encodeURIComponent(query) + "&page=" + next : "/gifs?page=" + next;
+      const result = await api(path);
+      if (mine !== seq) return;
+      const results = result.results || [];
+      if (!results.length) {
+        noMore = true;
+        return;
+      }
+      loadedPage = next;
+      addResults(results);
+    } catch (err) {
+      if (mine !== seq) return;
+      noMore = true;
+    } finally {
+      loadingMore = false;
+    }
+  };
+
+  grid.addEventListener("scroll", () => {
+    if (grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 240) loadMore();
+  });
 
   search.addEventListener("input", () => {
     clearTimeout(timer);

@@ -766,6 +766,9 @@ async function searchGifs(request, env) {
   const words = ["funny", "happy", "love", "wow", "cute", "dance", "celebrate", "yes"];
   upstream.searchParams.set("q", q || words[Math.floor(Math.random() * words.length)]);
   upstream.searchParams.set("limit", "24");
+  /* Page number from the app. Scrolling loads the next page. */
+  const page = Math.min(20, Math.max(0, Math.floor(Number(url.searchParams.get("page")) || 0)));
+  upstream.searchParams.set("offset", String(page * 24));
   upstream.searchParams.set("rating", "g");
   upstream.searchParams.set("lang", "en");
   let payload;
@@ -797,7 +800,7 @@ async function searchGifs(request, env) {
       };
     })
     .filter(Boolean);
-  return json({ results }, 200, { "cache-control": "private, max-age=60" });
+  return json({ results, page }, 200, { "cache-control": "private, max-age=60" });
 }
 
 async function addComment(request, env, user, postId) {
