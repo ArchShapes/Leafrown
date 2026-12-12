@@ -702,21 +702,105 @@ img.avatar {
   }
 }
 
-.comments-more {
-  align-self: flex-start;
+/* Comments box */
+
+.comments-back {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: rgba(24, 22, 20, 0.5);
+}
+
+.modal.comments-modal {
+  display: flex;
+  flex-direction: column;
+  max-width: 580px;
+  height: min(720px, 86vh);
   padding: 0;
-  border: 0;
+  overflow: hidden;
+}
+
+.comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 6px;
+}
+
+.sort-chips {
+  display: flex;
+  gap: 8px;
+  padding: 8px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sort-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
   background: none;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.comments-more:hover {
-  color: var(--text);
-  text-decoration: underline;
+.sort-chip:hover {
+  background: var(--hover);
+}
+
+.sort-chip.active {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.comments-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.comments-empty {
+  padding: 40px 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.comments-foot {
+  margin: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.comments-off {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .modal-back.comments-back {
+    padding: 0;
+    place-items: end stretch;
+  }
+
+  .modal.comments-modal {
+    max-width: none;
+    height: 88vh;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
 }
 
 .replies {
