@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   allow_comments        INTEGER NOT NULL DEFAULT 1,
   allow_friends         INTEGER NOT NULL DEFAULT 1,
   hide_from_search      INTEGER NOT NULL DEFAULT 0,
+  allow_posts           INTEGER NOT NULL DEFAULT 1,
   desktop_notifications INTEGER NOT NULL DEFAULT 1
 );
 

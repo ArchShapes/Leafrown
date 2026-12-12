@@ -256,10 +256,16 @@ async function ensureSchema(env) {
          allow_comments INTEGER NOT NULL DEFAULT 1,
          allow_friends INTEGER NOT NULL DEFAULT 1,
          hide_from_search INTEGER NOT NULL DEFAULT 0,
+         allow_posts INTEGER NOT NULL DEFAULT 1,
          desktop_notifications INTEGER NOT NULL DEFAULT 1
        )`
     ),
   ]);
+
+  const settingsColumns = await columnsFor("user_settings");
+  if (!settingsColumns.includes("allow_posts")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN allow_posts INTEGER NOT NULL DEFAULT 1").run();
+  }
 
   schemaReady = true;
 }
@@ -270,13 +276,15 @@ const DEFAULT_SETTINGS = {
   allowComments: 1,
   allowFriends: 1,
   hideFromSearch: 0,
+  allowPosts: 1,
   desktopNotifications: 1,
 };
 
 async function settingsFor(env, userId) {
   const row = await env.DB.prepare(
     `SELECT allow_comments AS allowComments, allow_friends AS allowFriends,
-            hide_from_search AS hideFromSearch, desktop_notifications AS desktopNotifications
+            hide_from_search AS hideFromSearch, allow_posts AS allowPosts,
+            desktop_notifications AS desktopNotifications
        FROM user_settings WHERE user_id = ?`
   )
     .bind(userId)
@@ -316,7 +324,8 @@ async function buildState(env, user) {
       `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
               COALESCE(s.allow_comments, 1) AS allowComments,
-              COALESCE(s.hide_from_search, 0) AS hideFromSearch
+              COALESCE(s.hide_from_search, 0) AS hideFromSearch,
+              COALESCE(s.allow_posts, 1) AS allowPosts
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
@@ -385,6 +394,7 @@ async function buildState(env, user) {
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
       staff: isStaff(u),
       allowComments: !!u.allowComments,
+      allowPosts: !!u.allowPosts,
       hidden: !!u.hideFromSearch,
     })),
     posts: (posts.results || []).map((p) => ({
@@ -413,6 +423,7 @@ async function buildState(env, user) {
       allowComments: !!settings.allowComments,
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
+      allowPosts: !!settings.allowPosts,
       desktopNotifications: !!settings.desktopNotifications,
     },
   };
@@ -965,20 +976,22 @@ async function updateSettings(request, env, user) {
     allowComments: body.allowComments === undefined ? !!current.allowComments : !!body.allowComments,
     allowFriends: body.allowFriends === undefined ? !!current.allowFriends : !!body.allowFriends,
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
+    allowPosts: body.allowPosts === undefined ? !!current.allowPosts : !!body.allowPosts,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
   };
 
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, desktop_notifications)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, desktop_notifications)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
        hide_from_search = excluded.hide_from_search,
+       allow_posts = excluded.allow_posts,
        desktop_notifications = excluded.desktop_notifications`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, next.desktopNotifications ? 1 : 0)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, next.allowPosts ? 1 : 0, next.desktopNotifications ? 1 : 0)
     .run();
 
   return json({ settings: next });
@@ -1019,7 +1032,7 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
-          settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+          settings: { allowComments: true, allowFriends: true, hideFromSearch: false, allowPosts: true, desktopNotifications: true },
         });
       }
       return json(await buildState(env, user));

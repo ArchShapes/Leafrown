@@ -14,7 +14,7 @@ const EMPTY_DATA = {
   friends: [],
   notifications: [],
   feedback: [],
-  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+  settings: { allowComments: true, allowFriends: true, hideFromSearch: false, allowPosts: true, desktopNotifications: true },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -246,6 +246,20 @@ function userById(id) {
 
 function postById(id) {
   return data.posts.find((p) => p.id === id) || null;
+}
+
+/* Hide posts: a person who hides posts shows none of their posts to others.
+   The owner still sees them. Staff still see them. */
+function postsHidden(authorId) {
+  const author = userById(authorId);
+  if (!author) return true;
+  const viewer = data.user;
+  if (viewer && (viewer.id === authorId || viewer.staff)) return false;
+  return author.allowPosts === false;
+}
+
+function postVisible(post) {
+  return !!post && !postsHidden(post.userId);
 }
 
 let toastTimer = 0;
@@ -905,7 +919,7 @@ function gifPicker(owner) {
 
 function postCard(post, viewer, alwaysOpen = false) {
   const author = userById(post.userId);
-  if (!author) return el("div");
+  if (!author || !postVisible(post)) return el("div");
   const likes = data.likes[post.id] || [];
   const liked = likes.includes(viewer.id);
   const dislikes = (data.dislikes || {})[post.id] || [];
@@ -1836,7 +1850,7 @@ function homeView(user) {
   const feed = el("div");
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
-    const posts = rankPosts(data.posts, user).filter((post) => matchesQuery(post, query));
+    const posts = rankPosts(data.posts.filter(postVisible), user).filter((post) => matchesQuery(post, query));
     feed.replaceChildren(postFeed(user, posts, query));
   };
 
@@ -1861,7 +1875,7 @@ function homeView(user) {
 
 function postView(user, id) {
   const post = postById(id);
-  if (!post) return notFound("This post is not here anymore.");
+  if (!post || !postVisible(post)) return notFound("This post is not here anymore.");
   /* A post link opens the comments popup over the feed. render() opens it. */
   return homeView(user);
 }
@@ -2364,8 +2378,7 @@ function settingsView() {
   wrap.append(noticeCard);
 
   const parentCard = el("div", { class: "card set-card" });
-  parentCard.append(el("h2", { class: "section-title", text: "Parent controls" }));
-  parentCard.append(el("p", { class: "notice", text: "Set the rules for your account." }));
+  parentCard.append(el("h2", { class: "section-title", text: "Parental Controls" }));
   const feedbackText = el("textarea", {
     class: "field",
     maxlength: "1000",
@@ -2457,9 +2470,22 @@ function settingsView() {
     el(
       "div",
       { class: "set-options" },
-      toggleRow("Allow comments", "People can comment on your posts", settings.allowComments, (on) =>
-        saveSettings({ allowComments: on }, on ? "Comments are on." : "Comments are off.")
+      toggleRow("Hide comments", "People cannot comment on your posts", !settings.allowComments, (on) =>
+        saveSettings({ allowComments: !on }, on ? "Comments are hidden." : "Comments are shown.")
       ),
+      toggleRow("Hide posts", "People cannot see your posts", !settings.allowPosts, (on) =>
+        saveSettings({ allowPosts: !on }, on ? "Posts are hidden." : "Posts are shown.")
+      )
+    )
+  );
+  wrap.append(parentCard);
+
+  const prefCard = el("div", { class: "card set-card" });
+  prefCard.append(el("h2", { class: "section-title", text: "Preferences" }));
+  prefCard.append(
+    el(
+      "div",
+      { class: "set-options" },
       toggleRow("Allow friend requests", "People can ask to be your friend", settings.allowFriends, (on) =>
         saveSettings({ allowFriends: on }, on ? "Friend requests are on." : "Friend requests are off.")
       ),
@@ -2468,7 +2494,7 @@ function settingsView() {
       )
     )
   );
-  wrap.append(parentCard);
+  wrap.append(prefCard);
   return wrap;
 }
 
