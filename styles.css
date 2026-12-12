@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Lexend:wght@300;400;500;600&display=swap");
 
 :root {
   color-scheme: light;
@@ -253,9 +253,11 @@ img {
 
 .brand {
   padding: 0 14px;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: "Grand Hotel", "Lexend", cursive;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0;
 }
 
 .nav {
@@ -1624,7 +1626,7 @@ textarea.field {
   position: fixed;
   bottom: 26px;
   left: 50%;
-  z-index: 100;
+  z-index: 1000;
   max-width: calc(100vw - 32px);
   padding: 12px 22px;
   border-radius: var(--radius-pill);
@@ -1741,22 +1743,21 @@ textarea.field {
 
   .nav {
     flex-direction: row;
-    /* Centered as one row. Each button hugs its icon, no wide cells. */
-    flex: none;
-    justify-content: center;
-    gap: 14px;
+    flex: 1;
+    justify-content: space-between;
+    gap: 4px;
     margin: 0 auto;
-    width: auto;
+    width: 100%;
   }
 
   .navlink {
-    flex: none;
+    flex: 1;
     width: auto;
     align-items: center;
     justify-content: center;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 8px;
+    padding: 4px 2px;
     font-size: 10.5px;
     white-space: nowrap;
   }
@@ -1769,6 +1770,10 @@ textarea.field {
   }
 
   .navlink.active {
+    background: none;
+  }
+
+  .navlink.active .icon {
     border-radius: var(--radius-md);
     background: var(--active);
   }
@@ -1777,18 +1782,38 @@ textarea.field {
     display: none;
   }
 
-  /* Mobile: + takes the bell spot, bell takes the + spot (order 2 and 4).
-     Every item has an order, so the rest keep their place. */
+  /* Mobile: + and the bell swap spots.
+     Order in the bar: Home, Bell, Friends, +, Profile, Settings. */
   .nav .navlink {
     order: 1;
+  }
+
+  .navlink[href="#/home"] {
+    order: 1;
+  }
+
+  .navlink.nav-notifications {
+    order: 2;
+  }
+
+  .navlink[href="#/friends"] {
+    order: 3;
   }
 
   .navlink.nav-create {
     order: 4;
   }
 
-  .navlink.nav-notifications {
-    order: 2;
+  .navlink[href^="#/u/"] {
+    order: 5;
+  }
+
+  .navlink[href="#/settings"] {
+    order: 6;
+  }
+
+  .navlink[href="#/feedback"] {
+    order: 7;
   }
 
   /* Mobile: the + icon sits on a small orange card, icon in white. */
@@ -1919,18 +1944,6 @@ textarea.field {
   margin-top: 8px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
-}
-
-/*
-  The Chatty share button is fixed at the bottom right by its own script.
-  On a phone it would sit on the bottom menu bar, so lift it above the bar.
-  It also stays above the comment box footer on a phone.
-*/
-@media (max-width: 780px) {
-  [data-chatty-share] {
-    display: block;
-    margin-bottom: 74px;
-  }
 }
 
 /* Room to breathe: more space between the parts of a post. */
@@ -2211,8 +2224,6 @@ textarea.field {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
   background: var(--image-bg);
 }
 

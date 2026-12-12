@@ -2586,7 +2586,7 @@ function notificationsView(user) {
           el(
             "p",
             { class: "alert-text" },
-            actor ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(actor.username), text: actor.name }) : "Someone",
+            el("span", { class: "alert-name", text: actor ? actor.name : "Someone" }),
             " " + notificationAction(notification)
           ),
           el("div", { class: "sub", text: timeAgo(notification.createdAt) })
