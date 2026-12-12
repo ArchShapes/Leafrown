@@ -10,6 +10,42 @@ const USERNAME_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PBKDF2_ROUNDS = 100000;
 const textEncoder = new TextEncoder();
 
+// Names may not contain these words, in any letter case.
+const BLOCKED_WORDS = [
+  "fuck",
+  "shit",
+  "bitch",
+  "cunt",
+  "asshole",
+  "bastard",
+  "dick",
+  "pussy",
+  "whore",
+  "slut",
+  "nigger",
+  "nigga",
+  "faggot",
+  "retard",
+  "rape",
+  "porn",
+  "leafrown",
+];
+
+// Accounts that show the Staff badge.
+const STAFF_NAMES = ["archshapes"];
+
+function isBlocked(text) {
+  const low = String(text || "").toLowerCase();
+  return BLOCKED_WORDS.some((word) => low.includes(word));
+}
+
+function isStaff(fields) {
+  return (
+    STAFF_NAMES.includes(String(fields.username || "").toLowerCase()) ||
+    STAFF_NAMES.includes(String(fields.name || "").toLowerCase())
+  );
+}
+
 /* ---------- small helpers ---------- */
 
 function json(body, status = 200, headers = {}) {
@@ -124,6 +160,7 @@ async function currentUser(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+    staff: isStaff(row),
   };
 }
 
@@ -200,6 +237,7 @@ async function buildState(env, user) {
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
+      staff: isStaff(u),
     })),
     posts: (posts.results || []).map((p) => ({
       id: p.id,
@@ -225,6 +263,8 @@ async function signup(request, env) {
   if (!/^[a-z0-9_]{3,20}$/.test(username)) {
     return fail("Use 3 to 20 letters, numbers or underscores for the username.");
   }
+  if (isBlocked(username)) return fail("That username is not allowed.");
+  if (name && isBlocked(name)) return fail("That display name is not allowed.");
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
@@ -255,6 +295,7 @@ async function signup(request, env) {
     createdAt,
     usernameChangedAt: null,
     avatarUrl: null,
+    staff: isStaff({ username, name }),
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -288,6 +329,7 @@ async function signin(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+    staff: isStaff(row),
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -306,6 +348,7 @@ async function updateMe(request, env, user) {
 
   const name = String(body.name ?? user.name).trim().slice(0, 40) || user.username;
   const bio = String(body.bio ?? user.bio).trim().slice(0, 160);
+  if (isBlocked(name)) return fail("That display name is not allowed.");
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
@@ -314,6 +357,7 @@ async function updateMe(request, env, user) {
     if (!/^[a-z0-9_]{3,20}$/.test(wanted)) {
       return fail("Use 3 to 20 letters, numbers or underscores for the username.");
     }
+    if (isBlocked(wanted)) return fail("That username is not allowed.");
     if (usernameChangedAt) {
       const wait = usernameChangedAt + USERNAME_CHANGE_MS - Date.now();
       if (wait > 0) {
@@ -352,7 +396,9 @@ async function updateMe(request, env, user) {
     .bind(name, bio, username, usernameChangedAt, user.id)
     .run();
 
-  return json({ user: { ...user, name, bio, username, usernameChangedAt, avatarUrl } });
+  return json({
+    user: { ...user, name, bio, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
+  });
 }
 
 async function createPost(request, env, user) {

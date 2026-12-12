@@ -126,6 +126,11 @@ function avatar(user, extraClass = "") {
   return node;
 }
 
+function staffBadge(user) {
+  if (!user || !user.staff) return null;
+  return el("span", { class: "badge", title: "Leafrown staff", text: "Staff" });
+}
+
 function timeAgo(ts) {
   const diff = Math.max(0, Date.now() - ts);
   const mins = Math.floor(diff / 60000);
@@ -452,16 +457,17 @@ function postCard(post, viewer, alwaysOpen = false) {
       "div",
       { class: "post-head" },
       el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author)),
-      el(
-        "div",
-        { class: "post-head-text" },
-        el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.username }),
-        el(
+              el(
           "div",
-          { class: "sub", title: fullDate(post.createdAt) },
-          author.name !== author.username ? author.name + " · " + timeAgo(post.createdAt) : timeAgo(post.createdAt)
+          { class: "post-head-text" },
+          el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username }),
+          staffBadge(author),
+          el(
+            "div",
+            { class: "sub", title: fullDate(post.createdAt) },
+            "@" + author.username + " · " + timeAgo(post.createdAt)
+          )
         )
-      )
     )
   );
 
@@ -565,6 +571,7 @@ function commentItem(comment) {
         "div",
         { class: "comment-bubble" },
         el("a", { class: "comment-name", href, text: name }),
+        staffBadge(commenter),
         el("p", { class: "comment-text", text: comment.text })
       ),
       el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }))
@@ -674,7 +681,7 @@ function profileView(viewer, username) {
       el(
         "div",
         { class: "profile-meta" },
-        el("div", { class: "profile-name", text: user.name }),
+        el("div", { class: "profile-name" }, user.name, staffBadge(user)),
         el("div", { class: "profile-user", text: "@" + user.username }),
         user.bio ? el("p", { class: "profile-bio", text: user.bio }) : null,
         el("div", {
@@ -1040,7 +1047,7 @@ function sidebar(user) {
         "a",
         { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
         avatar(user, "sm"),
-        el("span", { class: "me-name" }, user.name, el("small", { text: "@" + user.username }))
+        el("span", { class: "me-name" }, user.name, staffBadge(user), el("small", { text: "@" + user.username }))
       ),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )
