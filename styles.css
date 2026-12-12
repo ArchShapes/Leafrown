@@ -2145,11 +2145,45 @@ textarea.field {
 /* The GIF button says GIF. It is a text button, not a square icon box. */
 .gif-button {
   width: auto;
-  min-width: 52px;
-  padding: 0 14px;
-  font-size: 13px;
+  min-width: 0;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+
+/* Small buttons in comments: GIF, remove GIF (X), send, close, cancel. */
+.comment-form .btn.gif-button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.comment-form .btn.icon-only,
+.comment-form .link-btn.icon-only,
+.comments-head .link-btn.icon-only,
+.gif-preview .link-btn.icon-only.gif-clear {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+
+.comment-form .btn.icon-only .icon,
+.comment-form .link-btn.icon-only .icon,
+.comments-head .link-btn.icon-only .icon,
+.gif-preview .link-btn.icon-only.gif-clear .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sort-chip {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
 
 .gif-wrap {
