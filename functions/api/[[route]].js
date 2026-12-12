@@ -230,6 +230,12 @@ async function ensureSchema(env) {
        )`
     ),
     env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS post_dislikes (
+         post_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+         PRIMARY KEY (post_id, user_id)
+       )`
+    ),
+    env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS user_settings (
          user_id TEXT PRIMARY KEY,
          allow_comments INTEGER NOT NULL DEFAULT 1,
@@ -290,7 +296,7 @@ async function userByName(env, username) {
 /* ---------- state ---------- */
 
 async function buildState(env, user) {
-  const [users, posts, comments, likes, following, friendships, notifications, settings] = await Promise.all([
+  const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
@@ -310,6 +316,7 @@ async function buildState(env, user) {
          FROM comments ORDER BY created_at`
     ).all(),
     env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_likes").all(),
+    env.DB.prepare("SELECT post_id AS postId, user_id AS userId FROM post_dislikes").all(),
     env.DB.prepare("SELECT followee_id AS userId, notify FROM follows WHERE follower_id = ?")
       .bind(user.id)
       .all(),
@@ -332,6 +339,11 @@ async function buildState(env, user) {
   const likeMap = {};
   for (const row of likes.results || []) {
     (likeMap[row.postId] = likeMap[row.postId] || []).push(row.userId);
+  }
+
+  const dislikeMap = {};
+  for (const row of dislikes.results || []) {
+    (dislikeMap[row.postId] = dislikeMap[row.postId] || []).push(row.userId);
   }
 
   return {
@@ -357,6 +369,7 @@ async function buildState(env, user) {
     })),
     comments: comments.results || [],
     likes: likeMap,
+    dislikes: dislikeMap,
     following: (following.results || []).map((r) => ({ userId: r.userId, notify: !!r.notify })),
     friends: (friendships.results || []).map((r) => ({
       id: r.id,
@@ -554,12 +567,35 @@ async function createPost(request, env, user) {
 async function deletePost(env, user, id) {
   const post = await env.DB.prepare("SELECT user_id AS userId FROM posts WHERE id = ?").bind(id).first();
   if (!post) return fail("This post is not here anymore.", 404);
-  if (post.userId !== user.id) return fail("You can only delete your own post.", 403);
+  if (post.userId !== user.id && !isStaff(user)) return fail("You can only delete your own post.", 403);
 
   await env.DB.batch([
     env.DB.prepare("DELETE FROM comments WHERE post_id = ?").bind(id),
     env.DB.prepare("DELETE FROM post_likes WHERE post_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM post_dislikes WHERE post_id = ?").bind(id),
     env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id),
+  ]);
+  return json({ ok: true });
+}
+
+/* A comment goes, and the replies under it go too. */
+async function deleteComment(env, user, id) {
+  const comment = await env.DB.prepare(
+    "SELECT id, post_id AS postId, user_id AS userId FROM comments WHERE id = ?"
+  )
+    .bind(id)
+    .first();
+  if (!comment) return fail("This comment is not here anymore.", 404);
+
+  const post = await env.DB.prepare("SELECT user_id AS userId FROM posts WHERE id = ?")
+    .bind(comment.postId)
+    .first();
+  const allowed = comment.userId === user.id || post?.userId === user.id || isStaff(user);
+  if (!allowed) return fail("You can only delete your own comment.", 403);
+
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM comments WHERE id = ? OR parent_id = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM notifications WHERE comment_id = ?").bind(id),
   ]);
   return json({ ok: true });
 }
@@ -592,22 +628,29 @@ function dataUrlResponse(image) {
   });
 }
 
-async function toggleLike(env, user, postId) {
+/* A person can like a post or dislike it, not both. */
+async function toggleReaction(env, user, postId, kind) {
   const post = await env.DB.prepare("SELECT id FROM posts WHERE id = ?").bind(postId).first();
   if (!post) return fail("This post is not here anymore.", 404);
 
-  const liked = await env.DB.prepare("SELECT 1 AS ok FROM post_likes WHERE post_id = ? AND user_id = ?")
+  const table = kind === "dislike" ? "post_dislikes" : "post_likes";
+  const other = kind === "dislike" ? "post_likes" : "post_dislikes";
+
+  const existing = await env.DB.prepare(`SELECT 1 AS ok FROM ${table} WHERE post_id = ? AND user_id = ?`)
     .bind(postId, user.id)
     .first();
 
-  if (liked) {
-    await env.DB.prepare("DELETE FROM post_likes WHERE post_id = ? AND user_id = ?").bind(postId, user.id).run();
-  } else {
-    await env.DB.prepare("INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)")
-      .bind(postId, user.id, Date.now())
-      .run();
+  if (existing) {
+    await env.DB.prepare(`DELETE FROM ${table} WHERE post_id = ? AND user_id = ?`).bind(postId, user.id).run();
+    return json({ on: false });
   }
-  return json({ liked: !liked });
+
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM ${other} WHERE post_id = ? AND user_id = ?`).bind(postId, user.id),
+    env.DB.prepare(`INSERT INTO ${table} (post_id, user_id, created_at) VALUES (?, ?, ?)`)
+      .bind(postId, user.id, Date.now()),
+  ]);
+  return json({ on: true });
 }
 
 async function addComment(request, env, user, postId) {
@@ -848,6 +891,7 @@ export async function onRequest(context) {
           posts: [],
           comments: [],
           likes: {},
+          dislikes: {},
           following: [],
           friends: [],
           notifications: [],
@@ -881,7 +925,19 @@ export async function onRequest(context) {
     const likeMatch = /^\/posts\/([^/]+)\/like$/.exec(path);
     if (likeMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
-      return await toggleLike(env, user, decodeURIComponent(likeMatch[1]));
+      return await toggleReaction(env, user, decodeURIComponent(likeMatch[1]), "like");
+    }
+
+    const dislikeMatch = /^\/posts\/([^/]+)\/dislike$/.exec(path);
+    if (dislikeMatch && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await toggleReaction(env, user, decodeURIComponent(dislikeMatch[1]), "dislike");
+    }
+
+    const commentDeleteMatch = /^\/comments\/([^/]+)$/.exec(path);
+    if (commentDeleteMatch && method === "DELETE") {
+      if (!user) return fail("Sign in first.", 401);
+      return await deleteComment(env, user, decodeURIComponent(commentDeleteMatch[1]));
     }
 
     const commentMatch = /^\/posts\/([^/]+)\/comments$/.exec(path);

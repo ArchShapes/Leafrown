@@ -7,6 +7,7 @@ const EMPTY_DATA = {
   posts: [],
   comments: [],
   likes: {},
+  dislikes: {},
   following: [],
   friends: [],
   notifications: [],
@@ -110,6 +111,8 @@ const ICON_PATHS = {
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M18.5 6.5v5M16 9h5"/>',
+  thumbsDown:
+    '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
 };
 
 function icon(name) {
@@ -546,6 +549,34 @@ async function toggleLike(postId) {
   }, 420);
 }
 
+async function toggleDislike(postId) {
+  const user = me();
+  if (!user) return;
+  try {
+    await api("/posts/" + encodeURIComponent(postId) + "/dislike", { method: "POST" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  await reload();
+}
+
+async function deleteComment(commentId) {
+  const sure = await confirmDialog({
+    title: "Delete this comment?",
+    body: "The replies under it go too. This cannot be undone.",
+  });
+  if (!sure) return;
+  try {
+    await api("/comments/" + encodeURIComponent(commentId), { method: "DELETE" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  toast("Comment deleted.");
+  await reload();
+}
+
 async function addComment(postId, text, parentId = null) {
   const user = me();
   const body = text.trim();
@@ -566,7 +597,8 @@ async function addComment(postId, text, parentId = null) {
 async function deletePost(postId) {
   const post = postById(postId);
   const user = me();
-  if (!post || !user || post.userId !== user.id) return;
+  if (!post || !user) return;
+  if (post.userId !== user.id && !user.staff) return;
   const sure = await confirmDialog({
     title: "Delete this post?",
     body: "This cannot be undone.",
@@ -596,6 +628,8 @@ function postCard(post, viewer, alwaysOpen = false) {
   if (!author) return el("div");
   const likes = data.likes[post.id] || [];
   const liked = likes.includes(viewer.id);
+  const dislikes = (data.dislikes || {})[post.id] || [];
+  const disliked = dislikes.includes(viewer.id);
   const comments = data.comments
     .filter((c) => c.postId === post.id)
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -656,6 +690,19 @@ function postCard(post, viewer, alwaysOpen = false) {
     el(
       "button",
       {
+        class: "act" + (disliked ? " disliked" : ""),
+        type: "button",
+        title: disliked ? "Remove dislike" : "Dislike",
+        "aria-label": (disliked ? "Remove dislike" : "Dislike") + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""),
+        "aria-pressed": disliked ? "true" : "false",
+        onclick: () => toggleDislike(post.id),
+      },
+      icon("thumbsDown"),
+      dislikes.length ? el("span", { class: "act-count", text: String(dislikes.length) }) : null
+    ),
+    el(
+      "button",
+      {
         class: "act",
         type: "button",
         title: "Comments",
@@ -667,7 +714,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     )
   );
 
-  if (post.userId === viewer.id) {
+  if (post.userId === viewer.id || viewer.staff) {
     actions.append(
       el("button", {
         class: "act spacer",
@@ -725,10 +772,32 @@ function postCard(post, viewer, alwaysOpen = false) {
   return card;
 }
 
-function commentItem(comment) {
+function commentItem(comment, post) {
   const commenter = userById(comment.userId);
+  const viewer = me();
   const href = commenter ? "#/u/" + encodeURIComponent(commenter.username) : "#/home";
   const name = commenter ? commenter.name || commenter.username : "Someone";
+  const mayDelete =
+    !!viewer && (comment.userId === viewer.id || (post && post.userId === viewer.id) || viewer.staff);
+
+  const meta = el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }));
+
+  if (mayDelete) {
+    meta.append(
+      el(
+        "button",
+        {
+          class: "comment-reply comment-trash",
+          type: "button",
+          title: "Delete comment",
+          "aria-label": "Delete comment",
+          onclick: () => deleteComment(comment.id),
+        },
+        icon("trash")
+      )
+    );
+  }
+
   return el(
     "div",
     { class: "comment" },
@@ -743,13 +812,13 @@ function commentItem(comment) {
         staffBadge(commenter),
         el("p", { class: "comment-text", text: comment.text })
       ),
-      el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }))
+      meta
     )
   );
 }
 
 function commentThread(post, comment, all) {
-  const node = commentItem(comment);
+  const node = commentItem(comment, post);
   const main = node.querySelector(".comment-main");
   const meta = main.querySelector(".comment-meta");
   const commenter = userById(comment.userId);
@@ -758,7 +827,7 @@ function commentThread(post, comment, all) {
   const replies = all.filter((c) => c.parentId === comment.id);
   if (replies.length) {
     const list = el("div", { class: "replies" });
-    for (const reply of replies) list.append(commentItem(reply));
+    for (const reply of replies) list.append(commentItem(reply, post));
     main.append(list);
   }
 
@@ -842,7 +911,7 @@ function toggleFollow(user) {
 function setFollowNotify(user, notify) {
   return runAction(async () => {
     await api("/follow/notify", { method: "POST", body: { username: user.username, notify } });
-    toast(notify ? "You will get alerts from " + user.name + "." : "Alerts from " + user.name + " are off.");
+    toast(notify ? "You will get notifications from " + user.name + "." : "Notifications from " + user.name + " are off.");
   });
 }
 
@@ -877,7 +946,7 @@ async function markNotificationsRead() {
   await reload();
 }
 
-/* Opening the Alerts page counts as seeing every alert. */
+/* Opening the Notifications page counts as seeing every one. */
 async function markAlertsSeen() {
   if (unreadCount() <= 0) return;
   for (const notification of data.notifications || []) notification.read = true;
@@ -1240,8 +1309,8 @@ function profileView(viewer, username) {
               el(
                 "div",
                 { class: "follow-menu", hidden: true },
-                el("p", { class: "follow-menu-title", text: "Alerts from " + user.name }),
-                checkBox(follow.notify, (on) => setFollowNotify(user, on), "Alert me about new posts")
+                el("p", { class: "follow-menu-title", text: "Notifications from " + user.name }),
+                checkBox(follow.notify, (on) => setFollowNotify(user, on), "Notify me about new posts")
               )
             )
           : null
@@ -1806,7 +1875,7 @@ function notificationsView(user) {
     el(
       "div",
       { class: "page-head" },
-      el("h1", { text: "Alerts" }),
+      el("h1", { text: "Notifications" }),
       unreadCount()
         ? el("button", { class: "btn small", type: "button", onclick: () => markNotificationsRead() }, icon("check"), "Mark all as read")
         : null
@@ -1819,7 +1888,7 @@ function notificationsView(user) {
       el(
         "div",
         { class: "empty" },
-        el("p", { text: "No alerts yet." }),
+        el("p", { text: "No notifications yet." }),
         el("p", { class: "notice", text: "Follow people to hear about their new posts." })
       )
     );
@@ -1932,15 +2001,15 @@ function sidebar(user) {
   const current = route();
   const items = [
     { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
+    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
     { href: "#/friends", label: "Friends", name: "users", active: current.name === "friends" },
     {
       href: "#/notifications",
-      label: "Alerts",
+      label: "Notifications",
       name: "bell",
       active: current.name === "notifications",
       badge: unreadCount(),
     },
-    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
     {
       href: "#/u/" + encodeURIComponent(user.username),
       label: "Profile",
@@ -1953,7 +2022,7 @@ function sidebar(user) {
   ];
 
   if (user.staff) {
-    items.splice(2, 0, {
+    items.push({
       href: "#/feedback",
       label: "Feedback",
       name: "comment",
