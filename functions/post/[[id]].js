@@ -2,7 +2,7 @@
 // Discord reads the meta tags on this address. Browser visitors go to the app.
 /* global Response */
 
-const EMBED_COLOR = "#4279BB";
+const EMBED_COLOR = "#4174B3";
 
 function escHtml(value) {
   return String(value ?? "")
@@ -21,7 +21,7 @@ function embedPage({ title, description, image, appUrl }) {
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:url" content="${escHtml(appUrl)}" />`,
-    `<meta name="theme-color" content="#4279BB" />`,
+    `<meta name="theme-color" content="#4174B3" />`,
     `<meta name="twitter:title" content="${t}" />`,
     `<meta name="twitter:description" content="${d}" />`,
   ];
