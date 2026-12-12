@@ -1,13 +1,21 @@
 -- Leafrown database schema (Cloudflare D1 / SQLite).
--- Apply with: npx wrangler d1 execute leafrown --remote --file=schema.sql
+-- Fresh install: npx wrangler d1 execute leafrown --remote --file=schema.sql
+-- Existing install: run migrations/2026-12-12-avatars-usernames.sql once.
 
 CREATE TABLE IF NOT EXISTS users (
-  id            TEXT PRIMARY KEY,
-  username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  name          TEXT NOT NULL,
-  bio           TEXT NOT NULL DEFAULT '',
-  password_hash TEXT NOT NULL,
-  created_at    INTEGER NOT NULL
+  id                  TEXT PRIMARY KEY,
+  username            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name                TEXT NOT NULL,
+  bio                 TEXT NOT NULL DEFAULT '',
+  password_hash       TEXT NOT NULL,
+  created_at          INTEGER NOT NULL,
+  username_changed_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS avatars (
+  user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  image      TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -39,6 +47,7 @@ CREATE TABLE IF NOT EXISTS comments (
   id         TEXT PRIMARY KEY,
   post_id    TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  parent_id  TEXT,
   text       TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );

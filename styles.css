@@ -370,6 +370,23 @@ img {
   font-size: 11px;
 }
 
+.avatar.xs {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
+.avatar.xl {
+  width: 104px;
+  height: 104px;
+  font-size: 34px;
+}
+
+img.avatar {
+  object-fit: cover;
+  background: var(--image-bg);
+}
+
 /* Cards and posts */
 
 .card {
@@ -397,25 +414,27 @@ img {
   font-size: 15px;
 }
 
+/* Posts sit on the page, not in a card. A line separates the feed items. */
 .post {
-  margin-bottom: 24px;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  margin: 0;
+  padding: 18px 0 4px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .post:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-hover);
+  border-color: var(--border);
+  box-shadow: none;
 }
 
 .post-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 18px 22px 12px;
+  padding: 0 0 12px;
 }
 
 .post-head-text {
@@ -440,7 +459,7 @@ img {
 }
 
 .post-body {
-  padding: 0 22px 16px;
+  padding: 0 0 14px;
 }
 
 .post-text {
@@ -459,6 +478,7 @@ img {
   display: block;
   width: 100%;
   max-height: 760px;
+  border-radius: var(--radius-md);
   object-fit: cover;
   background: var(--image-bg);
 }
@@ -467,7 +487,7 @@ img {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 10px 14px 12px;
+  padding: 8px 0 8px;
 }
 
 .act {
@@ -475,6 +495,7 @@ img {
   align-items: center;
   gap: 7px;
   padding: 8px 14px;
+  line-height: 1;
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
@@ -497,6 +518,10 @@ img {
   fill: currentColor;
 }
 
+.act .icon {
+  display: block;
+}
+
 .act.spacer {
   margin-left: auto;
 }
@@ -504,24 +529,89 @@ img {
 .comments {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 22px 18px;
+  gap: 14px;
+  padding: 14px 0 6px;
   border-top: 1px solid var(--border);
-  background: var(--surface-soft);
 }
 
 .comment {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 10px;
   font-size: 14px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
-.comment .who {
+.comment-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-bubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: var(--hover);
+}
+
+.comment-name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.comment-name:hover {
+  text-decoration: underline;
+}
+
+.comment-text {
+  margin: 2px 0 0;
   font-size: 14px;
-  flex: none;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 5px 0 0;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.comment-reply {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.comment-reply:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.replies {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-left: 6px;
+}
+
+.reply-form {
+  margin-top: 10px;
+  padding-left: 2px;
 }
 
 .comment.muted {
@@ -530,8 +620,14 @@ img {
 
 .comment-form {
   display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 6px;
+}
+
+.comment-form .btn {
+  min-height: 40px;
+  padding: 8px 18px;
 }
 
 /* Forms and buttons */
@@ -752,45 +848,22 @@ textarea.field {
   padding: 22px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+.edit-photo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 6px;
 }
 
-.tile {
-  position: relative;
-  display: block;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--image-bg);
+.edit-photo-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
-.tile img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.tile.text {
-  padding: 14px;
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.tile.text span {
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.tile:hover {
-  filter: var(--tile-filter);
-  transform: translateY(-1px);
+.edit-photo-side .notice {
+  flex-basis: 100%;
 }
 
 .section-title {

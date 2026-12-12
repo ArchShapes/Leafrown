@@ -116,8 +116,12 @@ function colorFor(text) {
 }
 
 function avatar(user, extraClass = "") {
+  const cls = "avatar " + extraClass;
+  if (user.avatarUrl) {
+    return el("img", { class: cls, src: user.avatarUrl, alt: "", loading: "lazy" });
+  }
   const initial = (user.name || user.username || "?").trim().charAt(0).toUpperCase();
-  const node = el("span", { class: "avatar " + extraClass, "aria-hidden": "true" }, initial);
+  const node = el("span", { class: cls, "aria-hidden": "true" }, initial);
   node.style.background = colorFor(user.username || "leafrown");
   return node;
 }
@@ -391,14 +395,14 @@ async function toggleLike(postId) {
   }, 420);
 }
 
-async function addComment(postId, text) {
+async function addComment(postId, text, parentId = null) {
   const user = me();
   const body = text.trim();
   if (!user || !body) return;
   try {
     await api("/posts/" + encodeURIComponent(postId) + "/comments", {
       method: "POST",
-      body: { text: body.slice(0, 500) },
+      body: { text: body.slice(0, 500), parentId },
     });
   } catch (err) {
     toast(err.message);
@@ -512,19 +516,9 @@ function postCard(post, viewer, alwaysOpen = false) {
 
   if (showComments) {
     const box = el("div", { class: "comments" });
-    if (comments.length) {
-      for (const comment of comments) {
-        const commenter = userById(comment.userId);
-        if (!commenter) continue;
-        box.append(
-          el(
-            "div",
-            { class: "comment" },
-            el("a", { class: "who", href: "#/u/" + encodeURIComponent(commenter.username), text: commenter.username }),
-            el("span", { text: comment.text })
-          )
-        );
-      }
+    const top = comments.filter((c) => !c.parentId);
+    if (top.length) {
+      for (const comment of top) box.append(commentThread(post, comment, comments));
     } else {
       box.append(el("div", { class: "comment muted", text: "No comments yet." }));
     }
@@ -554,6 +548,73 @@ function postCard(post, viewer, alwaysOpen = false) {
   }
 
   return card;
+}
+
+function commentItem(comment) {
+  const commenter = userById(comment.userId);
+  const href = commenter ? "#/u/" + encodeURIComponent(commenter.username) : "#/home";
+  const name = commenter ? commenter.name || commenter.username : "Someone";
+  return el(
+    "div",
+    { class: "comment" },
+    commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
+    el(
+      "div",
+      { class: "comment-main" },
+      el(
+        "div",
+        { class: "comment-bubble" },
+        el("a", { class: "comment-name", href, text: name }),
+        el("p", { class: "comment-text", text: comment.text })
+      ),
+      el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }))
+    )
+  );
+}
+
+function commentThread(post, comment, all) {
+  const node = commentItem(comment);
+  const main = node.querySelector(".comment-main");
+  const meta = main.querySelector(".comment-meta");
+  const commenter = userById(comment.userId);
+  const replyTo = commenter ? commenter.name || commenter.username : "this comment";
+
+  const replies = all.filter((c) => c.parentId === comment.id);
+  if (replies.length) {
+    const list = el("div", { class: "replies" });
+    for (const reply of replies) list.append(commentItem(reply));
+    main.append(list);
+  }
+
+  const replyButton = el("button", { class: "comment-reply", type: "button", text: "Reply" });
+  replyButton.addEventListener("click", () => {
+    if (main.querySelector(".reply-form")) return;
+    const input = el("input", {
+      class: "field",
+      placeholder: "Reply to " + replyTo + "…",
+      maxlength: "500",
+      "aria-label": "Write a reply",
+    });
+    const form = el(
+      "form",
+      { class: "comment-form reply-form" },
+      input,
+      el("button", { class: "btn", type: "submit", text: "Send" }),
+      el("button", { class: "link-btn", type: "button", text: "Cancel", onclick: () => form.remove() })
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      addComment(post.id, text, comment.id);
+    });
+    main.append(form);
+    input.focus();
+  });
+  meta.append(replyButton);
+
+  return node;
 }
 
 /* ---------- views ---------- */
@@ -609,7 +670,7 @@ function profileView(viewer, username) {
     el(
       "div",
       { class: "profile-head" },
-      avatar(user, "lg"),
+      avatar(user, "xl"),
       el(
         "div",
         { class: "profile-meta" },
@@ -655,25 +716,83 @@ function profileView(viewer, username) {
   }
 
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
-  const grid = el("div", { class: "grid" });
-  for (const post of posts) {
-    const tile = el("a", { class: "tile" + (post.imageUrl ? "" : " text"), href: "#/post/" + encodeURIComponent(post.id) });
-    if (post.imageUrl) tile.append(el("img", { src: post.imageUrl, alt: post.caption || "Post image", loading: "lazy" }));
-    else tile.append(el("span", { text: post.caption }));
-    grid.append(tile);
-  }
-  wrap.append(grid);
+  for (const post of posts) wrap.append(postCard(post, viewer));
   return wrap;
 }
 
 function editProfileForm(user) {
   const form = el("form", { class: "card edit-form" });
+
+  const photoInput = el("input", {
+    type: "file",
+    accept: "image/*",
+    class: "hidden-input",
+    "aria-label": "Choose a profile photo",
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      try {
+        const image = await imageToDataUrl(file, 320);
+        const result = await api("/me", { method: "PATCH", body: { avatar: image } });
+        if (result?.user) data.user = result.user;
+      } catch (err) {
+        toast(err.message);
+        return;
+      }
+      toast("Profile photo saved.");
+      await reload();
+    },
+  });
+
+  const savePhoto = async (avatar) => {
+    try {
+      const result = await api("/me", { method: "PATCH", body: { avatar } });
+      if (result?.user) data.user = result.user;
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
+    toast(avatar ? "Profile photo saved." : "Profile photo removed.");
+    await reload();
+  };
+
+  const nextChange = user.usernameChangedAt ? user.usernameChangedAt + 7 * 24 * 60 * 60 * 1000 : 0;
+  const usernameNote =
+    !nextChange || Date.now() >= nextChange
+      ? "You can change your username once a week."
+      : "You can change your username on " +
+        new Date(nextChange).toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+        ".";
+
   form.append(
+    el(
+      "div",
+      { class: "edit-photo" },
+      avatar(user, "lg"),
+      el(
+        "div",
+        { class: "edit-photo-side" },
+        el("button", { class: "btn", type: "button", text: user.avatarUrl ? "Change photo" : "Add photo", onclick: () => photoInput.click() }),
+        user.avatarUrl
+          ? el("button", { class: "link-btn", type: "button", text: "Remove photo", onclick: () => savePhoto(null) })
+          : null,
+        el("p", { class: "notice", text: "A square photo works best." })
+      ),
+      photoInput
+    ),
     el(
       "div",
       {},
       el("label", { class: "label", for: "edit-name", text: "Display name" }),
       el("input", { class: "field", id: "edit-name", name: "name", maxlength: "40", value: user.name })
+    ),
+    el(
+      "div",
+      {},
+      el("label", { class: "label", for: "edit-username", text: "Username" }),
+      el("input", { class: "field", id: "edit-username", name: "username", maxlength: "20", value: user.username }),
+      el("p", { class: "notice", text: usernameNote })
     ),
     el(
       "div",
@@ -684,7 +803,7 @@ function editProfileForm(user) {
     el(
       "div",
       { class: "create-foot" },
-      el("span", { class: "notice", text: "Change the name and bio on your profile." }),
+      el("span", { class: "notice", text: "Name, photo and bio can change any time." }),
       el("button", { class: "btn primary", type: "submit", text: "Save" })
     )
   );
@@ -693,16 +812,21 @@ function editProfileForm(user) {
     event.preventDefault();
     const name = form.elements.name.value.trim();
     const bio = form.elements.bio.value.trim();
+    const username = form.elements.username.value.trim().toLowerCase();
+    let result;
     try {
-      const result = await api("/me", { method: "PATCH", body: { name, bio } });
-      if (result?.user) data.user = result.user;
+      result = await api("/me", { method: "PATCH", body: { name, bio, username } });
     } catch (err) {
       toast(err.message);
       return;
     }
+    if (result?.user) data.user = result.user;
     editingProfile = false;
     toast("Profile saved.");
     await reload();
+    if (result?.user && result.user.username !== user.username) {
+      go("#/u/" + encodeURIComponent(result.user.username));
+    }
   });
 
   return form;
@@ -950,7 +1074,7 @@ function pasteImage(event) {
   takeImage(file);
 }
 
-function imageToDataUrl(file) {
+function imageToDataUrl(file, size = 1400) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
       reject(new Error("Choose an image file."));
@@ -959,7 +1083,7 @@ function imageToDataUrl(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const maxSide = 1400;
+      const maxSide = size;
       const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
       const width = Math.max(1, Math.round(img.width * scale));
       const height = Math.max(1, Math.round(img.height * scale));
