@@ -537,28 +537,52 @@ async function toggleLike(postId) {
   const user = me();
   if (!user) return;
   try {
-    await api("/posts/" + encodeURIComponent(postId) + "/like", { method: "POST" });
+    const result = await api("/posts/" + encodeURIComponent(postId) + "/like", { method: "POST" });
+    setReaction(data.likes, postId, user.id, !!result.on);
+    if (result.on) setReaction((data.dislikes = data.dislikes || {}), postId, user.id, false);
   } catch (err) {
     toast(err.message);
     return;
   }
   popPostId = postId;
-  await reload();
+  repaintPost(postId);
   setTimeout(() => {
     popPostId = null;
   }, 420);
+}
+
+/* Rebuilds one post card in place. The rest of the page stays as it is. */
+function repaintPost(postId) {
+  const node = document.querySelector('.post[data-post-id="' + postId.replace(/"/g, '') + '"]');
+  const viewer = me();
+  const post = postById(postId);
+  if (!node || !viewer || !post) return false;
+  node.replaceWith(postCard(post, viewer, route().name === "post"));
+  return true;
+}
+
+/* Keeps one reaction list in line with the server answer. */
+function setReaction(map, postId, userId, on) {
+  if (!map[postId]) map[postId] = [];
+  const list = map[postId];
+  const at = list.indexOf(userId);
+  if (on && at === -1) list.push(userId);
+  if (!on && at !== -1) list.splice(at, 1);
 }
 
 async function toggleDislike(postId) {
   const user = me();
   if (!user) return;
   try {
-    await api("/posts/" + encodeURIComponent(postId) + "/dislike", { method: "POST" });
+    const result = await api("/posts/" + encodeURIComponent(postId) + "/dislike", { method: "POST" });
+    data.dislikes = data.dislikes || {};
+    setReaction(data.dislikes, postId, user.id, !!result.on);
+    if (result.on) setReaction(data.likes, postId, user.id, false);
   } catch (err) {
     toast(err.message);
     return;
   }
-  await reload();
+  repaintPost(postId);
 }
 
 async function deleteComment(commentId) {
@@ -567,14 +591,16 @@ async function deleteComment(commentId) {
     body: "The replies under it go too. This cannot be undone.",
   });
   if (!sure) return;
+  const gone = (data.comments || []).find((c) => c.id === commentId);
   try {
     await api("/comments/" + encodeURIComponent(commentId), { method: "DELETE" });
   } catch (err) {
     toast(err.message);
     return;
   }
-  toast("Comment deleted.");
-  await reload();
+  data.comments = (data.comments || []).filter((c) => c.id !== commentId && c.parentId !== commentId);
+  if (gone && repaintPost(gone.postId)) toast("Comment deleted.");
+  else await reload();
 }
 
 async function addComment(postId, text, parentId = null) {
@@ -591,7 +617,13 @@ async function addComment(postId, text, parentId = null) {
     return;
   }
   openedComments.add(postId);
-  await reload();
+  try {
+    await refresh();
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  if (!repaintPost(postId)) render();
 }
 
 async function deletePost(postId) {
@@ -613,14 +645,26 @@ async function deletePost(postId) {
   }
   openedComments.delete(postId);
   toast("Post deleted.");
-  go("#/home");
-  await reload();
+
+  if (route().name === "post") {
+    go("#/home");
+    await reload();
+    return;
+  }
+
+  data.posts = (data.posts || []).filter((p) => p.id !== postId);
+  data.comments = (data.comments || []).filter((c) => c.postId !== postId);
+  delete (data.likes || {})[postId];
+  delete (data.dislikes || {})[postId];
+  const node = document.querySelector('.post[data-post-id="' + postId + '"]');
+  if (node) node.remove();
+  else await reload();
 }
 
 function toggleComments(postId) {
   if (openedComments.has(postId)) openedComments.delete(postId);
   else openedComments.add(postId);
-  render();
+  if (!repaintPost(postId)) render();
 }
 
 function postCard(post, viewer, alwaysOpen = false) {
@@ -635,7 +679,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     .sort((a, b) => a.createdAt - b.createdAt);
   const showComments = alwaysOpen || openedComments.has(post.id);
 
-  const card = el("article", { class: "post" });
+  const card = el("article", { class: "post", "data-post-id": post.id });
 
   card.append(
     el(
@@ -908,11 +952,16 @@ function toggleFollow(user) {
   });
 }
 
-function setFollowNotify(user, notify) {
-  return runAction(async () => {
+async function setFollowNotify(user, notify) {
+  try {
     await api("/follow/notify", { method: "POST", body: { username: user.username, notify } });
-    toast(notify ? "You will get notifications from " + user.name + "." : "Notifications from " + user.name + " are off.");
-  });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  const info = followingInfo(user.id);
+  if (info) info.notify = notify;
+  toast(notify ? "You will get notifications from " + user.name + "." : "Notifications from " + user.name + " are off.");
 }
 
 function requestFriend(user) {
