@@ -2853,3 +2853,11 @@ textarea.field {
 .field:focus {
   box-shadow: 0 0 0 3px var(--halo);
 }
+
+.install-btn {
+  color: var(--accent);
+  font-weight: 600;
+}
+.install-btn:hover {
+  color: var(--accent);
+}

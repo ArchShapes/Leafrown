@@ -250,6 +250,22 @@ function banButtons(target, viewer) {
   }, icon("shield"));
 }
 
+function installButton() {
+  if (installDone) return null;
+  return el(
+    "button",
+    {
+      class: "navlink install-btn",
+      type: "button",
+      title: "Install Leafrown as an app",
+      "aria-label": "Install Leafrown as an app",
+      onclick: installApp,
+    },
+    icon("download"),
+    el("span", { text: "Install app" })
+  );
+}
+
 function timeAgo(ts) {
   const diff = Math.max(0, Date.now() - ts);
   const mins = Math.floor(diff / 60000);
@@ -1822,6 +1838,40 @@ function commentThread(post, comment, all, depth = 0) {
 
 let targetCommentId = null;
 
+let installPrompt = null;
+let installDone = false;
+try {
+  installDone = !!localStorage.getItem("leafrown-installed");
+  if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) installDone = true;
+} catch (err) {}
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  render();
+});
+
+window.addEventListener("appinstalled", () => {
+  installDone = true;
+  installPrompt = null;
+  try { localStorage.setItem("leafrown-installed", "1"); } catch (err) {}
+  render();
+});
+
+async function installApp() {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  try {
+    const choice = await installPrompt.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      installDone = true;
+      try { localStorage.setItem("leafrown-installed", "1"); } catch (err) {}
+    }
+  } catch (err) {}
+  installPrompt = null;
+  render();
+}
+
 let homeQuery = "";
 let profileQuery = "";
 let friendsQuery = "";
@@ -3355,6 +3405,7 @@ function sidebar(user) {
         avatar(user, "sm"),
         el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user)), el("small", { text: "@" + user.username }))
       ),
+      installButton(),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )
   );
@@ -3601,6 +3652,9 @@ async function waitForFonts() {
 async function boot() {
   applyTheme();
   applyNav();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
   try {
     /* Only the loading circle shows until the fonts are in. */
     await waitForFonts();
