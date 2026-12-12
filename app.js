@@ -20,6 +20,8 @@ let authError = "";
 let editingProfile = false;
 let draft = { image: null, caption: "" };
 const openedComments = new Set();
+const expandedComments = new Set(); // posts whose full comment list is showing
+const COMMENT_PREVIEW = 2; // comments shown before "view more"
 let popPostId = null;
 let lastRouteKey = "";
 
@@ -532,6 +534,7 @@ async function signOut() {
   authError = "";
   editingProfile = false;
   openedComments.clear();
+  expandedComments.clear();
   go("#/home");
   render();
 }
@@ -711,8 +714,10 @@ async function sharePost(post) {
 }
 
 function toggleComments(postId) {
-  if (openedComments.has(postId)) openedComments.delete(postId);
-  else openedComments.add(postId);
+  if (openedComments.has(postId)) {
+    openedComments.delete(postId);
+    expandedComments.delete(postId);
+  } else openedComments.add(postId);
   if (!repaintPost(postId)) render();
 }
 
@@ -836,7 +841,23 @@ function postCard(post, viewer, alwaysOpen = false) {
     const box = el("div", { class: "comments" });
     const top = comments.filter((c) => !c.parentId);
     if (top.length) {
-      for (const comment of top) box.append(commentThread(post, comment, comments));
+      const collapsed = !alwaysOpen && !expandedComments.has(post.id) && top.length > COMMENT_PREVIEW;
+      const visible = collapsed ? top.slice(-COMMENT_PREVIEW) : top;
+      if (collapsed) {
+        const hidden = top.length - visible.length;
+        box.append(
+          el("button", {
+            class: "comments-more",
+            type: "button",
+            text: "View " + hidden + " earlier comment" + (hidden === 1 ? "" : "s"),
+            onclick: () => {
+              expandedComments.add(post.id);
+              if (!repaintPost(post.id)) render();
+            },
+          })
+        );
+      }
+      for (const comment of visible) box.append(commentThread(post, comment, comments));
     } else if (author.allowComments || author.id === viewer.id) {
       box.append(el("div", { class: "comment muted", text: "No comments yet." }));
     }
@@ -886,12 +907,20 @@ function commentItem(comment, post) {
 
   const meta = el("div", { class: "comment-meta" }, el("span", { text: timeAgo(comment.createdAt) }));
 
+  const bubble = el(
+    "div",
+    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
+    el("a", { class: "comment-name", href, text: name }),
+    staffBadge(commenter),
+    el("p", { class: "comment-text", text: comment.text })
+  );
+
   if (mayDelete) {
-    meta.append(
+    bubble.append(
       el(
         "button",
         {
-          class: "comment-reply comment-trash",
+          class: "comment-trash",
           type: "button",
           title: "Delete comment",
           "aria-label": "Delete comment",
@@ -906,18 +935,7 @@ function commentItem(comment, post) {
     "div",
     { class: "comment" },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
-    el(
-      "div",
-      { class: "comment-main" },
-      el(
-        "div",
-        { class: "comment-bubble" },
-        el("a", { class: "comment-name", href, text: name }),
-        staffBadge(commenter),
-        el("p", { class: "comment-text", text: comment.text })
-      ),
-      meta
-    )
+    el("div", { class: "comment-main" }, bubble, meta)
   );
 }
 
