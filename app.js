@@ -2042,7 +2042,7 @@ function profileView(viewer, username) {
         "div",
         { class: "profile-meta" },
         el("div", { class: "profile-name" }, user.name, staffBadge(user)),
-        el("div", { class: "profile-user", text: "@" + user.username }),
+        el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
         user.bio ? el("p", { class: "profile-bio", text: user.bio }) : null,
         el("div", { class: "profile-stats", text: stats }),
         actions
@@ -2154,8 +2154,23 @@ function editProfileForm(user) {
     ),
     el(
       "div",
+      {},
+      el("label", { class: "label", for: "edit-pronouns", text: "Pronouns" }),
+      el("input", {
+        class: "field",
+        id: "edit-pronouns",
+        name: "pronouns",
+        maxlength: "40",
+        placeholder: "e.g. she/her — or anything you like",
+        value: user.pronouns || null,
+        "aria-label": "Pronouns",
+      }),
+      el("p", { class: "notice", text: "Free text. Type any words you like." })
+    ),
+    el(
+      "div",
       { class: "create-foot" },
-      el("span", { class: "notice", text: "Name, photo and bio can change any time." }),
+      el("span", { class: "notice", text: "Name, photo, bio and pronouns can change any time." }),
       el("button", { class: "btn primary icon-only", type: "submit", title: "Save", "aria-label": "Save profile" }, icon("check"))
     )
   );
@@ -2164,12 +2179,13 @@ function editProfileForm(user) {
     event.preventDefault();
     const name = form.elements.name.value.trim();
     const bio = form.elements.bio.value.trim();
+    const pronouns = form.elements.pronouns.value.trim();
     const username = form.elements.username.value.trim().toLowerCase();
     const saveButton = form.querySelector('button[type="submit"]');
     let result;
     spin(saveButton, true);
     try {
-      result = await api("/me", { method: "PATCH", body: { name, bio, username } });
+      result = await api("/me", { method: "PATCH", body: { name, bio, pronouns, username } });
     } catch (err) {
       spin(saveButton, false);
       toast(err.message);

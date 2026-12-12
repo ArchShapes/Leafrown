@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
   username            TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name                TEXT NOT NULL,
   bio                 TEXT NOT NULL DEFAULT '',
+  pronouns            TEXT NOT NULL DEFAULT '',
   password_hash       TEXT NOT NULL,
   created_at          INTEGER NOT NULL,
   username_changed_at INTEGER

@@ -142,7 +142,7 @@ async function currentUser(request, env) {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
+    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
             u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar
        FROM sessions s
        JOIN users u ON u.id = s.user_id
@@ -157,6 +157,7 @@ async function currentUser(request, env) {
     username: row.username,
     name: row.name,
     bio: row.bio,
+    pronouns: row.pronouns || "",
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
@@ -191,6 +192,9 @@ async function ensureSchema(env) {
   const userColumns = await columnsFor("users");
   if (!userColumns.includes("username_changed_at")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN username_changed_at INTEGER").run();
+  }
+  if (!userColumns.includes("pronouns")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN pronouns TEXT NOT NULL DEFAULT ''").run();
   }
 
   const commentColumns = await columnsFor("comments");
@@ -321,7 +325,7 @@ async function userByName(env, username) {
 async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
-      `SELECT u.id, u.username, u.name, u.bio, u.created_at AS createdAt,
+      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch,
@@ -389,6 +393,7 @@ async function buildState(env, user) {
       username: u.username,
       name: u.name,
       bio: u.bio,
+      pronouns: u.pronouns || "",
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
@@ -470,6 +475,7 @@ async function signup(request, env) {
     username,
     name: name || username,
     bio: "",
+    pronouns: "",
     createdAt,
     usernameChangedAt: null,
     avatarUrl: null,
@@ -485,7 +491,7 @@ async function signin(request, env) {
   const password = String(body.password || "");
 
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.name, u.bio, u.password_hash AS passwordHash,
+    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
             u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt,
             (a.user_id IS NOT NULL) AS hasAvatar
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
@@ -504,6 +510,7 @@ async function signin(request, env) {
     username: row.username,
     name: row.name,
     bio: row.bio,
+    pronouns: row.pronouns || "",
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
@@ -526,7 +533,10 @@ async function updateMe(request, env, user) {
 
   const name = String(body.name ?? user.name).trim().slice(0, 40) || user.username;
   const bio = String(body.bio ?? user.bio).trim().slice(0, 160);
+  /* Free text, like Discord. Any words you like, up to 40 characters. */
+  const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
   if (isBlocked(name)) return fail("That display name is not allowed.");
+  if (pronouns && isBlocked(pronouns)) return fail("Those pronouns are not allowed.");
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
@@ -570,12 +580,12 @@ async function updateMe(request, env, user) {
     }
   }
 
-  await env.DB.prepare("UPDATE users SET name = ?, bio = ?, username = ?, username_changed_at = ? WHERE id = ?")
-    .bind(name, bio, username, usernameChangedAt, user.id)
+  await env.DB.prepare("UPDATE users SET name = ?, bio = ?, pronouns = ?, username = ?, username_changed_at = ? WHERE id = ?")
+    .bind(name, bio, pronouns, username, usernameChangedAt, user.id)
     .run();
 
   return json({
-    user: { ...user, name, bio, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
+    user: { ...user, name, bio, pronouns, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
   });
 }
 
