@@ -2048,7 +2048,7 @@ function editProfileForm(user) {
         user.avatarUrl
           ? el("button", { class: "link-btn", type: "button", text: "Remove photo", onclick: () => savePhoto(null) })
           : null,
-        el("p", { class: "notice", text: "A square photo works best." })
+        el("p", { class: "notice small", text: "A square photo works best." })
       ),
       photoInput
     ),
