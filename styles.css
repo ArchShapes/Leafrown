@@ -2012,12 +2012,53 @@ textarea.field {
 
 .comment-gif {
   display: block;
-  max-width: 280px;
-  max-height: 240px;
+  width: auto;
+  height: auto;
+  max-width: min(280px, 100%);
   margin-top: 8px;
   border-radius: var(--radius-md);
-  object-fit: contain;
   background: var(--image-bg);
+}
+
+/* Replies stay hidden until you tap the toggle. */
+.replies[hidden] {
+  display: none;
+}
+
+.replies-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.replies-toggle .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.replies-toggle:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* The GIF button says GIF. It is a text button, not a square icon box. */
+.gif-button {
+  width: auto;
+  min-width: 52px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .gif-wrap {
@@ -2091,8 +2132,10 @@ textarea.field {
 .gif-thumb img {
   display: block;
   width: 100%;
-  height: 96px;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--image-bg);
 }
 
 .gif-thumb:hover {
@@ -2114,11 +2157,12 @@ textarea.field {
 }
 
 .gif-preview img {
-  width: 96px;
-  height: 64px;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  max-width: 180px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  background: var(--image-bg);
 }
 
 .gif-clear {

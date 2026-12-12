@@ -124,7 +124,8 @@ const ICON_PATHS = {
   share: '<path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
-  gif: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 15.2V8.8h2.7c1.2 0 2 .7 2 1.7 0 1-.8 1.7-2 1.7H7.8v5.4"/>',
+  chevronDown: '<path d="M6 9.5l6 6 6-6"/>',
+  chevronUp: '<path d="M6 14.5l6-6 6 6"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5.2-4.6 3.4 2.9 3-2.5 4.9 4.6"/>',
 };
 
@@ -857,14 +858,14 @@ function gifPicker(owner) {
   const button = el(
     "button",
     {
-      class: "btn icon-only gif-button",
+      class: "btn gif-button",
       type: "button",
       title: "Add a GIF",
       "aria-label": "Add a GIF",
       "aria-expanded": "false",
       "aria-controls": "",
-    },
-    icon("gif")
+      text: "GIF",
+    }
   );
   const panelId = "gif-panel-" + Math.random().toString(36).slice(2, 9);
   panel.id = panelId;
@@ -1379,9 +1380,34 @@ function commentThread(post, comment, all) {
 
   const replies = all.filter((c) => c.parentId === comment.id);
   if (replies.length) {
-    const list = el("div", { class: "replies" });
+    const list = el("div", { class: "replies", hidden: true });
     for (const reply of replies) list.append(commentItem(reply, post));
-    main.append(list);
+    const replyWord = replies.length === 1 ? " reply" : " replies";
+    const toggle = el(
+      "button",
+      {
+        class: "replies-toggle",
+        type: "button",
+        title: "View " + replies.length + replyWord,
+        "aria-expanded": "false",
+        "aria-label": "View " + replies.length + " replies",
+      },
+      icon("chevronDown"),
+      el("span", { text: "View " + replies.length + replyWord })
+    );
+    let open = false;
+    toggle.addEventListener("click", () => {
+      open = !open;
+      list.hidden = !open;
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", open ? "Hide all replies" : "View " + replies.length + " replies");
+      toggle.setAttribute("title", open ? "Hide all replies" : "View " + replies.length + replyWord);
+      toggle.replaceChildren(
+        icon(open ? "chevronUp" : "chevronDown"),
+        el("span", { text: open ? "Hide all replies" : "View " + replies.length + replyWord })
+      );
+    });
+    main.append(toggle, list);
   }
 
   const replyButton = el(
