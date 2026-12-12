@@ -1891,6 +1891,18 @@ textarea.field {
   border: 1px solid var(--border);
 }
 
+/*
+  The Chatty share button is fixed at the bottom right by its own script.
+  On a phone it would sit on the bottom menu bar, so lift it above the bar.
+  It also stays above the comment box footer on a phone.
+*/
+@media (max-width: 780px) {
+  [data-chatty-share] {
+    display: block;
+    margin-bottom: 74px;
+  }
+}
+
 /* Room to breathe: more space between the parts of a post. */
 .post {
   margin: 0 0 14px;
