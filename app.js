@@ -19,9 +19,7 @@ let authMode = "in";
 let authError = "";
 let editingProfile = false;
 let draft = { image: null, caption: "" };
-const openedComments = new Set();
-const expandedComments = new Set(); // posts whose full comment list is showing
-const COMMENT_PREVIEW = 2; // comments shown before "view more"
+let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let lastRouteKey = "";
 
@@ -117,10 +115,6 @@ const ICON_PATHS = {
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16 9h5"/>',
   userX:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16.6 6.6l4.8 4.8M21.4 6.6l-4.8 4.8"/>',
-  userCheck:
-    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16 9.4l2 2 3.6-3.8"/>',
-  userClock:
-    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><circle cx="18.5" cy="9" r="3"/><path d="M18.5 7.4V9l1.1.7"/>',
   pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14.5 5.5l4 4"/>',
   logout: '<path d="M10.5 5H6v14h4.5"/><path d="M10.5 12H20"/><path d="M16.5 8.5 20 12l-3.5 3.5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
@@ -541,8 +535,7 @@ async function signOut() {
   authMode = "in";
   authError = "";
   editingProfile = false;
-  openedComments.clear();
-  expandedComments.clear();
+  if (activeComments) activeComments.close();
   go("#/home");
   render();
 }
@@ -615,6 +608,7 @@ async function deleteComment(commentId) {
     return;
   }
   data.comments = (data.comments || []).filter((c) => c.id !== commentId && c.parentId !== commentId);
+  if (activeComments) activeComments.paint();
   if (gone && repaintPost(gone.postId)) toast("Comment deleted.");
   else await reload();
 }
@@ -632,7 +626,6 @@ async function addComment(postId, text, parentId = null) {
     toast(err.message);
     return;
   }
-  openedComments.add(postId);
   try {
     await refresh();
   } catch (err) {
@@ -640,6 +633,7 @@ async function addComment(postId, text, parentId = null) {
     return;
   }
   if (!repaintPost(postId)) render();
+  if (activeComments) activeComments.paint();
 }
 
 async function deletePost(postId) {
@@ -659,7 +653,6 @@ async function deletePost(postId) {
     toast(err.message);
     return;
   }
-  openedComments.delete(postId);
   toast("Post deleted.");
 
   if (route().name === "post") {
@@ -721,14 +714,6 @@ async function sharePost(post) {
   else toast("Could not copy the link.");
 }
 
-function toggleComments(postId) {
-  if (openedComments.has(postId)) {
-    openedComments.delete(postId);
-    expandedComments.delete(postId);
-  } else openedComments.add(postId);
-  if (!repaintPost(postId)) render();
-}
-
 function postCard(post, viewer, alwaysOpen = false) {
   const author = userById(post.userId);
   if (!author) return el("div");
@@ -739,7 +724,7 @@ function postCard(post, viewer, alwaysOpen = false) {
   const comments = data.comments
     .filter((c) => c.postId === post.id)
     .sort((a, b) => a.createdAt - b.createdAt);
-  const showComments = alwaysOpen || openedComments.has(post.id);
+  const showComments = alwaysOpen; // elsewhere comments open in a box
 
   const card = el("article", { class: "post", "data-post-id": post.id });
 
@@ -813,7 +798,7 @@ function postCard(post, viewer, alwaysOpen = false) {
         type: "button",
         title: "Comments",
         "aria-label": "Comments" + (comments.length ? ", " + comments.length : ""),
-        onclick: () => toggleComments(post.id),
+        onclick: () => openCommentsModal(post.id),
       },
       icon("comment"),
       comments.length ? el("span", { class: "act-count", text: String(comments.length) }) : null
@@ -849,23 +834,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     const box = el("div", { class: "comments" });
     const top = comments.filter((c) => !c.parentId);
     if (top.length) {
-      const collapsed = !alwaysOpen && !expandedComments.has(post.id) && top.length > COMMENT_PREVIEW;
-      const visible = collapsed ? top.slice(-COMMENT_PREVIEW) : top;
-      if (collapsed) {
-        const hidden = top.length - visible.length;
-        box.append(
-          el("button", {
-            class: "comments-more",
-            type: "button",
-            text: "View " + hidden + " earlier comment" + (hidden === 1 ? "" : "s"),
-            onclick: () => {
-              expandedComments.add(post.id);
-              if (!repaintPost(post.id)) render();
-            },
-          })
-        );
-      }
-      for (const comment of visible) box.append(commentThread(post, comment, comments));
+      for (const comment of top) box.append(commentThread(post, comment, comments));
     } else if (author.allowComments || author.id === viewer.id) {
       box.append(el("div", { class: "comment muted", text: "No comments yet." }));
     }
@@ -904,6 +873,149 @@ function postCard(post, viewer, alwaysOpen = false) {
 
   return card;
 }
+
+/* Comments box: opens over the page with a blurred backdrop.
+   Sort by Top (most replies) or Newest. */
+function openCommentsModal(postId) {
+  const post = postById(postId);
+  const viewer = me();
+  if (!post || !viewer) return;
+  if (activeComments) activeComments.close();
+
+  const author = userById(post.userId);
+  const previous = document.activeElement;
+  const previousOverflow = document.body.style.overflow;
+  let sort = "top";
+
+  const title = el("h2", { class: "modal-title" });
+  const list = el("div", { class: "comments-list" });
+  const scroller = el("div", { class: "comments-scroll" }, list);
+
+  const sortButton = (key, label) =>
+    el("button", {
+      class: "sort-chip",
+      type: "button",
+      text: label,
+      onclick: () => {
+        sort = key;
+        paint();
+        scroller.scrollTop = 0;
+      },
+    });
+  const chips = { top: sortButton("top", "Top"), new: sortButton("new", "Newest") };
+
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("hashchange", close);
+    document.body.style.overflow = previousOverflow;
+    back.remove();
+    if (activeComments && activeComments.back === back) activeComments = null;
+    if (previous && previous.focus && document.contains(previous)) previous.focus();
+  };
+
+  /* A question box opened from here (delete) sits on top and takes Escape first. */
+  const onKey = (event) => {
+    if (event.key !== "Escape") return;
+    const layers = document.querySelectorAll(".modal-back");
+    if (layers[layers.length - 1] === back) close();
+  };
+
+  const paint = () => {
+    if (!postById(postId)) {
+      close();
+      return;
+    }
+    const all = (data.comments || [])
+      .filter((c) => c.postId === postId)
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const replies = {};
+    for (const c of all) if (c.parentId) replies[c.parentId] = (replies[c.parentId] || 0) + 1;
+    const top = all.filter((c) => !c.parentId);
+    top.sort(
+      sort === "top"
+        ? (a, b) => (replies[b.id] || 0) - (replies[a.id] || 0) || b.createdAt - a.createdAt
+        : (a, b) => b.createdAt - a.createdAt
+    );
+
+    title.textContent = "Comments" + (all.length ? " · " + all.length : "");
+    for (const key of Object.keys(chips)) {
+      chips[key].classList.toggle("active", key === sort);
+      chips[key].setAttribute("aria-pressed", key === sort ? "true" : "false");
+    }
+
+    const keep = scroller.scrollTop;
+    list.replaceChildren();
+    if (top.length) {
+      for (const comment of top) list.append(commentThread(post, comment, all));
+    } else {
+      list.append(el("div", { class: "comments-empty", text: "No comments yet. Be the first." }));
+    }
+    scroller.scrollTop = keep;
+  };
+
+  const canComment = author && (author.allowComments || author.id === viewer.id);
+  let footer;
+  if (canComment) {
+    const input = el("input", {
+      class: "field",
+      placeholder: "Add a comment…",
+      maxlength: "500",
+      "aria-label": "Write a comment",
+    });
+    footer = el(
+      "form",
+      {
+        class: "comment-form comments-foot",
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const text = input.value;
+          if (!text.trim()) return;
+          input.value = "";
+          await withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () => addComment(postId, text));
+          sort = "new";
+          paint();
+          scroller.scrollTop = 0;
+        },
+      },
+      input,
+      el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+    );
+  } else {
+    footer = el("div", { class: "comments-foot comments-off", text: "Comments are turned off for this post." });
+  }
+
+  const dialog = el(
+    "div",
+    { class: "modal comments-modal", role: "dialog", "aria-modal": "true", "aria-label": "Comments" },
+    el(
+      "div",
+      { class: "comments-head" },
+      title,
+      el(
+        "button",
+        { class: "link-btn icon-only", type: "button", title: "Close", "aria-label": "Close comments", onclick: close },
+        icon("x")
+      )
+    ),
+    el("div", { class: "sort-chips", role: "group", "aria-label": "Sort comments" }, chips.top, chips.new),
+    scroller,
+    footer
+  );
+  const back = el("div", {
+    class: "modal-back comments-back",
+    onclick: (event) => {
+      if (event.target === back) close();
+    },
+  }, dialog);
+
+  activeComments = { back, close, paint };
+  document.body.style.overflow = "hidden";
+  document.body.append(back);
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", close);
+  paint();
+}
+
 
 function commentItem(comment, post) {
   const commenter = userById(comment.userId);
@@ -1225,7 +1337,6 @@ function friendButtons(target, viewer) {
   }
   if (link.status === "accepted") {
     return [
-      el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("userCheck")),
       el("button", {
         class: "link-btn icon-only",
         type: "button",
@@ -1240,7 +1351,7 @@ function friendButtons(target, viewer) {
       el(
         "span",
         { class: "tag tag-icon tag-icon-only", title: "Request sent", "aria-label": "Request sent" },
-        icon("userClock")
+        icon("check")
       ),
     ];
   return [
@@ -2117,7 +2228,6 @@ function friendsView(user) {
       for (const f of friends) {
         list.append(
           personRow(f.person, [
-            el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("userCheck")),
             el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("userMinus")),
           ])
         );
