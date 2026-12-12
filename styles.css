@@ -2893,3 +2893,77 @@ textarea.field {
   color: #ffffff;
 }
 .install-btn .icon { color: #ffffff; }
+
+
+/* Minimal motion: page and list entrances, icon hovers, gentle feedback. */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes back-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.15); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes like-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+.main.enter { animation: page-in 0.32s var(--ease) both; }
+
+/* Stagger only short lists, so long feeds stay calm. */
+.cards > *:nth-child(1), .people-list > *:nth-child(1) { animation: rise-in 0.35s var(--ease) both; }
+.cards > *:nth-child(2), .people-list > *:nth-child(2) { animation: rise-in 0.35s var(--ease) 0.04s both; }
+.cards > *:nth-child(3), .people-list > *:nth-child(3) { animation: rise-in 0.35s var(--ease) 0.08s both; }
+.cards > *:nth-child(4), .people-list > *:nth-child(4) { animation: rise-in 0.35s var(--ease) 0.12s both; }
+.cards > *:nth-child(5), .people-list > *:nth-child(5) { animation: rise-in 0.35s var(--ease) 0.16s both; }
+.cards > *:nth-child(6), .people-list > *:nth-child(6) { animation: rise-in 0.35s var(--ease) 0.2s both; }
+
+/* Icons settle on hover. */
+.btn .icon, .act .icon, .navlink .icon, .icon-btn .icon, .link-btn .icon {
+  transition: transform 0.2s var(--ease);
+}
+.btn:hover .icon, .link-btn:hover .icon { transform: translateY(-1px); }
+.act:hover .icon { transform: scale(1.12); }
+.navlink:hover .icon { transform: translateY(-1px); }
+
+/* Liked states pop once, then breathe very gently. */
+.act.liked .icon, .act.disliked .icon { animation: like-pop 0.3s var(--ease); }
+.act.liked:hover .icon { animation: heart-beat 1.2s ease-in-out infinite; }
+
+/* Panels and backdrops fade in together. */
+.modal-back { animation: back-in 0.2s ease both; }
+
+/* Toasts rise in. */
+.toast { animation: rise-in 0.25s var(--ease) both; }
+
+/* New posts land softly. */
+.post.new-post-in { animation: rise-in 0.4s var(--ease) both; }
+
+/* The floating create button lifts a touch on hover. */
+.fab:hover { transform: translateY(-2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .main.enter, .cards > *, .people-list > *, .toast, .post.new-post-in,
+  .act.liked .icon, .act.disliked .icon, .act.liked:hover .icon {
+    animation: none;
+  }
+}

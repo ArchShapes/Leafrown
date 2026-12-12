@@ -432,7 +432,10 @@ function toast(message) {
   const node = el("div", { class: "toast", role: "status", text: message });
   document.body.append(node);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.remove(), 3400);
+  toastTimer = setTimeout(() => {
+    node.classList.add("leaving");
+    setTimeout(() => node.remove(), 240);
+  }, 3200);
 }
 
 function publishWithProgress(body) {
@@ -1299,6 +1302,8 @@ function reportDialog(target) {
   });
 }
 
+let pageLoadedAt = Date.now();
+
 function postCard(post, viewer, alwaysOpen = false) {
   const author = userById(post.userId);
   if (!author) return el("div");
@@ -1311,7 +1316,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     .sort((a, b) => a.createdAt - b.createdAt);
   const showComments = alwaysOpen; // elsewhere comments open in a box
 
-  const card = el("article", { class: "post", "data-post-id": post.id });
+  const card = el("article", { class: "post" + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
   card.append(
     el(
