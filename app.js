@@ -131,6 +131,7 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12.5l-2.5 4 2.5 4H5"/>',
   shield: '<path d="M12 3.5 5 6v5c0 4.6 3 7.7 7 9.4 4-1.7 7-4.8 7-9.4V6z"/><path d="m9.3 11.8 2 2 3.6-3.8"/>',
+  hammers: '<path d="M13.2 3.6 20 10.4a2.2 2.2 0 0 1-2.5 3.2l-1.7-.6-6 6A1.6 1.6 0 1 1 7.5 16.7l6-6-.6-1.7a2.2 2.2 0 0 1 3.2-2.5z"/><path d="M10.8 3.6 4 10.4a2.2 2.2 0 0 0 2.5 3.2l1.7-.6 6 6a1.6 1.6 0 0 0 2.3-2.3l-6-6 .6-1.7a2.2 2.2 0 0 0-3.2-2.5z"/>',
 };
 
 function icon(name) {
@@ -215,9 +216,9 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  const svg = icon("shield");
-  svg.setAttribute("width", "15");
-  svg.setAttribute("height", "15");
+  const svg = icon("hammers");
+  svg.setAttribute("width", "17");
+  svg.setAttribute("height", "17");
   return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
@@ -1184,8 +1185,7 @@ function postCard(post, viewer, alwaysOpen = false) {
               el(
           "div",
           { class: "post-head-text" },
-          el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username }),
-          staffBadge(author),
+          el("span", { class: "name-line" }, el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username }), staffBadge(author)),
           el(
             "div",
             { class: "sub", title: fullDate(post.createdAt) },
@@ -1659,8 +1659,7 @@ function commentItem(comment, post) {
   );
 
   const bubbleParts = [
-    el("a", { class: "comment-name", href, text: name }),
-    staffBadge(commenter),
+    el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), staffBadge(commenter)),
   ];
   if (comment.text) bubbleParts.push(censoredTextEl("p", "comment-text", comment.text));
 
@@ -2159,7 +2158,7 @@ function personRow(user, actions) {
     el(
       "div",
       { class: "person-main" },
-      el("a", { class: "person-name", href }, user.name, staffBadge(user)),
+      el("span", { class: "name-line" }, el("a", { class: "person-name", href, text: user.name }), staffBadge(user)),
       el("div", { class: "sub", text: "@" + user.username })
     ),
     all.length ? el("div", { class: "person-actions" }, ...all) : null
@@ -2444,7 +2443,7 @@ function profileView(viewer, username) {
       el(
         "div",
         { class: "profile-meta" },
-        el("div", { class: "profile-name" }, user.name, staffBadge(user)),
+        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
         user.bio ? censoredTextEl("p", "profile-bio", user.bio) : null,
         el("div", { class: "profile-stats", text: stats }),
@@ -3354,7 +3353,7 @@ function sidebar(user) {
         "a",
         { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
         avatar(user, "sm"),
-        el("span", { class: "me-name" }, user.name, staffBadge(user), el("small", { text: "@" + user.username }))
+        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user)), el("small", { text: "@" + user.username }))
       ),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )

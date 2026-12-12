@@ -2739,14 +2739,21 @@ textarea.field {
 .search-comment { margin-bottom: 10px; }
 .search-comment .link-btn { margin-top: 4px; }
 
+.name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
 .badge-icon {
   display: inline-flex;
   align-items: center;
-  margin-left: 6px;
+  flex: none;
   color: var(--accent);
-  vertical-align: -2px;
+  line-height: 1;
 }
-.badge-icon .icon { width: 15px; height: 15px; }
+.badge-icon .icon { width: 17px; height: 17px; flex: none; }
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-preview img { max-height: 240px; object-fit: contain; }
 .gif-row { display: flex; flex-direction: column; gap: 8px; }
