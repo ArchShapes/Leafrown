@@ -239,6 +239,53 @@ function fullDate(ts) {
   });
 }
 
+
+/* Swear words become stars (one star per letter). Tap a censored word to see it. */
+const SWEAR_WORDS = new Set([
+  "fuck","fucked","fucker","fucking","motherfucker","shit","shitty","bullshit",
+  "bitch","bitches","bitchy","asshole","assholes","bastard","bastards","damn","damned",
+  "hell","cunt","cunts","whore","whores","slut","sluts","dick","dicks","cock","cocks",
+  "pussy","nigger","niggers","nigga","niggas","faggot","faggots","ass","arse","porn","dildo",
+  "wanker","twat","prick","bollocks"
+]);
+function swearKey(token) {
+  return token.toLowerCase().replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e")
+    .replace(/4/g,"a").replace(/5/g,"s").replace(/7/g,"t").replace(/@/g,"a").replace(/\$/g,"s");
+}
+function censoredNodes(text) {
+  if (!text) return [];
+  const nodes = [];
+  const parts = String(text).split(/(\s+)/);
+  for (const part of parts) {
+    if (!part) continue;
+    // split punctuation off the word, censor the word itself
+    const m = part.match(/^([^A-Za-z0-9@$]*)([A-Za-z0-9@$]+)([^A-Za-z0-9@$]*)$/);
+    if (m && SWEAR_WORDS.has(swearKey(m[2]))) {
+      if (m[1]) nodes.push(document.createTextNode(m[1]));
+      const word = m[2];
+      const btn = el("button", {
+        class: "censored-word", type: "button",
+        title: "Tap to view",
+        "aria-label": "Censored word. Tap to view.",
+        text: "*".repeat(word.length),
+        onclick: (event) => {
+          event.stopPropagation(); event.preventDefault();
+          btn.textContent = word; btn.classList.add("shown");
+          btn.setAttribute("aria-label", word);
+        },
+      });
+      nodes.push(btn);
+      if (m[3]) nodes.push(document.createTextNode(m[3]));
+    } else {
+      nodes.push(document.createTextNode(part));
+    }
+  }
+  return nodes;
+}
+function censoredTextEl(tag, cls, text) {
+  return el(tag, { class: cls }, ...censoredNodes(text));
+}
+
 function me() {
   return data.user;
 }
@@ -1083,7 +1130,7 @@ function postCard(post, viewer, alwaysOpen = false) {
   );
 
   if (post.caption) {
-    card.append(el("div", { class: "post-body" }, el("p", { class: "post-text", text: post.caption })));
+    card.append(el("div", { class: "post-body" }, censoredTextEl("p", "post-text", post.caption)));
   }
 
   if (post.tags && post.tags.length) {
@@ -1534,7 +1581,7 @@ function commentItem(comment, post) {
     el("a", { class: "comment-name", href, text: name }),
     staffBadge(commenter),
   ];
-  if (comment.text) bubbleParts.push(el("p", { class: "comment-text", text: comment.text }));
+  if (comment.text) bubbleParts.push(censoredTextEl("p", "comment-text", comment.text));
 
   const bubble = el(
     "div",
@@ -2185,7 +2232,7 @@ function profileView(viewer, username) {
         { class: "profile-meta" },
         el("div", { class: "profile-name" }, user.name, staffBadge(user)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
-        user.bio ? el("p", { class: "profile-bio", text: user.bio }) : null,
+        user.bio ? censoredTextEl("p", "profile-bio", user.bio) : null,
         el("div", { class: "profile-stats", text: stats }),
         actions
       )
@@ -2685,7 +2732,7 @@ function settingsView() {
   const feedbackButton = el(
     "button",
     {
-      class: "btn primary icon-only",
+      class: "btn primary icon-only feedback-send",
       type: "button",
       title: "Send feedback",
       "aria-label": "Send feedback",
@@ -2843,7 +2890,7 @@ function feedbackView(user) {
             author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
             " wrote:"
           ),
-          item.text ? el("p", { class: "feedback-text", text: item.text }) : null,
+          item.text ? censoredTextEl("p", "feedback-text", item.text) : null,
           item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy" }) : null,
           el("div", { class: "sub", text: timeAgo(item.createdAt) })
         )
