@@ -70,13 +70,20 @@ body {
 }
 
 /* No visible scrollbar. Scrolling still works. */
-html {
+html,
+body {
   scrollbar-width: none;
   -ms-overflow-style: none;
+  overflow-x: hidden;
 }
 
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar {
   width: 0;
   height: 0;
 }
@@ -224,12 +231,12 @@ img {
 
 /* Shell */
 
+/* Full width, so the menu sits at the edge of the page. */
 .shell {
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
-  max-width: 1360px;
+  width: 100%;
   min-height: 100vh;
-  margin: 0 auto;
 }
 
 .side {
