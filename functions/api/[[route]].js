@@ -220,6 +220,11 @@ async function ensureSchema(env) {
        )`
     ),
     env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS feedback (
+         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL
+       )`
+    ),
+    env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS user_settings (
          user_id TEXT PRIMARY KEY,
          allow_comments INTEGER NOT NULL DEFAULT 1,
@@ -356,6 +361,7 @@ async function buildState(env, user) {
       createdAt: r.createdAt,
     })),
     notifications: (notifications.results || []).map((n) => ({ ...n, read: !!n.read })),
+    feedback: user.staff ? await feedbackList(env) : [],
     settings: {
       allowComments: !!settings.allowComments,
       allowFriends: !!settings.allowFriends,
@@ -643,6 +649,31 @@ async function addComment(request, env, user, postId) {
   return json({ ok: true });
 }
 
+/* ---------- feedback ---------- */
+
+async function feedbackList(env) {
+  const rows = await env.DB.prepare(
+    "SELECT id, user_id AS userId, text, created_at AS createdAt FROM feedback ORDER BY created_at DESC LIMIT 200"
+  ).all();
+  return rows.results || [];
+}
+
+async function sendFeedback(request, env, user) {
+  const body = await readJson(request);
+  const text = String(body?.text || "").trim().slice(0, 1000);
+  if (!text) return fail("Write your feedback first.");
+
+  await env.DB.prepare("INSERT INTO feedback (id, user_id, text, created_at) VALUES (?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), user.id, text, Date.now())
+    .run();
+
+  const staffRows = await env.DB.prepare("SELECT id, username, name FROM users").all();
+  const staffIds = (staffRows.results || []).filter((row) => isStaff(row)).map((row) => row.id);
+  await addNotifications(env, staffIds, user.id, "feedback", null, null);
+
+  return json({ ok: true });
+}
+
 /* ---------- follows, friends and settings ---------- */
 
 async function toggleFollow(request, env, user) {
@@ -797,6 +828,7 @@ export async function onRequest(context) {
           following: [],
           friends: [],
           notifications: [],
+          feedback: [],
           settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
         });
       }
@@ -872,6 +904,11 @@ export async function onRequest(context) {
     if (path === "/notifications/read" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await readNotifications(env, user);
+    }
+
+    if (path === "/feedback" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await sendFeedback(request, env, user);
     }
 
     return fail("Not found.", 404);

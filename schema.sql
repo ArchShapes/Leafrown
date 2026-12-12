@@ -88,3 +88,10 @@ CREATE TABLE IF NOT EXISTS user_settings (
   hide_from_search      INTEGER NOT NULL DEFAULT 0,
   desktop_notifications INTEGER NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);

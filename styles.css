@@ -1056,6 +1056,38 @@ textarea.field {
   flex-basis: 100%;
 }
 
+/* Notes under a field line up with its label. */
+.edit-form > div > .notice {
+  margin: 7px 0 0;
+  padding-left: 4px;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.feedback-form textarea {
+  min-height: 96px;
+}
+
+.feedback-form .btn {
+  align-self: flex-end;
+}
+
+.feedback-text {
+  margin: 6px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--hover);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .section-title {
   margin: 32px 0 12px;
   padding-left: 4px;

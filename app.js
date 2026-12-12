@@ -10,6 +10,7 @@ const EMPTY_DATA = {
   following: [],
   friends: [],
   notifications: [],
+  feedback: [],
   settings: { allowComments: true, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
 };
 let data = { ...EMPTY_DATA };
@@ -327,6 +328,7 @@ function route() {
   if (name === "settings") return { name: "settings" };
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
+  if (name === "feedback") return { name: "feedback" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
@@ -817,6 +819,7 @@ function notificationAction(n) {
   if (n.kind === "follow") return "started following you.";
   if (n.kind === "friend_request") return "sent you a friend request.";
   if (n.kind === "friend_accept") return "accepted your friend request.";
+  if (n.kind === "feedback") return "sent you feedback.";
   return "sent you new activity.";
 }
 
@@ -1484,6 +1487,39 @@ function settingsView() {
   const parentCard = el("div", { class: "card set-card" });
   parentCard.append(el("h2", { class: "section-title", text: "Parent controls" }));
   parentCard.append(el("p", { class: "notice", text: "Set the rules for your account." }));
+  const feedbackText = el("textarea", {
+    class: "field",
+    maxlength: "1000",
+    placeholder: "Tell us what to fix or add…",
+    "aria-label": "Your feedback",
+  });
+  const feedbackButton = el("button", {
+    class: "btn primary",
+    type: "button",
+    text: "Send feedback",
+    onclick: async () => {
+      const text = feedbackText.value.trim();
+      if (!text) return;
+      feedbackButton.disabled = true;
+      try {
+        await api("/feedback", { method: "POST", body: { text } });
+      } catch (err) {
+        feedbackButton.disabled = false;
+        toast(err.message);
+        return;
+      }
+      feedbackText.value = "";
+      feedbackButton.disabled = false;
+      toast("Feedback sent. Thank you.");
+    },
+  });
+
+  const feedbackCard = el("div", { class: "card set-card" });
+  feedbackCard.append(el("h2", { class: "section-title", text: "Feedback" }));
+  feedbackCard.append(el("p", { class: "notice", text: "Send a note to the team at ArchShapes." }));
+  feedbackCard.append(el("div", { class: "feedback-form" }, feedbackText, feedbackButton));
+  wrap.append(feedbackCard);
+
   parentCard.append(
     el(
       "div",
@@ -1500,6 +1536,43 @@ function settingsView() {
     )
   );
   wrap.append(parentCard);
+  return wrap;
+}
+
+function feedbackView(user) {
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Feedback" })));
+
+  const list = data.feedback || [];
+  if (!list.length) {
+    wrap.append(el("div", { class: "empty" }, el("p", { text: "No feedback yet." })));
+    return wrap;
+  }
+
+  const box = el("div", { class: "alerts" });
+  for (const item of list) {
+    const author = userById(item.userId);
+    box.append(
+      el(
+        "div",
+        { class: "alert" },
+        author ? avatar(author, "sm") : null,
+        el(
+          "div",
+          { class: "alert-main" },
+          el(
+            "p",
+            { class: "alert-text" },
+            author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
+            " wrote:"
+          ),
+          el("p", { class: "feedback-text", text: item.text }),
+          el("div", { class: "sub", text: timeAgo(item.createdAt) })
+        )
+      )
+    );
+  }
+  wrap.append(box);
   return wrap;
 }
 
@@ -1655,6 +1728,15 @@ function sidebar(user) {
     { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" },
   ];
 
+  if (user.staff) {
+    items.splice(2, 0, {
+      href: "#/feedback",
+      label: "Feedback",
+      name: "comment",
+      active: current.name === "feedback",
+    });
+  }
+
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
   for (const item of items) {
     nav.append(
@@ -1756,6 +1838,7 @@ function viewFor(user) {
   if (current.name === "settings") return settingsView();
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
+  if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
   return homeView(user);
