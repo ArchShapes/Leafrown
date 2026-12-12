@@ -1199,7 +1199,7 @@ function friendButtons(target, viewer) {
   }
   if (link.status === "accepted") {
     return [
-      el("span", { class: "tag", text: "Friends" }),
+      el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("check")),
       el("button", {
         class: "link-btn icon-only",
         type: "button",
@@ -2091,7 +2091,7 @@ function friendsView(user) {
       for (const f of friends) {
         list.append(
           personRow(f.person, [
-            el("span", { class: "tag", text: "Friends" }),
+            el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("check")),
             el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("trash")),
           ])
         );
