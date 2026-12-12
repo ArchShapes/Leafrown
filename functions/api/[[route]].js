@@ -198,6 +198,16 @@ async function ensureSchema(env) {
     await env.DB.prepare("ALTER TABLE comments ADD COLUMN parent_id TEXT").run();
   }
 
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS feedback (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL
+     )`
+  ).run();
+  const feedbackColumns = await columnsFor("feedback");
+  if (!feedbackColumns.includes("image")) {
+    await env.DB.prepare("ALTER TABLE feedback ADD COLUMN image TEXT").run();
+  }
+
   await env.DB.batch([
     env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS follows (
@@ -217,11 +227,6 @@ async function ensureSchema(env) {
          id TEXT PRIMARY KEY, user_id TEXT NOT NULL, actor_id TEXT NOT NULL,
          kind TEXT NOT NULL, post_id TEXT, comment_id TEXT,
          read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
-       )`
-    ),
-    env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS feedback (
-         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL
        )`
     ),
     env.DB.prepare(
@@ -653,18 +658,36 @@ async function addComment(request, env, user, postId) {
 
 async function feedbackList(env) {
   const rows = await env.DB.prepare(
-    "SELECT id, user_id AS userId, text, created_at AS createdAt FROM feedback ORDER BY created_at DESC LIMIT 200"
+    `SELECT id, user_id AS userId, text, created_at AS createdAt, (image IS NOT NULL) AS hasImage
+       FROM feedback ORDER BY created_at DESC LIMIT 200`
   ).all();
-  return rows.results || [];
+  return (rows.results || []).map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    text: row.text,
+    createdAt: row.createdAt,
+    imageUrl: row.hasImage ? "/api/feedback/" + encodeURIComponent(row.id) + "/image" : null,
+  }));
+}
+
+async function feedbackImage(env, id) {
+  const row = await env.DB.prepare("SELECT image FROM feedback WHERE id = ?").bind(id).first();
+  if (!row || !row.image) return new Response("Not found", { status: 404 });
+  return dataUrlResponse(row.image);
 }
 
 async function sendFeedback(request, env, user) {
   const body = await readJson(request);
   const text = String(body?.text || "").trim().slice(0, 1000);
-  if (!text) return fail("Write your feedback first.");
+  const image = typeof body?.image === "string" && body.image ? body.image : null;
+  if (!text && !image) return fail("Write your feedback first.");
+  if (image) {
+    if (!image.startsWith("data:image/")) return fail("That image format is not supported.");
+    if (image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
+  }
 
-  await env.DB.prepare("INSERT INTO feedback (id, user_id, text, created_at) VALUES (?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), user.id, text, Date.now())
+  await env.DB.prepare("INSERT INTO feedback (id, user_id, text, image, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), user.id, text, image, Date.now())
     .run();
 
   const staffRows = await env.DB.prepare("SELECT id, username, name FROM users").all();
@@ -840,6 +863,9 @@ export async function onRequest(context) {
 
     const avatarMatch = /^\/users\/([^/]+)\/avatar$/.exec(path);
     if (avatarMatch && method === "GET") return await userAvatar(env, decodeURIComponent(avatarMatch[1]));
+
+    const feedbackImageMatch = /^\/feedback\/([^/]+)\/image$/.exec(path);
+    if (feedbackImageMatch && method === "GET") return await feedbackImage(env, decodeURIComponent(feedbackImageMatch[1]));
 
     if (path === "/posts" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);

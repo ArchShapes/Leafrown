@@ -93,5 +93,6 @@ CREATE TABLE IF NOT EXISTS feedback (
   id         TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL,
   text       TEXT NOT NULL,
+  image      TEXT,
   created_at INTEGER NOT NULL
 );
