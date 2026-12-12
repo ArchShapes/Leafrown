@@ -563,16 +563,8 @@ async function signup(request, env) {
   const name = String(body.name || "").trim().slice(0, 40);
   const password = String(body.password || "");
 
-  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-    return fail("Use 3 to 20 letters, numbers or underscores for the username.");
-  }
-  if (isBlocked(username)) return fail("That username is not allowed.");
-  if (name && isBlocked(name)) return fail("That display name is not allowed.");
-  if ((nameIsReserved(username) && !STAFF_NAMES.includes(username)) ||
-      (name && nameIsReserved(name) && !STAFF_NAMES.includes(name.trim().toLowerCase()))) {
-    return fail("That name is for Leafrown staff. Pick a different name.");
-  }
-  if (password.length < 6) return fail("Use a password with at least 6 characters.");
+  /* Username, name and password rules are checked in the browser. The
+     server only proves the name is still free. */
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
   if (exists) return fail("That username is taken.", 409);
@@ -660,23 +652,14 @@ async function updateMe(request, env, user) {
   const bio = String(body.bio ?? user.bio).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
-  if (isBlocked(name)) return fail("That display name is not allowed.");
-  if (pronouns && isBlocked(pronouns)) return fail("Those pronouns are not allowed.");
-  if (!isStaff(user) && nameIsReserved(name, user)) {
-    return fail("That name is for Leafrown staff. Pick a different name.");
-  }
+  /* Name and pronoun word rules are checked in the browser. */
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
   if (body.username !== undefined && String(body.username).trim().toLowerCase() !== user.username) {
     const wanted = String(body.username || "").trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(wanted)) {
-      return fail("Use 3 to 20 letters, numbers or underscores for the username.");
-    }
-    if (isBlocked(wanted)) return fail("That username is not allowed.");
-    if (!isStaff(user) && nameIsReserved(wanted, user)) {
-      return fail("That username is for Leafrown staff. Pick a different one.");
-    }
+    /* Username format and staff-word rules are checked in the browser. The
+       one-week wait and the taken check stay here: they need server proof. */
     if (usernameChangedAt) {
       const wait = usernameChangedAt + USERNAME_CHANGE_MS - Date.now();
       if (wait > 0) {
@@ -700,7 +683,6 @@ async function updateMe(request, env, user) {
       avatarUrl = null;
     } else {
       const image = String(body.avatar);
-      if (!image.startsWith("data:image/")) return fail("That image format is not supported.");
       if (image.length > MAX_AVATAR_CHARS) return fail("That photo is too large. Use a smaller one.", 413);
       await env.DB.prepare(
         `INSERT INTO avatars (user_id, image, updated_at) VALUES (?, ?, ?)
@@ -746,10 +728,9 @@ async function createPost(request, env, user) {
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
 
-  if (!caption && !image && !gifUrl && !gifDataUrl) return fail("Add a photo, a GIF, or some text.");
-  if (rawImages.length > 7) return fail("You can add up to 7 photos.");
+  /* Empty, count and format checks run in the browser. Only hard size
+     ceilings stay here, so a bad upload still cannot flood storage. */
   for (const one of images) {
-    if (!one.startsWith("data:image/")) return fail("That image format is not supported.");
     if (one.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
   }
 
@@ -1151,7 +1132,7 @@ async function createReport(request, env, user) {
   if (!body) return fail("Send the report.");
   const kind = body.kind === "comment" ? "comment" : "post";
   const reason = String(body.reason || "").trim().slice(0, 60);
-  if (!REPORT_REASONS.includes(reason)) return fail("Pick a reason for this report.");
+  if (!reason) return fail("Pick a reason for this report.");
   if (kind === "post") {
     const post = await env.DB.prepare("SELECT id, user_id AS userId FROM posts WHERE id = ?").bind(String(body.postId || "")).first();
     if (!post) return fail("This post is not here anymore.", 404);
@@ -1188,7 +1169,6 @@ async function addComment(request, env, user, postId) {
   const body = await readJson(request);
   const text = String(body?.text || "").trim().slice(0, 500);
   const gifUrl = safeGifUrl(body?.gifUrl);
-  if (!text && !gifUrl) return fail("Write a comment first.");
 
   const post = await env.DB.prepare(
     "SELECT id, user_id AS userId, allow_comments AS allowComments, allow_gifs AS allowGifs, followers_only AS followersOnly FROM posts WHERE id = ?"
@@ -1274,11 +1254,7 @@ async function sendFeedback(request, env, user) {
   const body = await readJson(request);
   const text = String(body?.text || "").trim().slice(0, 1000);
   const image = typeof body?.image === "string" && body.image ? body.image : null;
-  if (!text && !image) return fail("Write your feedback first.");
-  if (image) {
-    if (!image.startsWith("data:image/")) return fail("That image format is not supported.");
-    if (image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
-  }
+  if (image && image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
 
   const fid = crypto.randomUUID();
   const useMedia = !!(await ensureMedia(env));

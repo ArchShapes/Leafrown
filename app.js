@@ -358,6 +358,59 @@ function censoredTextEl(tag, cls, text) {
   return el(tag, { class: cls }, ...censoredNodes(text));
 }
 
+/* Client-side checks. These answer at once in the browser. The server keeps
+   only proof checks it must do: sign-in, bans, ownership and username waits. */
+const USERNAME_OK = /^[a-z0-9_]{3,20}$/;
+const STAFF_NAME_WORDS = ["archshapes", "zolgomoth"];
+function squishNameClient(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function usesStaffNameClient(value) {
+  const squished = squishNameClient(value);
+  return STAFF_NAME_WORDS.some((staff) => {
+    const s = squishNameClient(staff);
+    return squished === s || squished.includes(s) || s.includes(squished) && squished.length >= 4;
+  });
+}
+function nameIsStaffWord(value, self) {
+  const low = String(value || "").trim().toLowerCase();
+  if (!low) return false;
+  if (STAFF_NAME_WORDS.includes(low)) {
+    return !(self && STAFF_NAME_WORDS.includes(String(self.username || "").toLowerCase()));
+  }
+  if (usesStaffNameClient(value)) {
+    if (self && STAFF_NAME_WORDS.includes(String(self.username || "").toLowerCase())) return false;
+    if (self && (String(self.username || "").toLowerCase() === low || String(self.name || "").toLowerCase() === low)) return false;
+    return true;
+  }
+  return false;
+}
+function nameLooksBlocked(value) {
+  const letters = squishNameClient(value);
+  return ["leafrown", "admin", "support", "staff", "official"].some((w) => letters.includes(w));
+}
+function checkUsername(value, self) {
+  const wanted = String(value || "").trim().toLowerCase();
+  if (!USERNAME_OK.test(wanted)) return "Use 3 to 20 letters, numbers or underscores for the username.";
+  if (nameLooksBlocked(wanted) && wanted !== "archshapes") return "That username is not allowed.";
+  if (nameIsStaffWord(wanted, self) && !(self && String(self.username || "").toLowerCase() === wanted)) {
+    return "That username is for Leafrown staff. Pick a different one.";
+  }
+  return "";
+}
+function checkDisplayName(value, self) {
+  const name = String(value || "").trim();
+  if (name && nameLooksBlocked(name)) return "That display name is not allowed.";
+  if (nameIsStaffWord(name, self) && !(self && String(self.name || "").trim().toLowerCase() === name.toLowerCase())) {
+    return "That name is for Leafrown staff. Pick a different name.";
+  }
+  return "";
+}
+function usernameTaken(value, selfId) {
+  const wanted = String(value || "").trim().toLowerCase();
+  return (data.users || []).some((u) => u.username.toLowerCase() === wanted && u.id !== (selfId || null));
+}
+
 const LINK_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
 
 function linkHref(raw) {
@@ -781,8 +834,14 @@ async function submitAuth(form, isIn) {
     render();
   };
 
-  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-    return fail("Use 3 to 20 letters, numbers or underscores for the username.");
+  if (!isIn) {
+    const nameProblem = checkDisplayName(name, null);
+    if (nameProblem) return fail(nameProblem);
+    const userProblem = checkUsername(username, null);
+    if (userProblem) return fail(userProblem);
+    if (usernameTaken(username, null)) return fail("That username is taken.");
+  } else if (!username) {
+    return fail("Type your username.");
   }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
 
@@ -1284,7 +1343,7 @@ function reportDialog(target) {
     cancelButton.onclick = () => close(false);
     back.onclick = (event) => { if (event.target === back) close(false); };
     sendButton.onclick = async () => {
-      if (!chosen) return;
+      if (!chosen) { toast("Pick a reason for this report."); return; }
       spin(sendButton, true);
       try {
         await api("/reports", { method: "POST", body: { kind: target.kind, postId: target.postId || null, commentId: target.commentId || null, reason: chosen } });
@@ -1521,7 +1580,7 @@ function postCard(post, viewer, alwaysOpen = false) {
       event.preventDefault();
       const text = input.value;
       const gif = picker.chosen();
-      if (!text.trim() && !gif) return;
+      if (!text.trim() && !gif) { toast("Write a comment first."); return; }
       input.value = "";
       picker.clear();
       paintPreview();
@@ -1681,7 +1740,7 @@ function openCommentsModal(postId) {
             event.preventDefault();
             const text = input.value;
             const gif = picker.chosen();
-            if (!text.trim() && !gif) return;
+            if (!text.trim() && !gif) { toast("Write a comment first."); return; }
             input.value = "";
             picker.clear();
             paintPreview();
@@ -1943,7 +2002,7 @@ function commentThread(post, comment, all, depth = 0) {
       event.preventDefault();
       const text = input.value.trim();
       const gif = picker.chosen();
-      if (!text && !gif) return;
+      if (!text && !gif) { toast("Write a comment first."); return; }
       input.value = "";
       picker.clear();
       paintPreview();
@@ -2769,6 +2828,16 @@ function editProfileForm(user) {
     const pronouns = form.elements.pronouns.value.trim();
     const username = form.elements.username.value.trim().toLowerCase();
     const saveButton = form.querySelector('button[type="submit"]');
+    const self = data.user || user;
+    const nameProblem = checkDisplayName(name, self);
+    if (nameProblem) { toast(nameProblem); return; }
+    const pronounsProblem = String(pronouns || "").trim() && nameLooksBlocked(pronouns) ? "Those pronouns are not allowed." : "";
+    if (pronounsProblem) { toast(pronounsProblem); return; }
+    if (username !== user.username.toLowerCase()) {
+      const userProblem = checkUsername(username, self);
+      if (userProblem) { toast(userProblem); return; }
+      if (usernameTaken(username, user.id)) { toast("That username is taken."); return; }
+    }
     let result;
     spin(saveButton, true);
     try {
@@ -2944,8 +3013,27 @@ function createView(user) {
     event.preventDefault();
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
-    if (!images.length && !caption && !draft.gif) return;
+    if (!images.length && !caption && !draft.gif) {
+      toast("Add a photo, a GIF, or some text.");
+      return;
+    }
+    if (images.length > 7) {
+      toast("You can add up to 7 photos.");
+      return;
+    }
+    if ((images || []).some((one) => !String(one).startsWith("data:image/"))) {
+      toast("That image format is not supported.");
+      return;
+    }
+    if ((images || []).some((one) => String(one).length > 900000)) {
+      toast("That image is too large. Use a smaller one.");
+      return;
+    }
     const gifDataUrl = draft.gif && typeof draft.gif.dataUrl === "string" && draft.gif.dataUrl ? draft.gif.dataUrl : null;
+    if (gifDataUrl && draft.gif.dataUrl.length > 11000000) {
+      toast("That GIF is too large. Pick a smaller one.");
+      return;
+    }
     const body = {
       caption,
       image: gifDataUrl ? null : (images[0] || null),
@@ -3154,7 +3242,9 @@ function settingsView() {
       "aria-label": "Send feedback",
       onclick: async () => {
         const text = feedbackText.value.trim();
-        if (!text && !feedbackDraft.image) return;
+        if (!text && !feedbackDraft.image) { toast("Write your feedback first."); return; }
+        if (feedbackDraft.image && !String(feedbackDraft.image).startsWith("data:image/")) { toast("That image format is not supported."); return; }
+        if (feedbackDraft.image && String(feedbackDraft.image).length > 900000) { toast("That image is too large. Use a smaller one."); return; }
         await withSpinner(feedbackButton, async () => {
           try {
             await api("/feedback", { method: "POST", body: { text, image: feedbackDraft.image } });
