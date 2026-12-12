@@ -113,6 +113,10 @@ const ICON_PATHS = {
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M18.5 6.5v5M16 9h5"/>',
+  userMinus:
+    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16 9h5"/>',
+  userX:
+    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16.6 6.6l4.8 4.8M21.4 6.6l-4.8 4.8"/>',
   pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14.5 5.5l4 4"/>',
   logout: '<path d="M10.5 5H6v14h4.5"/><path d="M10.5 12H20"/><path d="M16.5 8.5 20 12l-3.5 3.5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
@@ -1224,7 +1228,7 @@ function friendButtons(target, viewer) {
         title: "Remove friend",
         "aria-label": "Remove " + target.name + " as a friend",
         onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(link.id)),
-      }, icon("trash")),
+      }, icon("userMinus")),
     ];
   }
   if (link.fromId === viewer.id)
@@ -1249,7 +1253,7 @@ function friendButtons(target, viewer) {
       title: "Decline request",
       "aria-label": "Decline the friend request from " + target.name,
       onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(link.id, false)),
-    }, icon("x")),
+    }, icon("userX")),
   ];
 }
 
@@ -2094,7 +2098,7 @@ function friendsView(user) {
         list.append(
           personRow(r.person, [
             el("button", { class: "btn small primary icon-only", type: "button", title: "Accept request", "aria-label": "Accept the friend request from " + r.person.name, onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, true)) }, icon("check")),
-            el("button", { class: "link-btn icon-only", type: "button", title: "Decline request", "aria-label": "Decline the friend request from " + r.person.name, onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, false)) }, icon("x")),
+            el("button", { class: "link-btn icon-only", type: "button", title: "Decline request", "aria-label": "Decline the friend request from " + r.person.name, onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(r.link.id, false)) }, icon("userX")),
           ])
         );
       }
@@ -2110,7 +2114,7 @@ function friendsView(user) {
         list.append(
           personRow(f.person, [
             el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("check")),
-            el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("trash")),
+            el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("userMinus")),
           ])
         );
       }
