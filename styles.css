@@ -2762,3 +2762,87 @@ textarea.field {
 .btn.primary.check-white .icon {
   color: #ffffff;
 }
+
+/* Motion pack: calmer lifts, presses and page moves. */
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes press-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes target-pulse {
+  0% { box-shadow: 0 0 0 0 var(--halo); }
+  100% { box-shadow: 0 0 0 10px rgba(0, 0, 0, 0); }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translate(-50%, 6px); }
+}
+
+.feed > *, .cards > *, .alerts > *, .people-list > * {
+  animation: card-in 0.45s var(--ease) both;
+}
+.feed > *:nth-child(2), .cards > *:nth-child(2), .alerts > *:nth-child(2), .people-list > *:nth-child(2) { animation-delay: 0.05s; }
+.feed > *:nth-child(3), .cards > *:nth-child(3), .alerts > *:nth-child(3), .people-list > *:nth-child(3) { animation-delay: 0.1s; }
+.feed > *:nth-child(4), .cards > *:nth-child(4), .alerts > *:nth-child(4), .people-list > *:nth-child(4) { animation-delay: 0.15s; }
+.feed > *:nth-child(n + 5), .cards > *:nth-child(n + 5), .alerts > *:nth-child(n + 5), .people-list > *:nth-child(n + 5) { animation-delay: 0.2s; }
+
+.card, .post, .empty {
+  transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s var(--ease), background-color 0.25s var(--ease);
+}
+.card:hover, .post:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+}
+[data-theme="dark"] .card:hover, [data-theme="dark"] .post:hover {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.post-img, .post-gif, .comment-gif, .preview-wrap img {
+  transition: transform 0.5s var(--ease);
+}
+.post-img-wrap:hover .post-img, .post-gif-wrap:hover .post-gif {
+  transform: scale(1.015);
+}
+
+.btn, .act, .navlink, .link-btn, .chip-btn, .comment-act {
+  transition: transform 0.18s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.btn:hover, .link-btn:hover, .chip-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.10);
+}
+.btn.primary:hover {
+  box-shadow: 0 8px 20px var(--halo);
+}
+.btn:active, .act:active, .navlink:active, .link-btn:active, .chip-btn:active, .comment-act:active {
+  transform: scale(0.95);
+  animation: press-pop 0.25s var(--ease);
+}
+.btn:focus-visible, .act:focus-visible, .navlink:focus-visible, .link-btn:focus-visible {
+  outline: 3px solid var(--halo);
+  outline-offset: 2px;
+}
+
+.modal-card, .sheet {
+  animation: sheet-in 0.3s var(--ease) both;
+}
+.toast.leaving {
+  animation: toast-out 0.25s ease-in both;
+}
+.comment-target .comment-bubble {
+  animation: target-pulse 0.9s var(--ease) 2;
+}
+.drop:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.field:focus {
+  box-shadow: 0 0 0 3px var(--halo);
+}

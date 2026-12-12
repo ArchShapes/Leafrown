@@ -2655,7 +2655,7 @@ function createView(user) {
       el(
         "div",
         { class: "preview-wrap post-gif-preview" },
-        el("img", { src: draft.gif.gifUrl || draft.gif.imageUrl, alt: draft.gif.title || "GIF preview" }),
+        el("img", { src: draft.gif.dataUrl || draft.gif.gifUrl || draft.gif.imageUrl, alt: draft.gif.title || "GIF preview" }),
         el("button", {
           class: "preview-x",
           type: "button",
@@ -2665,7 +2665,7 @@ function createView(user) {
           onclick: () => { draft.gif = null; render(); },
         })
       ),
-      el("p", { class: "notice", text: "This GIF will be saved in the GIF database when you post." })
+      el("p", { class: "notice", text: "This GIF file will be saved in the GIF database when you post." })
     );
   }
 
@@ -2708,23 +2708,9 @@ function createView(user) {
         text: "Choose a photo",
         onclick: () => fileInput.click(),
       }),
-      el("p", { class: "notice paste-hint", text: "You can also press Ctrl + V to paste an image." })
+      el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
     );
   }
-
-  const postGifPicker = gifPicker("create:post");
-  postGifPicker.setOnPick((gif) => {
-    draft.gif = gif;
-    render();
-  });
-  card.append(
-    el(
-      "div",
-      { class: "field-group" },
-      el("label", { class: "label", text: "Add a GIF to this post" }),
-      el("div", { class: "gif-row" }, postGifPicker.button, postGifPicker.panel)
-    )
-  );
 
   card.append(
     el(
@@ -2776,15 +2762,17 @@ function createView(user) {
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
     if (!images.length && !caption && !draft.gif) return;
+    const gifDataUrl = draft.gif && typeof draft.gif.dataUrl === "string" && draft.gif.dataUrl ? draft.gif.dataUrl : null;
     spin(submit, true);
     try {
       await api("/posts", {
         method: "POST",
         body: {
           caption,
-          image: images[0] || null,
-          images,
-          gifUrl: draft.gif ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
+          image: gifDataUrl ? null : (images[0] || null),
+          images: gifDataUrl ? [] : images,
+          gifDataUrl,
+          gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
           tags: draft.tags || "",
           allowComments: draft.allowComments,
           allowGifs: draft.allowGifs,
@@ -3377,6 +3365,15 @@ function sidebar(user) {
 
 async function takeImage(file) {
   if (!file) return;
+  if (file.type === "image/gif" || /\.gif$/i.test(file.name || "")) {
+    try {
+      draft.gif = { dataUrl: await readFileAsDataUrl(file) };
+      render();
+    } catch (err) {
+      toast(err.message || "That GIF could not be opened.");
+    }
+    return;
+  }
   if ((draft.images || []).length >= 7) {
     toast("You can add up to 7 photos.");
     return;
@@ -3389,6 +3386,15 @@ async function takeImage(file) {
   } catch (err) {
     toast(err.message || "That image could not be opened.");
   }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("That file could not be opened."));
+    reader.readAsDataURL(file);
+  });
 }
 
 async function takeFeedbackImage(file) {

@@ -727,6 +727,9 @@ async function createPost(request, env, user) {
   if (!body) return fail("Send the post.");
   const caption = String(body.caption || "").trim().slice(0, 800);
   const gifUrl = safeGifUrl(body.gifUrl);
+  const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
+    ? body.gifDataUrl : null;
+  if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
   const rawImages = Array.isArray(body.images) ? body.images : (typeof body.image === "string" && body.image ? [body.image] : []);
   const images = rawImages.filter((x) => typeof x === "string" && x).slice(0, 7);
   const image = images.length ? images[0] : null;
@@ -743,7 +746,7 @@ async function createPost(request, env, user) {
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
 
-  if (!caption && !image && !gifUrl) return fail("Add a photo, a GIF, or some text.");
+  if (!caption && !image && !gifUrl && !gifDataUrl) return fail("Add a photo, a GIF, or some text.");
   if (rawImages.length > 7) return fail("You can add up to 7 photos.");
   for (const one of images) {
     if (!one.startsWith("data:image/")) return fail("That image format is not supported.");
@@ -751,6 +754,18 @@ async function createPost(request, env, user) {
   }
 
   const id = crypto.randomUUID();
+  if (gifDataUrl) {
+    const useGifs = !!(await ensureGifsDb(env));
+    if (useGifs) {
+      try {
+        await gifsPutPost(env, id, gifDataUrl);
+      } catch (err) {
+        return fail("That GIF could not be added. Try again.", 502);
+      }
+    } else {
+      return fail("GIF uploads are not set up yet.", 503);
+    }
+  }
   if (gifUrl) {
     const useGifs = !!(await ensureGifsDb(env));
     if (useGifs) {
@@ -784,9 +799,9 @@ async function createPost(request, env, user) {
     "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
-      gifUrl ? "gif" : (useMedia && image ? "media" : image),
-      gifUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
-      gifUrl || null,
+      gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
+      gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
+      gifUrl || (gifDataUrl ? "upload" : null),
       Date.now())
     .run();
 
