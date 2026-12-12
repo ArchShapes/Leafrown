@@ -117,6 +117,10 @@ const ICON_PATHS = {
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16 9h5"/>',
   userX:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16.6 6.6l4.8 4.8M21.4 6.6l-4.8 4.8"/>',
+  userCheck:
+    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M16 9.4l2 2 3.6-3.8"/>',
+  userClock:
+    '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><circle cx="18.5" cy="9" r="3"/><path d="M18.5 7.4V9l1.1.7"/>',
   pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14.5 5.5l4 4"/>',
   logout: '<path d="M10.5 5H6v14h4.5"/><path d="M10.5 12H20"/><path d="M16.5 8.5 20 12l-3.5 3.5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
@@ -1221,7 +1225,7 @@ function friendButtons(target, viewer) {
   }
   if (link.status === "accepted") {
     return [
-      el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("check")),
+      el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("userCheck")),
       el("button", {
         class: "link-btn icon-only",
         type: "button",
@@ -1236,7 +1240,7 @@ function friendButtons(target, viewer) {
       el(
         "span",
         { class: "tag tag-icon tag-icon-only", title: "Request sent", "aria-label": "Request sent" },
-        icon("check")
+        icon("userClock")
       ),
     ];
   return [
@@ -2113,15 +2117,21 @@ function friendsView(user) {
       for (const f of friends) {
         list.append(
           personRow(f.person, [
-            el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("check")),
+            el("span", { class: "tag tag-icon tag-icon-only", title: "Friends", "aria-label": "Friends" }, icon("userCheck")),
             el("button", { class: "link-btn icon-only", type: "button", title: "Remove friend", "aria-label": "Remove " + f.person.name + " as a friend", onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(f.link.id)) }, icon("userMinus")),
           ])
         );
       }
     }
 
+    const listedAbove = new Set(
+      links
+        .filter((l) => l.status === "accepted" || (l.status === "pending" && l.toId === user.id))
+        .map((l) => (l.fromId === user.id ? l.toId : l.fromId))
+    );
     const people = data.users
       .filter((u) => u.id !== user.id && !u.hidden)
+      .filter((u) => query || !listedAbove.has(u.id))
       .filter((u) => !query || (u.name + " " + u.username).toLowerCase().includes(query));
 
     list.append(el("h2", { class: "section-title", text: query ? "Search results" : "People" }));
