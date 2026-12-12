@@ -759,13 +759,7 @@ function createView(user) {
     onchange: async (event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
-      if (!file) return;
-      try {
-        draft.image = await imageToDataUrl(file);
-        render();
-      } catch (err) {
-        toast(err.message || "That image could not be opened.");
-      }
+      await takeImage(file);
     },
   });
 
@@ -794,7 +788,8 @@ function createView(user) {
         type: "button",
         text: "Choose a photo",
         onclick: () => fileInput.click(),
-      })
+      }),
+      el("p", { class: "notice paste-hint", text: "You can also press Ctrl + V to paste an image." })
     );
   }
 
@@ -968,6 +963,31 @@ function sidebar(user) {
 
 /* ---------- images ---------- */
 
+async function takeImage(file) {
+  if (!file) return;
+  try {
+    draft.image = await imageToDataUrl(file);
+    render();
+  } catch (err) {
+    toast(err.message || "That image could not be opened.");
+  }
+}
+
+function pasteImage(event) {
+  if (!me() || route().name !== "create") return;
+  const items = event.clipboardData?.items || [];
+  let file = null;
+  for (const item of items) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      file = item.getAsFile();
+      if (file) break;
+    }
+  }
+  if (!file) return;
+  event.preventDefault();
+  takeImage(file);
+}
+
 function imageToDataUrl(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
@@ -1032,6 +1052,8 @@ function render() {
     )
   );
 }
+
+document.addEventListener("paste", pasteImage);
 
 window.addEventListener("hashchange", () => {
   if (me()) editingProfile = false;
