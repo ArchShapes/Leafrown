@@ -234,43 +234,6 @@ function route() {
 
 /* ---------- auth ---------- */
 
-function themeRow() {
-  const pref = themePref();
-  const wrap = el("div", { class: "theme-row", role: "radiogroup", "aria-label": "Theme" });
-  const buttons = [];
-
-  const sync = (value) => {
-    for (const button of buttons) {
-      const on = button.dataset.value === value;
-      button.classList.toggle("on", on);
-      button.setAttribute("aria-checked", on ? "true" : "false");
-    }
-  };
-
-  for (const [value, label] of [
-    ["system", "System"],
-    ["light", "Light"],
-    ["dark", "Dark"],
-  ]) {
-    const button = el("button", {
-      class: "theme-pick" + (pref === value ? " on" : ""),
-      type: "button",
-      role: "radio",
-      "aria-checked": pref === value ? "true" : "false",
-      text: label,
-    });
-    button.dataset.value = value;
-    button.addEventListener("click", () => {
-      setThemePref(value);
-      sync(value);
-    });
-    buttons.push(button);
-    wrap.append(button);
-  }
-
-  return wrap;
-}
-
 function authView() {
   const isIn = authMode === "in";
   const form = el("form", { class: "form", novalidate: true });
@@ -360,8 +323,7 @@ function authView() {
             render();
           },
         })
-      ),
-      themeRow()
+      )
     )
   );
 }
@@ -1075,8 +1037,7 @@ async function boot() {
           { class: "auth-card" },
           el("h1", { class: "auth-brand", text: "Leafrown" }),
           el("p", { class: "auth-sub", text: err.message }),
-          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot }),
-          themeRow()
+          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot })
         )
       )
     );

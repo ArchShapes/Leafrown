@@ -672,42 +672,6 @@ textarea.field {
   font-size: 14.5px;
 }
 
-.theme-row {
-  display: flex;
-  gap: 4px;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.theme-pick {
-  flex: 1;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 0.25s var(--ease), color 0.25s var(--ease), transform 0.2s var(--ease);
-}
-
-.theme-pick:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.theme-pick.on {
-  background: var(--active);
-  color: var(--text);
-  font-weight: 500;
-}
-
-.theme-pick:active {
-  transform: scale(0.98);
-}
-
 .form {
   display: flex;
   flex-direction: column;
