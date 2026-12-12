@@ -640,11 +640,20 @@ async function deleteComment(env, user, id) {
   if (!allowed) return fail("You can only delete your own comment.", 403);
 
   const childIds = await env.DB.prepare("SELECT id FROM comments WHERE id = ? OR parent_id = ?").bind(id, id).all();
-  const ops = [
-    env.DB.prepare("DELETE FROM comments WHERE id = ? OR parent_id = ?").bind(id, id),
-    env.DB.prepare("DELETE FROM notifications WHERE comment_id = ?").bind(id),
-  ];
-  for (const row of childIds.results || []) {
+  const grandIds = await env.DB.prepare(
+    "SELECT id FROM comments WHERE parent_id IN (SELECT id FROM comments WHERE parent_id = ?)"
+  )
+    .bind(id)
+    .all();
+  const subtree = [...(childIds.results || []), ...(grandIds.results || [])];
+  const ops = [];
+  for (const row of subtree) {
+    ops.push(env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(row.id));
+  }
+  ops.push(
+    env.DB.prepare("DELETE FROM notifications WHERE comment_id IN (SELECT id FROM comments WHERE parent_id = ? OR parent_id IN (SELECT id FROM comments WHERE parent_id = ?))").bind(id, id)
+  );
+  for (const row of subtree) {
     ops.push(env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ?").bind(row.id));
     ops.push(env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(row.id));
   }
@@ -807,7 +816,16 @@ async function addComment(request, env, user, postId) {
       .bind(String(body.parentId), postId)
       .first();
     if (!parent) return fail("That comment is not here anymore.", 404);
-    parentId = parent.parentId || parent.id;
+    /* Reply to a comment, or reply to a reply: two levels. No deeper. */
+    if (parent.parentId) {
+      const grand = await env.DB.prepare(
+        "SELECT id, parent_id AS parentId FROM comments WHERE id = ?"
+      )
+        .bind(parent.parentId)
+        .first();
+      if (grand && grand.parentId) return fail("You cannot reply to that reply.", 403);
+    }
+    parentId = parent.id;
     parentAuthor = parent.userId;
   }
 

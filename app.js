@@ -678,7 +678,10 @@ async function deleteComment(commentId) {
     toast(err.message);
     return;
   }
-  data.comments = (data.comments || []).filter((c) => c.id !== commentId && c.parentId !== commentId);
+  const dropIds = new Set([commentId]);
+  for (const c of data.comments || []) if (c.parentId === commentId) dropIds.add(c.id);
+  for (const c of data.comments || []) if (dropIds.has(c.parentId)) dropIds.add(c.id);
+  data.comments = (data.comments || []).filter((c) => !dropIds.has(c.id));
   data.commentLikes = data.commentLikes || {};
   data.commentDislikes = data.commentDislikes || {};
   delete data.commentLikes[commentId];
@@ -753,7 +756,7 @@ async function deletePost(postId) {
 }
 
 function postLink(postId) {
-  return location.origin + location.pathname + "#/post/" + encodeURIComponent(postId);
+  return location.origin + "/post/" + encodeURIComponent(postId);
 }
 
 function copyText(text) {
@@ -1390,7 +1393,7 @@ function commentItem(comment, post) {
   );
 }
 
-function commentThread(post, comment, all) {
+function commentThread(post, comment, all, depth = 0) {
   const node = commentItem(comment, post);
   const main = node.querySelector(".comment-main");
   const meta = main.querySelector(".comment-meta");
@@ -1399,8 +1402,10 @@ function commentThread(post, comment, all) {
 
   const replies = all.filter((c) => c.parentId === comment.id);
   if (replies.length) {
-    const list = el("div", { class: "replies", hidden: true });
-    for (const reply of replies) list.append(commentItem(reply, post));
+    const list = el("div", { class: "replies" + (depth > 0 ? " replies-nested" : ""), hidden: true });
+    for (const reply of replies) {
+      list.append(depth === 0 ? commentThread(post, reply, all, 1) : commentItem(reply, post));
+    }
     const replyWord = replies.length === 1 ? " reply" : " replies";
     const toggle = el(
       "button",
@@ -1429,6 +1434,9 @@ function commentThread(post, comment, all) {
     main.append(toggle, list);
   }
 
+  /* A reply to a reply has no reply form. commentItem children have none. */
+  if (depth > 1) return node;
+
   const replyButton = el(
     "button",
     { class: "comment-reply", type: "button", title: "Reply", "aria-label": "Reply to this comment" },
@@ -1438,7 +1446,7 @@ function commentThread(post, comment, all) {
     if (main.querySelector(".reply-form")) return;
     const input = el("input", {
       class: "field",
-      placeholder: "Reply to " + replyTo + "…",
+      placeholder: "Reply to " + replyTo + "\u2026",
       maxlength: "500",
       "aria-label": "Write a reply",
     });
@@ -1494,6 +1502,8 @@ function commentThread(post, comment, all) {
 
   return node;
 }
+
+
 
 /* ---------- follows, friends and alerts ---------- */
 

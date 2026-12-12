@@ -811,6 +811,13 @@ img.avatar {
   padding-left: 6px;
 }
 
+/* Replies to a reply sit one step further in. */
+.replies-nested {
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
 .reply-form {
   margin-top: 10px;
   padding-left: 2px;
