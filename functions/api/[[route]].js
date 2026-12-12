@@ -642,7 +642,7 @@ async function signin(request, env) {
     .first();
 
   if (!row || !(await checkPassword(password, row.passwordHash))) {
-    return fail("That username and password do not match.", 401);
+    return fail("The username or password is not correct.", 401);
   }
   if (row.bannedAt) return fail("This account has been banned.", 403);
 

@@ -3456,7 +3456,7 @@ function notificationsView(user) {
 
 function friendsView(user) {
   const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Friends" })));
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "People" })));
 
   const list = el("div", { class: "people" });
   const paint = () => {
@@ -3540,7 +3540,7 @@ function sidebar(user) {
   const items = [
     { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
     { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
-    { href: "#/friends", label: "Friends", name: "users", active: current.name === "friends" },
+    { href: "#/friends", label: "People", name: "users", active: current.name === "friends" },
     {
       href: "#/notifications",
       label: "Notifications",
