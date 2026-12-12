@@ -3611,17 +3611,44 @@ function imageToDataUrl(file, size = 1400) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const maxSide = size;
-      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-      const width = Math.max(1, Math.round(img.width * scale));
-      const height = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.82));
+      try {
+        const maxSide = size;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const draw = (w, h) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, w, h);
+          return canvas;
+        };
+        // Compress to fit well under the server limit. Try good quality
+        // first, then lower quality, then a smaller picture if needed.
+        const targetChars = size <= 400 ? 260000 : size <= 1200 ? 650000 : 820000;
+        let canvas = draw(width, height);
+        let out = canvas.toDataURL("image/jpeg", 0.82);
+        for (const q of [0.72, 0.62, 0.52, 0.42]) {
+          if (out.length <= targetChars) break;
+          out = canvas.toDataURL("image/jpeg", q);
+        }
+        let w = width;
+        let h = height;
+        while (out.length > targetChars && w > 320 && h > 320) {
+          w = Math.round(w * 0.75);
+          h = Math.round(h * 0.75);
+          canvas = draw(w, h);
+          out = canvas.toDataURL("image/jpeg", 0.62);
+        }
+        URL.revokeObjectURL(url);
+        resolve(out);
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(new Error("That image could not be opened."));
+      }
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
