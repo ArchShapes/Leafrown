@@ -1490,7 +1490,7 @@ textarea.field {
   padding: 12px 22px;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--accent-ink);
+  color: #ffffff;
   font-size: 14px;
   font-weight: 500;
   box-shadow: var(--shadow-hover);
