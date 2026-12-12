@@ -2755,3 +2755,10 @@ textarea.field {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.btn.primary.check-white {
+  color: #ffffff;
+}
+.btn.primary.check-white .icon {
+  color: #ffffff;
+}
