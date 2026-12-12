@@ -815,7 +815,7 @@ function gifPicker(owner) {
     "aria-label": "Search GIFs",
   });
   const grid = el("div", { class: "gif-grid", role: "listbox", "aria-label": "GIF results" });
-  const status = el("p", { class: "notice gif-status", role: "status", text: "Search for a GIF." });
+  const status = el("p", { class: "notice gif-status", role: "status", text: "Loading GIFs…" });
   const panel = el("div", { class: "gif-panel", hidden: true }, search, status, grid);
 
   let timer = 0;
@@ -849,7 +849,13 @@ function gifPicker(owner) {
             title: gif.title || "GIF",
             "aria-label": "Use GIF: " + (gif.title || "GIF"),
           },
-          el("img", { src: gif.imageUrl, alt: "", loading: "lazy" })
+          el("img", {
+            src: gif.imageUrl,
+            alt: "",
+            loading: "lazy",
+            width: gif.width || undefined,
+            height: gif.height || undefined,
+          })
         );
         button.addEventListener("click", () => {
           selected = gif;

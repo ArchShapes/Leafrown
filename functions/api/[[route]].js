@@ -761,7 +761,10 @@ async function searchGifs(request, env) {
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 80);
   const upstream = new URL("https://api.giphy.com/v1/gifs/search");
   upstream.searchParams.set("api_key", key);
-  if (q) upstream.searchParams.set("q", q);
+  /* No search text: still show GIFs. Giphy needs a word, so pick a random
+     fun word each time. The picker looks new on every open. */
+  const words = ["funny", "happy", "love", "wow", "cute", "dance", "celebrate", "yes"];
+  upstream.searchParams.set("q", q || words[Math.floor(Math.random() * words.length)]);
   upstream.searchParams.set("limit", "24");
   upstream.searchParams.set("rating", "g");
   upstream.searchParams.set("lang", "en");
@@ -775,18 +778,22 @@ async function searchGifs(request, env) {
   }
   const results = (payload.data || [])
     .map((item) => {
-      const fixed = item.images?.fixed_width;
+      /* downsized is the small, fast one. Its real size keeps the true
+         shape. Do not force a box on it. */
+      const small = item.images?.downsized || item.images?.fixed_width;
       const original = item.images?.original;
-      const imageUrl = safeGifUrl(fixed?.url) || safeGifUrl(original?.url);
+      const imageUrl = safeGifUrl(small?.url) || safeGifUrl(original?.url);
       const gifUrl = safeGifUrl(original?.url) || imageUrl;
       if (!imageUrl || !gifUrl) return null;
+      const w = Number(small?.width) || Number(original?.width) || 200;
+      const h = Number(small?.height) || Number(original?.height) || 200;
       return {
         id: String(item.id || ""),
         title: String(item.title || "GIF").slice(0, 120),
         imageUrl,
         gifUrl,
-        width: Number(fixed?.width) || 200,
-        height: Number(fixed?.height) || 200,
+        width: w,
+        height: h,
       };
     })
     .filter(Boolean);

@@ -1802,8 +1802,8 @@ textarea.field {
 
   /* The card fits the icon. It no longer fills a wide empty cell. */
   .navlink .icon {
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
     padding: 6px;
   }
 
@@ -2147,6 +2147,7 @@ textarea.field {
   max-width: min(280px, 100%);
   margin-top: 8px;
   border-radius: var(--radius-md);
+  object-fit: contain;
 }
 
 /* Replies stay hidden until you tap the toggle. */
@@ -2276,27 +2277,32 @@ textarea.field {
 }
 
 .gif-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 8px;
-  max-height: 264px;
+  display: block;
+  columns: 2;
+  column-gap: 8px;
+  max-height: 320px;
   overflow-y: auto;
 }
 
 .gif-thumb {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
   padding: 0;
   border: 2px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--image-bg);
   cursor: pointer;
   overflow: hidden;
+  break-inside: avoid;
 }
 
 .gif-thumb img {
   display: block;
   width: 100%;
   height: auto;
-  background: var(--image-bg);
+  max-width: 100%;
+  background: transparent;
 }
 
 .gif-thumb:hover {
@@ -2340,7 +2346,7 @@ textarea.field {
   }
 
   .gif-grid {
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    columns: 2;
   }
 }
 
