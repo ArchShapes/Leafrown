@@ -252,6 +252,15 @@ async function ensureSchema(env) {
   if (!postColumns.includes("gif_url")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN gif_url TEXT").run();
   }
+  if (!postColumns.includes("embed_hidden")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN embed_hidden INTEGER NOT NULL DEFAULT 0").run();
+  }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS hidden_embeds (
+       holder_id TEXT NOT NULL, linked_post_id TEXT NOT NULL,
+       PRIMARY KEY (holder_id, linked_post_id)
+     )`
+  ).run();
 
   const commentColumns = await columnsFor("comments");
   if (!commentColumns.includes("parent_id")) {
@@ -443,6 +452,7 @@ async function buildState(env, user) {
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
+              embed_hidden AS embedHidden,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
@@ -512,6 +522,12 @@ async function buildState(env, user) {
       hideComments: !!u.hideComments,
       hidden: !!u.hideFromSearch,
     })),
+    hiddenEmbeds: await (async () => {
+      try {
+        const rows = await env.DB.prepare("SELECT holder_id AS holderId, linked_post_id AS linkedPostId FROM hidden_embeds").all();
+        return (rows.results || []).map((r) => r.holderId + ":" + r.linkedPostId);
+      } catch (err) { return []; }
+    })(),
     posts: (posts.results || []).map((p) => ({
       id: p.id,
       userId: p.userId,
@@ -525,6 +541,7 @@ async function buildState(env, user) {
       imageUrls: postImageUrls(p),
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
+      embedHidden: !!p.embedHidden,
     })),
     comments: comments.results || [],
     likes: likeMap,
@@ -811,6 +828,22 @@ async function createPost(request, env, user) {
   await addNotifications(env, (followers.results || []).map((r) => r.id), user.id, "post", id, null);
 
   return json({ id });
+}
+
+async function hideCommentEmbed(env, user, id, linkedPostId) {
+  const comment = await env.DB.prepare("SELECT user_id AS userId, post_id AS postId FROM comments WHERE id = ?").bind(id).first();
+  if (!comment) return fail("This comment is not here anymore.", 404);
+  if (comment.userId !== user.id) return fail("You can only remove embeds from your own comment.", 403);
+  await env.DB.prepare("INSERT OR IGNORE INTO hidden_embeds (holder_id, linked_post_id) VALUES (?, ?)").bind(id, linkedPostId || "*").run();
+  return json({ ok: true });
+}
+
+async function hidePostEmbed(env, user, id, linkedPostId) {
+  const post = await env.DB.prepare("SELECT user_id AS userId FROM posts WHERE id = ?").bind(id).first();
+  if (!post) return fail("This post is not here anymore.", 404);
+  if (post.userId !== user.id) return fail("You can only remove embeds from your own post.", 403);
+  await env.DB.prepare("INSERT OR IGNORE INTO hidden_embeds (holder_id, linked_post_id) VALUES (?, ?)").bind(id, linkedPostId || "*").run();
+  return json({ ok: true });
 }
 
 async function deletePost(env, user, id) {
@@ -1625,6 +1658,20 @@ export async function onRequest(context) {
     if (path === "/posts" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await createPost(request, env, user);
+    }
+
+    const commentEmbedMatch = /^\/comments\/([^/]+)\/embed$/.exec(path);
+    if (commentEmbedMatch && method === "DELETE") {
+      if (!user) return fail("Sign in first.", 401);
+      const b = await readJson(request).catch(() => null);
+      return await hideCommentEmbed(env, user, decodeURIComponent(commentEmbedMatch[1]), b && b.linkedPostId);
+    }
+
+    const embedMatch = /^\/posts\/([^/]+)\/embed$/.exec(path);
+    if (embedMatch && method === "DELETE") {
+      if (!user) return fail("Sign in first.", 401);
+      const b = await readJson(request).catch(() => null);
+      return await hidePostEmbed(env, user, decodeURIComponent(embedMatch[1]), b && b.linkedPostId);
     }
 
     const postMatch = /^\/posts\/([^/]+)$/.exec(path);

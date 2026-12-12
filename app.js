@@ -21,7 +21,10 @@ let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
 let editingProfile = false;
-let draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+let publishState = null; // {label, pct} while a background post uploads
+let publishTimer = 0;
+const hiddenCommentEmbeds = new Set();
 let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
@@ -356,6 +359,111 @@ function censoredTextEl(tag, cls, text) {
   return el(tag, { class: cls }, ...censoredNodes(text));
 }
 
+const LINK_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+const LEAFROWN_POST_RE = /^(?:https?:\/\/[^/]+)?\/#\/post\/([A-Za-z0-9-]+)$/;
+
+function linkHref(raw) {
+  if (!raw) return null;
+  const clean = String(raw).replace(/[).,!?;]+$/, "");
+  return clean.toLowerCase().startsWith("www.") ? "https://" + clean : clean;
+}
+
+function richTextEl(tag, cls, text, ownerId) {
+  const wrap = el(tag, { class: cls });
+  const parts = String(text || "").split(LINK_RE);
+  for (const part of parts) {
+    if (!part) continue;
+    const href = linkHref(part) ;
+    const isLink = href && part === String(part).replace(/[).,!?;]+$/, "") && (part.toLowerCase().startsWith("http://") || part.toLowerCase().startsWith("https://") || part.toLowerCase().startsWith("www."));
+    if (!isLink) {
+      wrap.append(...censoredNodes(part));
+      continue;
+    }
+    const clean = href;
+    const isExternal = /^https?:\/\//i.test(clean);
+    wrap.append(el("a", {
+      class: "text-link", href: clean,
+      ...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {}),
+      text: part,
+    }));
+  }
+  return wrap;
+}
+
+function leafrownPostIdFromUrl(url) {
+  const m = String(url || "").match(LEAFROWN_POST_RE);
+  return m ? m[1] : null;
+}
+
+function postEmbedEl(post, viewer, holderPostId) {
+  const author = userById(post.userId);
+  if (!author) return null;
+  const box = el("div", { class: "post-embed" });
+  const main = el("a", { class: "post-embed-main", href: "#/post/" + encodeURIComponent(post.id) });
+  const thumb = post.imageUrls?.length ? post.imageUrls[0] : post.imageUrl;
+  if (thumb) main.append(el("img", { class: "post-embed-thumb", src: thumb, alt: "", loading: "lazy" }));
+  main.append(el("div", { class: "post-embed-text" },
+    el("div", { class: "post-embed-name", text: (author.name || author.username) + " on Leafrown" }),
+    el("p", { class: "post-embed-caption", text: post.caption || "Shared a post on Leafrown." })
+  ));
+  box.append(main);
+  if (viewer && holderPostId && ownerIdOf(postById(holderPostId)) === viewer.id) {
+    box.append(el("button", {
+      class: "post-embed-x", type: "button",
+      title: "Remove embed", "aria-label": "Remove embed from this post",
+      onclick: async (event) => {
+        event.preventDefault(); event.stopPropagation();
+        const ok = await confirmDialog({ title: "Remove this embed?", body: "The preview card will be taken off this post. The link itself stays as text.", confirmText: "Remove", danger: true });
+        if (!ok) return;
+        if (holderPostId && postById(holderPostId)) await hidePostEmbed(holderPostId, post.id);
+        else {
+          try {
+            await api("/comments/" + encodeURIComponent(holderPostId) + "/embed", { method: "DELETE", body: { linkedPostId: post.id } });
+            data.hiddenEmbeds = [...(data.hiddenEmbeds || []), holderPostId + ":" + post.id];
+          } catch (err) {
+            hiddenCommentEmbeds.add(holderPostId + ":" + post.id);
+          }
+          render();
+        }
+      },
+    }, icon("x")));
+  }
+  return box;
+}
+
+function ownerIdOf(post) { return post ? post.userId : null; }
+
+async function hidePostEmbed(postId, linkedPostId) {
+  try {
+    await api("/posts/" + encodeURIComponent(postId) + "/embed", { method: "DELETE", body: { linkedPostId: linkedPostId || null } });
+    data.hiddenEmbeds = [...(data.hiddenEmbeds || []), postId + ":" + (linkedPostId || "*")];
+    render();
+  } catch (err) {
+    toast(err.message || "That embed could not be removed.");
+  }
+}
+
+function embedsFor(ownerId, text, viewer) {
+  const out = [];
+  if (!text) return out;
+  const holder = postById(ownerId);
+  if (holder && holder.embedHidden) return out;
+  const hiddenSet = new Set(data.hiddenEmbeds || []);
+  if (hiddenSet.has(ownerId + ":*")) return out;
+  for (const m of String(text).matchAll(LINK_RE)) {
+    const href = linkHref(m[0]);
+    const pid = href ? leafrownPostIdFromUrl(href) : null;
+    if (!pid) continue;
+    const post = postById(pid);
+    if (!post || post.id === ownerId) continue;
+    if (out.some((e) => e.postId === pid)) continue;
+    if (post.embedHidden) continue;
+    if (hiddenSet.has(ownerId + ":" + pid)) continue;
+    out.push({ postId: pid, node: postEmbedEl(post, viewer, ownerId) });
+  }
+  return out.filter((e) => e.node);
+}
+
 function me() {
   return data.user;
 }
@@ -403,7 +511,95 @@ function toast(message) {
   toastTimer = setTimeout(() => node.remove(), 3400);
 }
 
-function go(href) {
+function publishWithProgress(body) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/posts");
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("content-type", "application/json");
+    let lastPct = -1;
+    const tick = () => {
+      try {
+        let pct = 92;
+        if (xhr.upload && xhr.upload.total > 0) {
+          pct = Math.min(92, Math.round(92 * (xhr.upload.loaded / xhr.upload.total)));
+        }
+        if (pct !== lastPct) { lastPct = pct; setPublishProgress(pct); }
+      } catch (err) {}
+    };
+    if (xhr.upload) xhr.upload.onprogress = tick;
+    xhr.onerror = () => reject(new Error("Cannot reach the server. Check your connection."));
+    xhr.onload = () => {
+      let payload = null;
+      try { payload = JSON.parse(xhr.responseText || "null"); } catch (err) {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+      else reject(new Error((payload && payload.error) || "Something went wrong. Try again."));
+    };
+    xhr.send(JSON.stringify(body));
+  });
+}
+
+function setPublishProgress(pct) {
+    if (!publishState) return;
+    publishState.pct = pct;
+    const fill = document.querySelector(".publish-fill");
+    const pctEl = document.querySelector(".publish-pct");
+    const bar = document.querySelector(".publish-bar");
+    if (fill) fill.style.width = pct + "%";
+    if (pctEl) pctEl.textContent = pct + "%";
+    if (bar) bar.setAttribute("aria-valuenow", String(pct));
+  }
+
+  function startPublishProgress() {
+    publishState = { pct: 8 };
+    clearTimeout(publishTimer);
+    const bump = () => {
+      if (!publishState) return;
+      if (publishState.pct < 92) setPublishProgress(Math.min(92, publishState.pct + 4));
+      publishTimer = setTimeout(bump, 220);
+    };
+    bump();
+    render();
+  }
+
+  function finishPublishProgress(ok) {
+    clearTimeout(publishTimer);
+    if (ok) setPublishProgress(100);
+    setTimeout(() => { publishState = null; render(); }, ok ? 600 : 400);
+    if (!ok) publishState = null;
+  }
+
+  function keepAlivePublish(body) {
+    // Fire the upload, then move to the profile. The request keeps running
+    // even though the form is taken off the page.
+    publishWithProgress(body)
+      .then(async () => {
+        finishPublishProgress(true);
+        toast("Posted.");
+        await reload();
+      })
+      .catch((err) => {
+        finishPublishProgress(false);
+        toast(err.message || "That post could not be sent.");
+      });
+    go("#/u/" + encodeURIComponent((data.user || {}).username || ""));
+  }
+
+  function publishBar() {
+    if (!publishState) return null;
+    const pct = publishState.pct;
+    return el("div", { class: "card publish-card", role: "status" },
+      el("div", { class: "publish-head" },
+        el("span", { class: "publish-label", text: "Posting your post…" }),
+        el("span", { class: "publish-pct", text: pct + "%" })
+      ),
+      el("div", { class: "publish-bar", role: "progressbar", "aria-label": "Posting progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
+        el("div", { class: "publish-fill", style: "width:" + pct + "%" })
+      )
+    );
+  }
+
+  function go(href) {
   if (location.hash === href) render();
   else location.hash = href;
 }
@@ -672,7 +868,7 @@ async function submitAuth(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -1212,7 +1408,11 @@ function postCard(post, viewer, alwaysOpen = false) {
   );
 
   if (post.caption) {
-    card.append(el("div", { class: "post-body" }, censoredTextEl("p", "post-text", post.caption)));
+    card.append(el("div", { class: "post-body" }, richTextEl("p", "post-text", post.caption, post.id)));
+  }
+
+  for (const emb of embedsFor(post.id, post.caption, viewer)) {
+    card.append(emb.node);
   }
 
   if (post.tags && post.tags.length) {
@@ -1677,7 +1877,7 @@ function commentItem(comment, post) {
   const bubbleParts = [
     el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), staffBadge(commenter)),
   ];
-  if (comment.text) bubbleParts.push(censoredTextEl("p", "comment-text", comment.text));
+  if (comment.text) bubbleParts.push(richTextEl("p", "comment-text", comment.text, comment.id));
 
   const bubble = el(
     "div",
@@ -1713,12 +1913,18 @@ function commentItem(comment, post) {
   }
 
   const isTarget = targetCommentId && comment.id === targetCommentId;
-  return el(
+  const commentEmbeds = embedsFor(comment.id, comment.text, viewer).filter((e) => !hiddenCommentEmbeds.has(comment.id + ":" + e.postId));
+  const commentNode = el(
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
     el("div", { class: "comment-main" }, bubble, gifNode, meta)
   );
+  for (const emb of commentEmbeds) {
+    const holder = commentNode.querySelector(".comment-main");
+    if (holder) holder.append(emb.node);
+  }
+  return commentNode;
 }
 
 function commentThread(post, comment, all, depth = 0) {
@@ -2485,6 +2691,8 @@ function profileView(viewer, username) {
       );
 
   const wrap = el("div");
+  const bar = own ? publishBar() : null;
+  if (bar) wrap.append(bar);
   wrap.append(
     el(
       "div",
@@ -2495,7 +2703,7 @@ function profileView(viewer, username) {
         { class: "profile-meta" },
         el("div", { class: "profile-name name-line" }, user.name, staffBadge(user)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
-        user.bio ? censoredTextEl("p", "profile-bio", user.bio) : null,
+        user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
         el("div", { class: "profile-stats", text: stats }),
         actions
       )
@@ -2627,6 +2835,7 @@ function editProfileForm(user) {
       el("button", { class: "btn primary icon-only check-white", type: "submit", title: "Save", "aria-label": "Save profile" }, icon("check"))
     )
   );
+
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -2812,31 +3021,21 @@ function createView(user) {
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
     if (!images.length && !caption && !draft.gif) return;
     const gifDataUrl = draft.gif && typeof draft.gif.dataUrl === "string" && draft.gif.dataUrl ? draft.gif.dataUrl : null;
-    spin(submit, true);
-    try {
-      await api("/posts", {
-        method: "POST",
-        body: {
-          caption,
-          image: gifDataUrl ? null : (images[0] || null),
-          images: gifDataUrl ? [] : images,
-          gifDataUrl,
-          gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
-          tags: draft.tags || "",
-          allowComments: draft.allowComments,
-          allowGifs: draft.allowGifs,
-          followersOnly: draft.followersOnly,
-        },
-      });
-    } catch (err) {
-      spin(submit, false);
-      toast(err.message);
-      return;
-    }
+    const body = {
+      caption,
+      image: gifDataUrl ? null : (images[0] || null),
+      images: gifDataUrl ? [] : images,
+      gifDataUrl,
+      gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
+      tags: draft.tags || "",
+      allowComments: draft.allowComments,
+      allowGifs: draft.allowGifs,
+      followersOnly: draft.followersOnly,
+    };
+    // Post in the background: the form closes and the profile shows progress.
     draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
-    toast("Posted.");
-    go("#/home");
-    await reload();
+    startPublishProgress();
+    keepAlivePublish(body);
   });
 
   wrap.append(form);
@@ -3192,7 +3391,7 @@ function feedbackView(user) {
             author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
             " wrote:"
           ),
-          item.text ? censoredTextEl("p", "feedback-text", item.text) : null,
+          item.text ? richTextEl("p", "feedback-text", item.text, item.id) : null,
           item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy" }) : null,
           el("div", { class: "sub", text: timeAgo(item.createdAt) })
         )
