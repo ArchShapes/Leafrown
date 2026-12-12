@@ -21,7 +21,7 @@ let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
 let editingProfile = false;
-let draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+let draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
 let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
@@ -552,7 +552,7 @@ async function submitAuth(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -1096,21 +1096,28 @@ function postCard(post, viewer, alwaysOpen = false) {
     );
   }
 
-  if (post.imageUrl) {
-    card.append(
-      el(
-        "a",
-        { class: "post-img-link", href: "#/post/" + encodeURIComponent(post.id) },
-        el("img", {
-          class: "post-img",
-          alt: post.caption || "Post image",
-          loading: "lazy",
-          onload: (event) => event.currentTarget.classList.add("loaded"),
-          onerror: (event) => event.currentTarget.classList.add("loaded"),
-          src: post.imageUrl,
-        })
-      )
-    );
+  const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
+  if (postImages.length) {
+    const img = (src, alt) =>
+      el("img", {
+        class: "post-img",
+        alt: alt || post.caption || "Post image",
+        loading: "lazy",
+        onload: (event) => event.currentTarget.classList.add("loaded"),
+        onerror: (event) => event.currentTarget.classList.add("loaded"),
+        src,
+      });
+    if (postImages.length === 1) {
+      card.append(el("div", { class: "post-img-wrap" }, img(postImages[0])));
+    } else {
+      card.append(
+        el(
+          "div",
+          { class: "post-img-grid n" + Math.min(postImages.length, 7) },
+          ...postImages.map((src, i) => img(src, "Photo " + (i + 1) + " of " + postImages.length))
+        )
+      );
+    }
   }
 
   const likeLabel = liked ? "Unlike" : "Like";
@@ -2347,19 +2354,20 @@ function createView(user) {
   const fileInput = el("input", {
     type: "file",
     accept: "image/*",
+    multiple: true,
     class: "hidden-input",
-    "aria-label": "Choose an image",
+    "aria-label": "Choose photos",
     onchange: async (event) => {
-      const file = event.currentTarget.files?.[0];
+      const files = [...(event.currentTarget.files || [])];
       event.currentTarget.value = "";
-      await takeImage(file);
+      for (const file of files) await takeImage(file);
     },
   });
 
   card.append(
     el(
       "div",
-      {},
+      { class: "field-group" },
       el("label", { class: "label", for: "caption", text: "Caption" }),
       el(
         "textarea",
@@ -2378,24 +2386,38 @@ function createView(user) {
     )
   );
 
-  if (draft.image) {
-    card.append(
+  const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
+  if (draftImages.length) {
+    const tiles = draftImages.map((src, i) =>
       el(
         "div",
         { class: "preview-wrap" },
-        el("img", { src: draft.image, alt: "Post image preview" }),
+        el("img", { src, alt: "Photo " + (i + 1) + " preview" }),
         el("button", {
           class: "preview-x",
           type: "button",
-          "aria-label": "Remove image",
+          "aria-label": "Remove photo " + (i + 1),
+          title: "Remove photo",
           text: "×",
           onclick: () => {
-            draft.image = null;
+            draft.images = draftImages.filter((unused, j) => j !== i);
+            draft.image = draft.images[0] || null;
             render();
           },
         })
       )
     );
+    card.append(el("div", { class: "preview-grid n" + Math.min(draftImages.length, 7) }, ...tiles));
+    if (draftImages.length < 7) {
+      card.append(
+        el("button", {
+          class: "btn add-more",
+          type: "button",
+          text: "Add more photos",
+          onclick: () => fileInput.click(),
+        })
+      );
+    }
   } else {
     card.append(
       el("button", {
@@ -2411,7 +2433,7 @@ function createView(user) {
   card.append(
     el(
       "div",
-      {},
+      { class: "field-group" },
       el("label", { class: "label", for: "tags", text: "Tags" }),
       el("input", {
         class: "field",
@@ -2421,13 +2443,11 @@ function createView(user) {
         value: draft.tags || null,
         oninput: (event) => { draft.tags = event.currentTarget.value; },
         "aria-label": "Tags",
-      }),
-      el("p", { class: "notice", text: "Up to 5 tags. Separate them with commas." })
+      })
     ),
     el(
       "div",
       { class: "post-options" },
-      el("span", { class: "label", text: "For this post" }),
       checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
       checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
       checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Followers only can comment")
@@ -2438,7 +2458,7 @@ function createView(user) {
 
   const submit = el("button", { class: "btn primary icon-only", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
   const syncButton = () => {
-    submit.disabled = !draft.image && !draft.caption.trim();
+    submit.disabled = !(draft.images?.length || draft.image) && !draft.caption.trim();
   };
 
   syncButton();
@@ -2458,14 +2478,16 @@ function createView(user) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const caption = draft.caption.trim();
-    if (!draft.image && !caption) return;
+    const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
+    if (!images.length && !caption) return;
     spin(submit, true);
     try {
       await api("/posts", {
         method: "POST",
         body: {
           caption,
-          image: draft.image,
+          image: images[0] || null,
+          images,
           tags: draft.tags || "",
           allowComments: draft.allowComments,
           allowGifs: draft.allowGifs,
@@ -2477,7 +2499,7 @@ function createView(user) {
       toast(err.message);
       return;
     }
-    draft = { image: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Posted.");
     go("#/home");
     await reload();
@@ -3043,8 +3065,14 @@ function sidebar(user) {
 
 async function takeImage(file) {
   if (!file) return;
+  if ((draft.images || []).length >= 7) {
+    toast("You can add up to 7 photos.");
+    return;
+  }
   try {
-    draft.image = await imageToDataUrl(file);
+    const url = await imageToDataUrl(file);
+    draft.images = [...(draft.images || []), url];
+    draft.image = draft.images[0];
     render();
   } catch (err) {
     toast(err.message || "That image could not be opened.");
@@ -3062,22 +3090,23 @@ async function takeFeedbackImage(file) {
   render();
 }
 
-function pasteImage(event) {
+async function pasteImage(event) {
   if (!me()) return;
   const where = route().name;
   if (where !== "create" && where !== "settings") return;
   const items = event.clipboardData?.items || [];
-  let file = null;
+  const files = [];
   for (const item of items) {
     if (item.kind === "file" && item.type.startsWith("image/")) {
-      file = item.getAsFile();
-      if (file) break;
+      const f = item.getAsFile();
+      if (f) files.push(f);
     }
   }
-  if (!file) return;
+  if (!files.length) return;
   event.preventDefault();
-  if (where === "create") takeImage(file);
-  else takeFeedbackImage(file);
+  if (where === "create") {
+    for (const f of files) await takeImage(f);
+  } else takeFeedbackImage(files[0]);
 }
 
 function imageToDataUrl(file, size = 1400) {

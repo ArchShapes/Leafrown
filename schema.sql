@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS posts (
   allow_gifs     INTEGER NOT NULL DEFAULT 1,
   followers_only INTEGER NOT NULL DEFAULT 0,
   image          TEXT,
+  images         TEXT,
   created_at     INTEGER NOT NULL
 );
 

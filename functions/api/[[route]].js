@@ -210,6 +210,9 @@ async function ensureSchema(env) {
   if (!postColumns.includes("followers_only")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN followers_only INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!postColumns.includes("images")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN images TEXT").run();
+  }
 
   const commentColumns = await columnsFor("comments");
   if (!commentColumns.includes("parent_id")) {
@@ -346,6 +349,14 @@ async function userByName(env, username) {
 
 /* ---------- state ---------- */
 
+function postImageUrls(p) {
+  const base = "/api/posts/" + encodeURIComponent(p.id) + "/image";
+  let list = [];
+  try { const parsed = JSON.parse(p.imagesJson || "[]"); if (Array.isArray(parsed)) list = parsed; } catch (e) { list = []; }
+  if (!list.length) return p.hasImage ? [base] : [];
+  return list.map((unused, i) => (i === 0 ? base : base + "?i=" + i));
+}
+
 async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
@@ -362,7 +373,7 @@ async function buildState(env, user) {
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly,
-              created_at AS createdAt, (image IS NOT NULL) AS hasImage
+              created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC`
     ).all(),
     env.DB.prepare(
@@ -437,7 +448,8 @@ async function buildState(env, user) {
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
       followersOnly: !!p.followersOnly,
       createdAt: p.createdAt,
-      imageUrl: p.hasImage ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrls: postImageUrls(p),
     })),
     comments: comments.results || [],
     likes: likeMap,
@@ -624,7 +636,9 @@ async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
   const caption = String(body.caption || "").trim().slice(0, 800);
-  const image = typeof body.image === "string" && body.image ? body.image : null;
+  const rawImages = Array.isArray(body.images) ? body.images : (typeof body.image === "string" && body.image ? [body.image] : []);
+  const images = rawImages.filter((x) => typeof x === "string" && x).slice(0, 7);
+  const image = images.length ? images[0] : null;
   /* Tags: free text, comma separated. Clean each one: letters, numbers, _ and -. */
   const cleanTag = (raw) =>
     String(raw || "")
@@ -639,16 +653,17 @@ async function createPost(request, env, user) {
   const followersOnly = !!body.followersOnly;
 
   if (!caption && !image) return fail("Add a photo or some text.");
-  if (image) {
-    if (!image.startsWith("data:image/")) return fail("That image format is not supported.");
-    if (image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
+  if (rawImages.length > 7) return fail("You can add up to 7 photos.");
+  for (const one of images) {
+    if (!one.startsWith("data:image/")) return fail("That image format is not supported.");
+    if (one.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
   }
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, image, Date.now())
+    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, image, images.length > 1 ? JSON.stringify(images) : null, Date.now())
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
@@ -716,10 +731,17 @@ async function deleteComment(env, user, id) {
   return json({ ok: true });
 }
 
-async function postImage(env, id) {
-  const row = await env.DB.prepare("SELECT image FROM posts WHERE id = ?").bind(id).first();
-  if (!row || !row.image) return new Response("Not found", { status: 404 });
-  return dataUrlResponse(row.image);
+async function postImage(env, id, request) {
+  const row = await env.DB.prepare("SELECT image, images FROM posts WHERE id = ?").bind(id).first();
+  if (!row) return new Response("Not found", { status: 404 });
+  let list = [];
+  try { const parsed = JSON.parse(row.images || "[]"); if (Array.isArray(parsed)) list = parsed; } catch (e) { list = []; }
+  if (!list.length && row.image) list = [row.image];
+  const url = new URL(request ? request.url : "http://x/");
+  const idx = Math.max(0, Math.floor(Number(url.searchParams.get("i")) || 0));
+  const picked = list[idx];
+  if (!picked) return new Response("Not found", { status: 404 });
+  return dataUrlResponse(picked);
 }
 
 async function userAvatar(env, id) {
@@ -1170,7 +1192,7 @@ export async function onRequest(context) {
     }
 
     const imageMatch = /^\/posts\/([^/]+)\/image$/.exec(path);
-    if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]));
+    if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]), request);
 
     const avatarMatch = /^\/users\/([^/]+)\/avatar$/.exec(path);
     if (avatarMatch && method === "GET") return await userAvatar(env, decodeURIComponent(avatarMatch[1]));
