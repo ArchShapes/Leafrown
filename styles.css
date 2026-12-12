@@ -2997,8 +2997,8 @@ textarea.field {
   .act-count.count-bump { animation: none; }
 }
 
-/* Ban and unban: two different icons, two different looks. */
-.ban-btn { color: var(--muted); }
-.ban-btn:hover { color: var(--danger); }
-.ban-btn.is-banned { color: var(--accent); background: var(--halo); border-radius: 50%; }
-.ban-btn.is-banned:hover { color: var(--accent-dark); }
+/* Ban and unban: orange button, white icon, like the follow button. */
+.ban-btn { color: #ffffff; }
+.ban-btn .icon { color: #ffffff; }
+.ban-btn.is-banned { background: var(--accent); border-color: var(--accent); }
+.ban-btn.is-banned:hover { background: var(--accent-dark); border-color: var(--accent-dark); }

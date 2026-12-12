@@ -257,7 +257,7 @@ function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
   const banned = !!target.banned;
   return el("button", {
-    class: "link-btn icon-only ban-btn" + (banned ? " is-banned" : ""),
+    class: "btn icon-only primary ban-btn" + (banned ? " is-banned" : ""),
     type: "button",
     title: banned ? "Unban " + target.name : "Ban " + target.name,
     "aria-label": (banned ? "Unban " : "Ban ") + target.name,
