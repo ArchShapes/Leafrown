@@ -22,6 +22,7 @@
   --toast-bg: #2c2a26;
   --toast-text: #faf9f5;
   --halo: rgba(201, 100, 66, 0.16);
+  --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
   --radius: 20px;
   --radius-md: 14px;
@@ -651,21 +652,27 @@ img.avatar {
   text-decoration: underline;
 }
 
+/* The delete button sits at the far right of the comment meta line. */
 .comment-trash {
   display: inline-flex;
   align-items: center;
-  padding: 0;
+  justify-content: center;
+  order: 5;
+  margin-left: auto;
+  padding: 4px;
+  border-radius: 6px;
   color: var(--muted);
 }
 
 .comment-trash .icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 .comment-trash:hover {
   color: var(--danger);
   text-decoration: none;
+  background: var(--hover);
 }
 
 .replies {
@@ -770,6 +777,39 @@ img.avatar {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+}
+
+.tag-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+}
+
+.tag-icon .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* The sent request shows one icon, the same size as the buttons next to it. */
+.tag-icon-only {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.tag-icon-only .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Off-screen field that holds the text for the old copy method. */
+.copy-field {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
 }
 
 .check-inline {
@@ -1323,8 +1363,10 @@ textarea.field {
   display: block;
   width: 100%;
   max-height: 480px;
+  border: 2px solid var(--outline-file);
   border-radius: var(--radius-md);
-  object-fit: cover;
+  /* The whole file shows in the create tab, with no crop. */
+  object-fit: contain;
   background: var(--image-bg);
 }
 

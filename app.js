@@ -105,13 +105,14 @@ const ICON_PATHS = {
     '<circle cx="9" cy="9" r="3.1"/><path d="M3.6 20a5.4 5.4 0 0 1 10.8 0"/><path d="M16 6.6a3.1 3.1 0 0 1 0 6.2"/><path d="M17.6 20a5.6 5.6 0 0 0-2-4.3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
   check: '<path d="M5 12.4l4.6 4.6L19 7.6"/>',
-  send: '<path d="M5 19 19 5"/><path d="M9.5 5H19v9.5"/>',
+  send: '<path d="M4.5 12h13.5"/><path d="M12.5 6.5 18.5 12l-6 5.5"/>',
   trash: '<path d="M4.5 7h15"/><path d="M9.6 7V5.1h4.8V7"/><path d="M6.6 7l.8 12.2a1.4 1.4 0 0 0 1.4 1.3h6.4a1.4 1.4 0 0 0 1.4-1.3L17.4 7"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
     '<circle cx="10" cy="8.5" r="3.4"/><path d="M4 20.2a6 6 0 0 1 12 0"/><path d="M18.5 6.5v5M16 9h5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
+  share: '<path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
 };
@@ -513,7 +514,8 @@ async function submitAuth(form, isIn) {
     draft = { image: null, caption: "" };
     toast("Account created.");
   }
-  go("#/home");
+  /* A shared post link still works after the sign-in. */
+  go(isIn && location.hash.startsWith("#/post/") ? location.hash : "#/home");
   render();
 }
 
@@ -662,6 +664,50 @@ async function deletePost(postId) {
   else await reload();
 }
 
+function postLink(postId) {
+  return location.origin + location.pathname + "#/post/" + encodeURIComponent(postId);
+}
+
+function copyText(text) {
+  const field = el("textarea", { class: "copy-field", "aria-hidden": "true" });
+  field.value = text;
+  document.body.append(field);
+  field.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch (err) {
+    ok = false;
+  }
+  field.remove();
+  return ok;
+}
+
+async function sharePost(post) {
+  const url = postLink(post.id);
+  const author = userById(post.userId);
+  const title = (author ? author.name || author.username : "Leafrown") + " on Leafrown";
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copied.");
+    return;
+  } catch (err) {
+    /* Older browsers need the copy field. */
+  }
+  if (copyText(url)) toast("Link copied.");
+  else toast("Could not copy the link.");
+}
+
 function toggleComments(postId) {
   if (openedComments.has(postId)) openedComments.delete(postId);
   else openedComments.add(postId);
@@ -756,6 +802,17 @@ function postCard(post, viewer, alwaysOpen = false) {
       },
       icon("comment"),
       comments.length ? el("span", { class: "act-count", text: String(comments.length) }) : null
+    ),
+    el(
+      "button",
+      {
+        class: "act",
+        type: "button",
+        title: "Share post",
+        "aria-label": "Share post",
+        onclick: () => sharePost(post),
+      },
+      icon("share")
     )
   );
 
@@ -1150,7 +1207,14 @@ function friendButtons(target, viewer) {
       }, icon("trash")),
     ];
   }
-  if (link.fromId === viewer.id) return [el("span", { class: "tag", text: "Request sent" })];
+  if (link.fromId === viewer.id)
+    return [
+      el(
+        "span",
+        { class: "tag tag-icon tag-icon-only", title: "Request sent", "aria-label": "Request sent" },
+        icon("check")
+      ),
+    ];
   return [
     el("button", {
       class: "btn small primary icon-only",
