@@ -747,9 +747,135 @@ img.avatar {
   white-space: nowrap;
 }
 
-.check-inline input {
+/* Checkbox drawn by the app, not by the browser. */
+.check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.check-input,
+.set-opt .check-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  accent-color: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.check-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.check-box::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border-bottom: 2px solid var(--accent-ink);
+  border-left: 2px solid var(--accent-ink);
+  border-radius: 1px;
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.5);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+
+.check-input:checked + .check-box,
+.set-opt .check-input:checked + .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.check-input:checked + .check-box::after,
+.set-opt .check-input:checked + .check-box::after {
+  opacity: 1;
+  transform: rotate(-45deg) scale(1);
+}
+
+.check-input:focus-visible + .check-box,
+.set-opt .check-input:focus-visible + .check-box {
+  outline: 3px solid var(--halo);
+  outline-offset: 2px;
+}
+
+.follow-tools {
+  position: relative;
+  display: inline-flex;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-btn[aria-expanded="true"] {
+  background: var(--active);
+  color: var(--text);
+}
+
+.follow-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 250px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+
+.follow-menu[hidden] {
+  display: none;
+}
+
+.follow-menu-title {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Loading circle for a button that is working. */
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .alerts {

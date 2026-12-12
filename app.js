@@ -238,6 +238,49 @@ function go(href) {
   else location.hash = href;
 }
 
+/* Shows a loading circle inside a button while its work runs. */
+function spin(button, on) {
+  if (!button) return;
+  if (on) {
+    if (!button.dataset.label) button.dataset.label = button.textContent.trim();
+    button.disabled = true;
+    button.classList.add("busy");
+    button.setAttribute("aria-busy", "true");
+    button.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }));
+    return;
+  }
+  button.disabled = false;
+  button.classList.remove("busy");
+  button.removeAttribute("aria-busy");
+  button.textContent = button.dataset.label || "";
+}
+
+async function withSpinner(button, task) {
+  spin(button, true);
+  try {
+    return await task();
+  } finally {
+    spin(button, false);
+  }
+}
+
+/* A checkbox with a drawn tick, in place of the browser one. */
+function checkBox(checked, onChange, label) {
+  const input = el("input", {
+    type: "checkbox",
+    class: "check-input",
+    checked: checked ? true : null,
+    onchange: (event) => onChange(event.currentTarget.checked),
+  });
+  return el(
+    "label",
+    { class: "check" },
+    input,
+    el("span", { class: "check-box", "aria-hidden": "true" }),
+    label ? el("span", { text: label }) : null
+  );
+}
+
 /* ---------- theme ---------- */
 
 /* The saved value is "system", "light" or "dark". "system" is the default. */
@@ -646,8 +689,10 @@ function postCard(post, viewer, alwaysOpen = false) {
           class: "comment-form",
           onsubmit: (event) => {
             event.preventDefault();
-            addComment(post.id, input.value);
+            const text = input.value;
+            if (!text.trim()) return;
             input.value = "";
+            withSpinner(event.currentTarget.querySelector('button[type="submit"]'), () => addComment(post.id, text));
           },
         },
         input,
@@ -718,7 +763,7 @@ function commentThread(post, comment, all) {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
-      addComment(post.id, text, comment.id);
+      withSpinner(form.querySelector('button[type="submit"]'), () => addComment(post.id, text, comment.id));
     });
     main.append(form);
     input.focus();
@@ -926,18 +971,40 @@ function personRow(user, actions) {
 function friendButtons(target, viewer) {
   const link = friendLink(target.id);
   if (!link) {
-    return [el("button", { class: "btn small", type: "button", text: "Add friend", onclick: () => requestFriend(target) })];
+    return [
+      el("button", {
+        class: "btn small",
+        type: "button",
+        text: "Add friend",
+        onclick: (event) => withSpinner(event.currentTarget, () => requestFriend(target)),
+      }),
+    ];
   }
   if (link.status === "accepted") {
     return [
       el("span", { class: "tag", text: "Friends" }),
-      el("button", { class: "link-btn", type: "button", text: "Remove", onclick: () => dropFriend(link.id) }),
+      el("button", {
+        class: "link-btn",
+        type: "button",
+        text: "Remove",
+        onclick: (event) => withSpinner(event.currentTarget, () => dropFriend(link.id)),
+      }),
     ];
   }
   if (link.fromId === viewer.id) return [el("span", { class: "tag", text: "Request sent" })];
   return [
-    el("button", { class: "btn small primary", type: "button", text: "Accept", onclick: () => answerFriend(link.id, true) }),
-    el("button", { class: "link-btn", type: "button", text: "Decline", onclick: () => answerFriend(link.id, false) }),
+    el("button", {
+      class: "btn small primary",
+      type: "button",
+      text: "Accept",
+      onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(link.id, true)),
+    }),
+    el("button", {
+      class: "link-btn",
+      type: "button",
+      text: "Decline",
+      onclick: (event) => withSpinner(event.currentTarget, () => answerFriend(link.id, false)),
+    }),
   ];
 }
 
@@ -1059,19 +1126,36 @@ function profileView(viewer, username) {
           class: "btn" + (follow ? "" : " primary"),
           type: "button",
           text: follow ? "Following" : "Follow",
-          onclick: () => toggleFollow(user),
+          onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(user)),
         }),
         friendButtons(user, viewer),
         follow
           ? el(
-              "label",
-              { class: "check-inline" },
-              el("input", {
-                type: "checkbox",
-                checked: follow.notify ? true : null,
-                onchange: (event) => setFollowNotify(user, event.currentTarget.checked),
-              }),
-              el("span", { text: "Alert me about new posts" })
+              "div",
+              { class: "follow-tools" },
+              el(
+                "button",
+                {
+                  class: "icon-btn",
+                  type: "button",
+                  "aria-label": "Alert settings",
+                  "aria-expanded": "false",
+                  onclick: (event) => {
+                    const button = event.currentTarget;
+                    const panel = button.parentElement.querySelector(".follow-menu");
+                    const open = panel.hidden;
+                    panel.hidden = !open;
+                    button.setAttribute("aria-expanded", open ? "true" : "false");
+                  },
+                },
+                icon("gear")
+              ),
+              el(
+                "div",
+                { class: "follow-menu", hidden: true },
+                el("p", { class: "follow-menu-title", text: "Alerts from " + user.name }),
+                checkBox(follow.notify, (on) => setFollowNotify(user, on), "Alert me about new posts")
+              )
             )
           : null
       );
@@ -1209,13 +1293,17 @@ function editProfileForm(user) {
     const name = form.elements.name.value.trim();
     const bio = form.elements.bio.value.trim();
     const username = form.elements.username.value.trim().toLowerCase();
+    const saveButton = form.querySelector('button[type="submit"]');
     let result;
+    spin(saveButton, true);
     try {
       result = await api("/me", { method: "PATCH", body: { name, bio, username } });
     } catch (err) {
+      spin(saveButton, false);
       toast(err.message);
       return;
     }
+    spin(saveButton, false);
     if (result?.user) data.user = result.user;
     editingProfile = false;
     toast("Profile saved.");
@@ -1322,11 +1410,11 @@ function createView(user) {
     event.preventDefault();
     const caption = draft.caption.trim();
     if (!draft.image && !caption) return;
-    submit.disabled = true;
+    spin(submit, true);
     try {
       await api("/posts", { method: "POST", body: { caption, image: draft.image } });
     } catch (err) {
-      submit.disabled = false;
+      spin(submit, false);
       toast(err.message);
       return;
     }
@@ -1434,6 +1522,7 @@ function settingsView() {
   const toggleRow = (label, hint, checked, onChange) => {
     const input = el("input", {
       type: "checkbox",
+      class: "check-input",
       checked: checked ? true : null,
       onchange: (event) => onChange(event.currentTarget.checked),
     });
@@ -1441,6 +1530,7 @@ function settingsView() {
       "label",
       { class: "set-opt" + (checked ? " on" : "") },
       input,
+      el("span", { class: "check-box", "aria-hidden": "true" }),
       el("span", { class: "set-opt-name", text: label }),
       el("span", { class: "set-opt-hint", text: hint })
     );
@@ -1500,17 +1590,16 @@ function settingsView() {
     onclick: async () => {
       const text = feedbackText.value.trim();
       if (!text) return;
-      feedbackButton.disabled = true;
-      try {
-        await api("/feedback", { method: "POST", body: { text } });
-      } catch (err) {
-        feedbackButton.disabled = false;
-        toast(err.message);
-        return;
-      }
-      feedbackText.value = "";
-      feedbackButton.disabled = false;
-      toast("Feedback sent. Thank you.");
+      await withSpinner(feedbackButton, async () => {
+        try {
+          await api("/feedback", { method: "POST", body: { text } });
+        } catch (err) {
+          toast(err.message);
+          return;
+        }
+        feedbackText.value = "";
+        toast("Feedback sent. Thank you.");
+      });
     },
   });
 
