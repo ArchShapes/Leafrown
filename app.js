@@ -151,6 +151,7 @@ const ICON_PATHS = {
   send: '<path d="M4.5 12h13.5"/><path d="M12.5 6.5 18.5 12l-6 5.5"/>',
   mail: '<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="m4 8 7 5 9-5"/>',
   trash: '<path d="M4.5 7h15"/><path d="M9.6 7V5.1h4.8V7"/><path d="M6.6 7l.8 12.2a1.4 1.4 0 0 0 1.4 1.3h6.4a1.4 1.4 0 0 0 1.4-1.3L17.4 7"/>',
+  pin: '<path d="M9 3.8h6l-.7 5.2 2.2 2.2v1.6H13v6.7a1 1 0 0 1-2 0v-6.7H7.5v-1.6L9.7 9 9 3.8Z"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
   userPlus:
@@ -1404,6 +1405,20 @@ async function toggleCommentDislike(commentId) {
   if (gone && route().name === "post") updatePostButtons(gone.postId, false);
 }
 
+async function togglePinComment(commentId) {
+  const target = (data.comments || []).find((c) => c.id === commentId);
+  if (!target) return;
+  try {
+    await api("/comments/" + encodeURIComponent(commentId) + "/pin", { method: "POST" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  await reload();
+  if (activeComments) activeComments.paint();
+  toast(target.pinned ? "Comment unpinned." : "Comment pinned.");
+}
+
 async function deleteComment(commentId) {
   const sure = await confirmDialog({
     title: "Delete this comment?",
@@ -2122,7 +2137,8 @@ function openCommentsModal(postId) {
       .sort((a, b) => a.createdAt - b.createdAt);
     const score = (c) =>
       ((data.commentLikes || {})[c.id] || []).length - ((data.commentDislikes || {})[c.id] || []).length;
-    const top = all.filter((c) => !c.parentId);
+    const pinned = all.find((c) => c.pinned && !c.parentId) || null;
+    const top = all.filter((c) => !c.parentId && c.id !== (pinned && pinned.id));
     top.sort(
       sort === "top"
         ? (a, b) => score(b) - score(a) || b.createdAt - a.createdAt
@@ -2137,9 +2153,16 @@ function openCommentsModal(postId) {
 
     const keep = scroller.scrollTop;
     list.replaceChildren();
+    if (pinned) {
+      list.append(
+        el("div", { class: "pinned-section" },
+          el("div", { class: "pinned-label" }, icon("pin"), el("span", { text: "Pinned" })),
+          sort === "new" ? commentItem(pinned, post) : commentThread(post, pinned, all))
+      );
+    }
     if (top.length) {
       for (const comment of top) list.append(sort === "new" ? commentItem(comment, post) : commentThread(post, comment, all));
-    } else {
+    } else if (!pinned) {
       list.append(el("div", { class: "comments-empty", text: "No comments yet. Be the first." }));
     }
     scroller.scrollTop = keep;
@@ -2274,6 +2297,7 @@ function commentItem(comment, post) {
   const name = commenter ? commenter.name || commenter.username : "Someone";
   const mayDelete =
     !!viewer && (comment.userId === viewer.id || (post && post.userId === viewer.id) || viewer.staff);
+  const mayPin = !!viewer && !comment.parentId && !!post && (post.userId === viewer.id || viewer.staff);
 
   const likes = (data.commentLikes || {})[comment.id] || [];
   const dislikes = (data.commentDislikes || {})[comment.id] || [];
@@ -2313,6 +2337,20 @@ function commentItem(comment, post) {
       icon("thumbsDown"),
       el("span", { class: "act-count", hidden: !dislikes.length, text: String(dislikes.length) })
     ),
+    mayPin
+      ? el(
+          "button",
+          {
+            class: "comment-act" + (comment.pinned ? " pinned-on" : ""),
+            type: "button",
+            title: comment.pinned ? "Unpin comment" : "Pin comment",
+            "aria-label": comment.pinned ? "Unpin comment" : "Pin comment",
+            "aria-pressed": comment.pinned ? "true" : "false",
+            onclick: () => togglePinComment(comment.id),
+          },
+          icon("pin")
+        )
+      : null,
     canReportComment
       ? el(
           "button",
@@ -2335,7 +2373,7 @@ function commentItem(comment, post) {
 
   const bubble = el(
     "div",
-    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
+    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") + (comment.pinned ? " is-pinned" : "") },
     ...bubbleParts
   );
 

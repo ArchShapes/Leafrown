@@ -777,6 +777,9 @@ async function ensureSchema(env) {
   if (!commentColumns.includes("gif_url")) {
     await env.DB.prepare("ALTER TABLE comments ADD COLUMN gif_url TEXT").run();
   }
+  if (!commentColumns.includes("pinned")) {
+    await env.DB.prepare("ALTER TABLE comments ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0").run();
+  }
 
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS feedback (
@@ -976,7 +979,7 @@ async function buildState(env, user) {
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
     env.DB.prepare(
-      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt
+      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, COALESCE(pinned, 0) AS pinned, created_at AS createdAt
          FROM comments
          WHERE post_id IN (SELECT id FROM posts ORDER BY created_at DESC LIMIT 200)
          ORDER BY created_at`
@@ -1447,6 +1450,30 @@ async function deletePost(env, user, id) {
 }
 
 /* A comment goes, and the replies under it go too. */
+async function toggleCommentPin(env, user, id) {
+  const comment = await env.DB.prepare(
+    "SELECT id, post_id AS postId, parent_id AS parentId, pinned FROM comments WHERE id = ?"
+  )
+    .bind(id)
+    .first();
+  if (!comment) return fail("This comment is not here anymore.", 404);
+  if (comment.parentId) return fail("Only a top comment can be pinned.", 403);
+
+  const post = await env.DB.prepare("SELECT user_id AS userId FROM posts WHERE id = ?")
+    .bind(comment.postId)
+    .first();
+  const allowed = post?.userId === user.id || isStaff(user);
+  if (!allowed) return fail("Only the post owner or staff can pin a comment.", 403);
+
+  const on = comment.pinned ? 0 : 1;
+  // One pinned comment per post. Pinning a new one unpins the old one.
+  await env.DB.prepare("UPDATE comments SET pinned = 0 WHERE post_id = ? AND pinned != 0").bind(comment.postId).run();
+  if (on) {
+    await env.DB.prepare("UPDATE comments SET pinned = 1 WHERE id = ?").bind(id).run();
+  }
+  return json({ pinned: !!on });
+}
+
 async function deleteComment(env, user, id) {
   const comment = await env.DB.prepare(
     "SELECT id, post_id AS postId, user_id AS userId FROM comments WHERE id = ?"
@@ -2241,7 +2268,7 @@ async function searchAll(env, user, rawQuery) {
         ORDER BY created_at DESC LIMIT 40`
     ).bind(like, like).all(),
     env.DB.prepare(
-      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt
+      `SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, COALESCE(pinned, 0) AS pinned, created_at AS createdAt
          FROM comments WHERE text LIKE ? ESCAPE '\\'
         ORDER BY created_at DESC LIMIT 20`
     ).bind(like).all(),
@@ -2290,7 +2317,7 @@ async function searchAll(env, user, rawQuery) {
           env.DB.prepare(`SELECT post_id AS postId, user_id AS userId FROM post_likes WHERE post_id IN (${m4})`).bind(...needIds).all(),
           env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${m4}))`).bind(...needIds).all(),
           env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${m4}))`).bind(...needIds).all(),
-          env.DB.prepare(`SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, created_at AS createdAt FROM comments WHERE post_id IN (${m4}) ORDER BY created_at`).bind(...needIds).all(),
+          env.DB.prepare(`SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, COALESCE(pinned, 0) AS pinned, created_at AS createdAt FROM comments WHERE post_id IN (${m4}) ORDER BY created_at`).bind(...needIds).all(),
         ]);
         for (const r of nl.results || []) (likeMap[r.postId] = likeMap[r.postId] || []).push(r.userId);
         for (const r of ncl.results || []) (commentLikeMap[r.commentId] = commentLikeMap[r.commentId] || []).push(r.userId);
@@ -2588,6 +2615,12 @@ export async function onRequest(context) {
     if (commentLikeMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await toggleCommentReaction(env, user, decodeURIComponent(commentLikeMatch[1]), commentLikeMatch[2]);
+    }
+
+    const commentPinMatch = /^\/comments\/([^/]+)\/pin$/.exec(path);
+    if (commentPinMatch && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await toggleCommentPin(env, user, decodeURIComponent(commentPinMatch[1]));
     }
 
     const commentDeleteMatch = /^\/comments\/([^/]+)$/.exec(path);

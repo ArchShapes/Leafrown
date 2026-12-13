@@ -4155,3 +4155,23 @@ textarea.field {
   border-color: var(--accent);
   box-shadow: none;
 }
+
+/* v1339: the delete button always shows. No hover needed. */
+.comment-trash { opacity: 1; }
+
+/* v1339: pinned comment section at the top of the comments box. */
+.pinned-section { margin-bottom: 10px; }
+.pinned-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 8px 54px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pinned-label .icon { width: 14px; height: 14px; }
+.comment-act.pinned-on { color: var(--accent); }
+.comment-act.pinned-on .icon { fill: currentColor; }
