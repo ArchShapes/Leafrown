@@ -3792,3 +3792,32 @@ textarea.field {
   }
 }
 
+
+/* Discussion steps and the comments close. Appended last, on purpose. */
+.disc-step-info {
+  margin-top: 16px;
+  margin-bottom: 0;
+  text-align: center;
+}
+.create-choice-foot .btn.primary[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@keyframes comments-back-out {
+  to { opacity: 0; }
+}
+@keyframes comments-sheet-out {
+  to { opacity: 0; transform: translateY(16px) scale(0.985); }
+}
+.comments-back.closing {
+  animation: comments-back-out 0.2s ease-in both;
+}
+.comments-back.closing .comments-modal {
+  animation: comments-sheet-out 0.2s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .comments-back.closing,
+  .comments-back.closing .comments-modal {
+    animation-duration: 0.01ms;
+  }
+}

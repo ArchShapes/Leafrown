@@ -2099,16 +2099,23 @@ function openCommentsModal(postId) {
   const chips = { top: sortButton("top", "Top"), new: sortButton("new", "Newest") };
 
   let closed = false;
+  let closing = false;
   const close = () => {
-    if (closed) return;
-    closed = true;
+    if (closed || closing) return;
+    closing = true;
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", close);
-    document.body.style.overflow = previousOverflow;
-    back.remove();
-    if (activeComments && activeComments.back === back) activeComments = null;
-    if (previous && previous.focus && document.contains(previous)) previous.focus();
-
+    /* Play the close animation first, then take the box off the page. */
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wait = reduced ? 0 : 200;
+    back.classList.add("closing");
+    setTimeout(() => {
+      closed = true;
+      document.body.style.overflow = previousOverflow;
+      back.remove();
+      if (activeComments && activeComments.back === back) activeComments = null;
+      if (previous && previous.focus && document.contains(previous)) previous.focus();
+    }, wait);
   };
 
   /* A question box opened from here (delete) sits on top and takes Escape first. */
@@ -3518,9 +3525,17 @@ function createView(user, forDiscussion = null) {
   choiceWrap.append(choiceGlobal, choiceDiscussion);
   if (!forDiscussion) wrap.append(choiceWrap);
 
-  /* Card 1: a new discussion. Shown only after the person picks it. */
+  /* Card 1: a new discussion, made in three short steps.
+     Step 1: name. Step 2: logo (or Skip for the first letter).
+     Step 3: the full form, pre-filled. You can change anything there.
+     The draft lives on createView, so a re-render never loses it. */
   const discCard = el("div", { class: "card create-choice-card" });
   if (!forDiscussion && createChoice === "discussion") {
+    if (!createView._discDraft) createView._discDraft = { name: "", handle: "", description: "", tags: "", logo: null, skipped: false };
+    if (!createView._discStep) createView._discStep = 1;
+    const discDraft = createView._discDraft;
+    const discStep = createView._discStep;
+    const setDiscStep = (n) => { createView._discStep = Math.min(3, Math.max(1, n)); render(); };
     const dHandleInput = el("input", {
       class: "field",
       id: "discussion-handle",
@@ -3557,14 +3572,17 @@ function createView(user, forDiscussion = null) {
       class: "hidden-input",
       "aria-label": "Choose a discussion logo",
     });
-    let logoData = null;
+    /* The logo preview paints the chosen picture, or the first letter of
+       the name on a coloured disc, like a profile picture with no photo. */
+    const letterLogo = (nameText) => {
+      const text = String(nameText || "").trim();
+      const node = el("span", { class: "avatar lg", "aria-hidden": "true" }, text ? text.charAt(0).toUpperCase() : "?");
+      node.style.background = colorFor(discDraft.handle || text || "discussion");
+      return node;
+    };
     const dLogoPreview = el("div", { class: "discussion-logo-preview" });
     const paintLogo = () => {
-      dLogoPreview.replaceChildren(
-        logoData
-          ? el("img", { src: logoData, alt: "Discussion logo preview" })
-          : el("span", { class: "avatar lg", "aria-hidden": "true" }, "?")
-      );
+      dLogoPreview.replaceChildren(discDraft.logo ? el("img", { src: discDraft.logo, alt: "Discussion logo preview" }) : letterLogo(discDraft.name));
     };
     paintLogo();
     const dLogoButton = el(
@@ -3584,12 +3602,14 @@ function createView(user, forDiscussion = null) {
       dLogoInput.value = "";
       if (!file) return;
       try {
-        logoData = await imageToDataUrl(file, 512);
+        discDraft.logo = await imageToDataUrl(file, 512);
+        discDraft.skipped = false;
       } catch (err) {
         toast(err.message);
         return;
       }
       paintLogo();
+      if (nextLogoButton) nextLogoButton.disabled = false;
     });
 
     const dCreateButton = el("button", {
@@ -3603,6 +3623,10 @@ function createView(user, forDiscussion = null) {
         if (!name) { toast("Give the discussion a name."); dNameInput.focus(); return; }
         const taken = discussionByHandle(handle);
         if (taken) { toast("That link is taken. Pick a different one."); dHandleInput.focus(); return; }
+        discDraft.name = name;
+        discDraft.handle = handle;
+        discDraft.description = dDescInput.value.trim();
+        discDraft.tags = dTagsInput.value;
         await withSpinner(dCreateButton, async () => {
           let result;
           try {
@@ -3611,9 +3635,9 @@ function createView(user, forDiscussion = null) {
               body: {
                 handle,
                 name,
-                description: dDescInput.value.trim(),
-                tags: dTagsInput.value,
-                logo: logoData,
+                description: discDraft.description,
+                tags: discDraft.tags,
+                logo: discDraft.logo,
               },
             });
           } catch (err) {
@@ -3621,6 +3645,9 @@ function createView(user, forDiscussion = null) {
             return;
           }
           toast("Discussion made.");
+          createView._choice = null;
+          createView._discStep = 1;
+          createView._discDraft = { name: "", handle: "", description: "", tags: "", logo: null, skipped: false };
           await reload();
           location.hash = discussionHref({ handle: result.handle || handle });
           render();
@@ -3628,49 +3655,122 @@ function createView(user, forDiscussion = null) {
       },
     });
 
-    discCard.append(
-      el("h2", { class: "section-title create-choice-title", text: "Discussion" }),
-      el("p", { class: "notice", text: "A place like a profile. People post inside it. The link must be free." }),
-      dLogoPreview,
-      dLogoButton,
-      dLogoInput,
-      el(
-        "div",
-        { class: "field-group" },
-        el("label", { class: "label", for: "discussion-name", text: "Name" }),
-        dNameInput
-      ),
-      el(
-        "div",
-        { class: "field-group" },
-        el("label", { class: "label", for: "discussion-handle", text: "Link (handle)" }),
-        dHandleInput,
-        el("p", { class: "notice", text: "leafrown.pages.dev/discussion/" + (dHandleInput.value.trim().toLowerCase() || "mlg-era") })
-      ),
-      el(
-        "div",
-        { class: "field-group" },
-        el("label", { class: "label", for: "discussion-description", text: "Description" }),
-        dDescInput
-      ),
-      el(
-        "div",
-        { class: "field-group" },
-        el("label", { class: "label", for: "discussion-tags", text: "Tags (comma separate)" }),
-        dTagsInput
-      ),
-      el(
-        "div",
-        { class: "create-choice-foot" },
-        el("button", {
-          class: "link-btn",
-          type: "button",
-          text: "Back",
-          onclick: () => { createView._choice = null; render(); },
-        }),
-        dCreateButton
-      )
-    );
+    /* Pre-fill the inputs from the draft, so steps 1 and 2 land here. */
+    dNameInput.value = discDraft.name || "";
+    dHandleInput.value = discDraft.handle || "";
+    dDescInput.value = discDraft.description || "";
+    dTagsInput.value = discDraft.tags || "";
+    dHandleInput.addEventListener("input", () => { discDraft.handle = dHandleInput.value; });
+
+    const backToChoices = () => { createView._choice = null; createView._discStep = 1; render(); };
+    const stepInfo = el("p", { class: "notice disc-step-info", text: "Step " + discStep + " of 3." });
+
+    if (discStep === 1) {
+      const nextNameButton = el("button", {
+        class: "btn primary",
+        type: "button",
+        text: "Next",
+        onclick: () => {
+          const name = dNameInput.value.trim();
+          if (!name) { toast("Name your discussion first."); dNameInput.focus(); return; }
+          discDraft.name = name;
+          setDiscStep(2);
+        },
+      });
+      discCard.append(
+        el("h2", { class: "section-title create-choice-title", text: "Name your discussion" }),
+        el("p", { class: "notice", text: "Pick a name people will see. You can change it in the last step." }),
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", for: "discussion-name", text: "Name" }),
+          dNameInput
+        ),
+        dLogoInput,
+        el(
+          "div",
+          { class: "create-choice-foot" },
+          el("button", { class: "link-btn", type: "button", text: "Back", onclick: backToChoices }),
+          nextNameButton
+        ),
+        stepInfo
+      );
+    } else if (discStep === 2) {
+      var nextLogoButton = el("button", {
+        class: "btn primary",
+        type: "button",
+        text: "Next",
+        disabled: discDraft.logo ? null : true,
+        onclick: () => { if (discDraft.logo) setDiscStep(3); },
+      });
+      const skipButton = el("button", {
+        class: "btn",
+        type: "button",
+        text: "Skip",
+        title: "Use the first letter of the name as the logo",
+        "aria-label": "Skip the logo and use the first letter",
+        onclick: () => {
+          discDraft.logo = null;
+          discDraft.skipped = true;
+          setDiscStep(3);
+        },
+      });
+      discCard.append(
+        el("h2", { class: "section-title create-choice-title", text: "Give it a logo." }),
+        el("p", { class: "notice", text: "Add a picture, or skip and we use the first letter of your discussion name, like a profile picture with no photo." }),
+        dLogoPreview,
+        dLogoButton,
+        dLogoInput,
+        el(
+          "div",
+          { class: "create-choice-foot" },
+          el("button", { class: "link-btn", type: "button", text: "Back", onclick: () => { discDraft.name = dNameInput.value.trim(); setDiscStep(1); } }),
+          skipButton,
+          nextLogoButton
+        ),
+        stepInfo
+      );
+    } else {
+      discCard.append(
+        el("h2", { class: "section-title create-choice-title", text: "Discussion" }),
+        el("p", { class: "notice", text: "Here is the full form. Change anything you like, then make the discussion. The link must be free." }),
+        dLogoPreview,
+        dLogoButton,
+        dLogoInput,
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", for: "discussion-name", text: "Name" }),
+          dNameInput
+        ),
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", for: "discussion-handle", text: "Link (handle)" }),
+          dHandleInput,
+          el("p", { class: "notice", text: "leafrown.pages.dev/discussion/" + (dHandleInput.value.trim().toLowerCase() || "mlg-era") })
+        ),
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", for: "discussion-description", text: "Description" }),
+          dDescInput
+        ),
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", for: "discussion-tags", text: "Tags (comma separate)" }),
+          dTagsInput
+        ),
+        el(
+          "div",
+          { class: "create-choice-foot" },
+          el("button", { class: "link-btn", type: "button", text: "Back", onclick: () => setDiscStep(2) }),
+          dCreateButton
+        ),
+        stepInfo
+      );
+    }
     wrap.append(discCard);
   }
 
