@@ -2427,35 +2427,22 @@ textarea.field {
 
 /* ---------- Loading circle and placeholder shapes ---------- */
 
-/* First thing you see: the Leafrown tile, with a ring that turns round it. */
+/* First thing you see: one Leafrown leaf, turning in the centre. */
 .boot-loading {
   min-height: 100vh;
   display: grid;
   place-items: center;
 }
 
-.boot-tile {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #DB7C5C, #C45E3D);
+/* The leaf spins round its own middle point. */
+.boot-leaf {
+  display: block;
+  animation: boot-leaf-spin 1.4s linear infinite;
 }
 
-/* Plain ring around the tile. It turns, so the wait is easy to see. */
-.boot-ring {
-  position: absolute;
-  inset: -9px;
-  border-radius: 26px;
-  border: 3px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
+@keyframes boot-leaf-spin {
+  to { transform: rotate(360deg); }
 }
-
-.boot-leaf { display: block; }
 
 /* Grey shapes that pulse, like YouTube, while posts load. */
 @keyframes sk-shimmer {
@@ -2611,8 +2598,8 @@ textarea.field {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-ring {
-    animation: spin 1.6s linear infinite;
+  .boot-leaf {
+    animation-duration: 2.8s;
   }
 
   .sk {

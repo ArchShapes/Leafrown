@@ -1791,7 +1791,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     ? el(
         "span",
         { class: "brand-face", title: "Leafrown", "aria-label": "Leafrown" },
-        el("img", { class: "avatar", src: "/leafrown-pfp.svg", alt: "" })
+        el("img", { class: "avatar", src: "/leafrown-pfp.svg?v=1315", alt: "" })
       )
     : el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author));
   const headName = brand
@@ -4683,17 +4683,17 @@ const BOOT_LEAF = [
 function bootLeaf() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 32 32");
-  svg.setAttribute("width", "48");
-  svg.setAttribute("height", "48");
+  svg.setAttribute("width", "56");
+  svg.setAttribute("height", "56");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", "boot-leaf");
   const fill = document.createElementNS("http://www.w3.org/2000/svg", "path");
   fill.setAttribute("d", BOOT_LEAF[0]);
-  fill.setAttribute("fill", "#ffffff");
+  fill.setAttribute("fill", "#C45E3D");
   svg.append(fill);
   const veins = document.createElementNS("http://www.w3.org/2000/svg", "g");
   veins.setAttribute("fill", "none");
-  veins.setAttribute("stroke", "#DB7C5C");
+  veins.setAttribute("stroke", "#FBF3EC");
   veins.setAttribute("stroke-linecap", "round");
   veins.setAttribute("stroke-linejoin", "round");
   const main = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -4712,12 +4712,7 @@ function bootView() {
   return el(
     "div",
     { class: "boot-loading", role: "status", "aria-label": "Loading Leafrown" },
-    el(
-      "span",
-      { class: "boot-tile", "aria-hidden": "true" },
-      bootLeaf(),
-      el("span", { class: "boot-ring", "aria-hidden": "true" })
-    )
+    el("span", { "aria-hidden": "true" }, bootLeaf())
   );
 }
 

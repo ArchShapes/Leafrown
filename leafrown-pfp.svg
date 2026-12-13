@@ -6,7 +6,7 @@
     </linearGradient>
   </defs>
   <rect width="32" height="32" fill="url(#pfpbg)" />
-  <g transform="translate(16 16) scale(0.9) translate(-15.5 -16.3)">
+  <g transform="translate(16 16) scale(0.9) translate(-15.912 -16.296)">
     <path d="M6.5 26C3.8 15.5 9.5 7.2 25.5 6C27.2 14.5 24.2 21.6 17.6 24.6C13.4 26.5 9.6 27.2 6.5 26Z" fill="#ffffff" />
     <g fill="none" stroke="#DB7C5C" stroke-linecap="round" stroke-linejoin="round">
       <path d="M8 24.5L22 10.5" stroke-width="1.7" />
