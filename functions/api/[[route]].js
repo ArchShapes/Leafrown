@@ -1594,10 +1594,10 @@ async function sendFeedback(request, env, user) {
 
 
 /* ---------- direct messages (staff only for now) ----------
-   Messages live in their own database (binding DMS). The text itself is
-   never stored: only a one-way hash of it, plus its length. So the
-   conversation list can show who wrote last and when, but nobody can
-   read the words back out of the database. */
+   Messages live in their own database (binding DMS). The two people in
+   a chat see the real words. The server checks on every request that
+   the signed-in person is one of those two, so no one else can read
+   the thread. */
 
 const DM_MAX_CHARS = 2000;
 let dmSchemaReady = false;
@@ -1607,10 +1607,16 @@ async function dmEnsureSchema(env) {
   if (dmSchemaReady || !env.DMS) return;
   await env.DMS.batch([
     env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_conversations (id TEXT PRIMARY KEY, user_a TEXT NOT NULL, user_b TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (user_a, user_b))`),
-    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, body_hash TEXT NOT NULL, body_len INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`),
+    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
     env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_reads (conversation_id TEXT NOT NULL, user_id TEXT NOT NULL, last_read_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (conversation_id, user_id))`),
     env.DMS.prepare(`CREATE INDEX IF NOT EXISTS dm_msg_conv ON dm_messages(conversation_id, created_at)`),
   ]);
+  /* A database made earlier has no words column yet. Add it once. */
+  try {
+    await env.DMS.prepare("ALTER TABLE dm_messages ADD COLUMN body TEXT NOT NULL DEFAULT ''").run();
+  } catch (err) {
+    /* The column is already there. That is fine. */
+  }
   dmSchemaReady = true;
 }
 
@@ -1669,8 +1675,7 @@ async function dmList(env, user) {
 
   const rows = await dms.prepare(
     `SELECT c.id, c.user_a AS userA, c.user_b AS userB, c.updated_at AS updatedAt,
-            (SELECT body_hash FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastHash,
-            (SELECT body_len FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastLen,
+            (SELECT body FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastBody,
             (SELECT sender_id FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastSenderId,
             (SELECT created_at FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastAt,
             (SELECT COUNT(*) FROM dm_messages m
@@ -1694,8 +1699,7 @@ async function dmList(env, user) {
       otherId,
       otherUsername: other ? other.username : null,
       otherName: other ? other.name : null,
-      lastHash: row.lastHash || null,
-      lastLen: row.lastLen ? Number(row.lastLen) : 0,
+      lastBody: row.lastBody || "", 
       lastSenderId: row.lastSenderId || null,
       lastAt: row.lastAt ? Number(row.lastAt) : Number(row.updatedAt || 0),
       unread: count,
@@ -1720,7 +1724,7 @@ async function dmThread(env, user, otherId) {
     return json({ other: { id: other.id, username: other.username, name: other.name }, conversation: null, messages: [] });
   }
   const rows = await dms.prepare(
-    "SELECT id, sender_id AS senderId, body_hash AS bodyHash, body_len AS bodyLen, created_at AS createdAt FROM dm_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200"
+    "SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM dm_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200"
   ).bind(conversation.id).all();
   await dmMarkRead(env, conversation.id, user.id);
   return json({
@@ -1729,8 +1733,7 @@ async function dmThread(env, user, otherId) {
     messages: (rows.results || []).map((row) => ({
       id: row.id,
       senderId: row.senderId,
-      bodyHash: row.bodyHash,
-      bodyLen: Number(row.bodyLen || 0),
+      body: row.body || "",
       createdAt: Number(row.createdAt),
     })),
   });
@@ -1756,16 +1759,15 @@ async function dmSend(request, env, user) {
   const conversation = await dmEnsureConversation(env, user.id, otherId);
   const now = Date.now();
   const id = crypto.randomUUID();
-  const bodyHash = await sha256Hex(text);
   await dms.prepare(
-    "INSERT INTO dm_messages (id, conversation_id, sender_id, body_hash, body_len, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(id, conversation.id, user.id, bodyHash, text.length, now).run();
+    "INSERT INTO dm_messages (id, conversation_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(id, conversation.id, user.id, text, now).run();
   await dms.prepare("UPDATE dm_conversations SET updated_at = ? WHERE id = ?").bind(now, conversation.id).run();
   await dmMarkRead(env, conversation.id, user.id);
   return json({
     ok: true,
     conversationId: conversation.id,
-    message: { id, senderId: user.id, bodyHash, bodyLen: text.length, createdAt: now },
+    message: { id, senderId: user.id, body: text, createdAt: now },
   });
 }
 

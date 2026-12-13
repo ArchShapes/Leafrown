@@ -3661,10 +3661,8 @@ function feedbackView(user) {
 
 
 /* ---------- direct messages (staff only for now) ----------
-   Message words are stored hashed on the server, one-way. The app only
-   ever shows a short tag for a message: its length in letters, so a sent
-   message reads like "Message sent · 12 letters". Nobody can read the
-   words back from the database. */
+   The two people in a chat see the real words. The server only sends a
+   thread to one of those two people. */
 
 let dmListCache = null;
 let dmListAt = 0;
@@ -3680,17 +3678,19 @@ async function dmConversations(force) {
 }
 
 function dmSnippet(item, viewer) {
-  if (!item.lastHash) return "Say hello.";
+  if (!item.lastAt && !item.lastBody) return "Say hello.";
   const mine = item.lastSenderId === viewer.id;
   const who = mine ? "You" : (item.otherName || "They");
-  return who + " sent a message (" + item.lastLen + " letters)";
+  if (!item.lastBody) return "No message yet.";
+  const text = String(item.lastBody).replace(/\s+/g, " ").trim();
+  const short = text.length > 60 ? text.slice(0, 60) + "…" : text;
+  return who + ": " + short;
 }
 
 function dmView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Direct Messages" })));
   const list = el("div", { class: "people-list dm-list" });
-  wrap.append(el("p", { class: "notice dm-note", text: "Staff only for now. Message words are stored hashed, so they cannot be read back." }));
   wrap.append(list);
 
   const paintPeople = (query) => {
@@ -3804,7 +3804,7 @@ function dmThreadView(user, otherId) {
           el(
             "div",
             { class: "dm-msg" + (mine ? " mine" : "") },
-            el("p", { class: "dm-msg-text", text: "Message (" + message.bodyLen + " letters)" }),
+            message.body ? richTextEl("p", "dm-msg-text", message.body, message.senderId) : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }),
             el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
           )
         );
@@ -3812,7 +3812,6 @@ function dmThreadView(user, otherId) {
       box.append(list);
     }
 
-    box.append(el("p", { class: "notice dm-note", text: "Words are stored hashed. Only the length shows here." }));
 
     const form = el("form", { class: "dm-form", novalidate: true });
     const input = el("input", {

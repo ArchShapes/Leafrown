@@ -163,7 +163,8 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 
 -- Direct messages (staff only for now) live in a separate database.
--- Binding: DMS (database leafrown-dms). Message text is stored hashed.
+-- Binding: DMS (database leafrown-dms). The two people in a chat see the
+-- real words; the server only sends a thread to one of those two people.
 CREATE TABLE IF NOT EXISTS dm_conversations (
   id         TEXT PRIMARY KEY,
   user_a     TEXT NOT NULL,
@@ -177,8 +178,7 @@ CREATE TABLE IF NOT EXISTS dm_messages (
   id              TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   sender_id       TEXT NOT NULL,
-  body_hash       TEXT NOT NULL,
-  body_len        INTEGER NOT NULL DEFAULT 0,
+  body            TEXT NOT NULL DEFAULT '',
   created_at      INTEGER NOT NULL
 );
 

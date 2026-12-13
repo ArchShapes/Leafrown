@@ -3103,7 +3103,6 @@ textarea.field {
 }
 
 /* Direct Messages (staff only for now). Flat rows, like People. */
-.dm-note { margin: 0 0 14px; }
 .dm-row .person-name { font-weight: 500; }
 .dm-row.unread { background: var(--surface-soft); border-radius: var(--radius-md); }
 .dm-thread .dm-head { align-items: center; }
