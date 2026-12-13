@@ -3065,7 +3065,7 @@ function homeView(user, globalOnly = false) {
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
   if (nudge) wrap.append(nudge);
-  wrap.append(feedTabs(globalOnly ? "global" : "home"));
+
 
   const feed = el("div");
   const paint = () => {
@@ -3165,12 +3165,6 @@ function discussionView(user, handle) {
 function discussionsView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Discussions" })));
-  wrap.append(
-    el("p", { class: "notice" },
-      "Places like profiles, for one topic. ",
-      el("a", { class: "name-line-link", href: "#/create", text: "Make one in Create" }),
-      ".")
-  );
   wrap.append(feedTabs("discussions"));
   const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) {
@@ -3515,7 +3509,7 @@ function createView(user, forDiscussion = null) {
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
   choiceWrap.append(choiceGlobal, choiceDiscussion);
-  if (!forDiscussion && !createChoice) wrap.append(choiceWrap);
+  if (!forDiscussion && !createChoice) { wrap.append(choiceWrap); wrap.append(tickerPosts()); }
 
   /* Card 1: a new discussion, made in three short steps.
      Step 1: name. Step 2: logo (or Skip for the first letter).
@@ -4931,34 +4925,23 @@ const TICKER_SAMPLES = [
   { name: "Pebble", username: "pebble", caption: "Show me your weekend walk." },
   { name: "Fern", username: "fern", caption: "Made this today. Thoughts?" },
   { name: "Juniper", username: "juniper", caption: "First post here. Hello everyone." },
+  { name: "Cedar", username: "cedar", caption: "Small wins count too." },
+  { name: "Rowan", username: "rowan", caption: "What are you making this week?" },
 ];
 
 function tickerPosts() {
-  const wrap = el("div", { class: "side-ticker", "aria-hidden": "true", title: "Recent posts" });
-  const real = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 6);
-  const items = [];
-  for (const post of real) {
-    const author = userById(post.userId);
-    if (!author) continue;
-    items.push({ user: author, caption: (post.caption || "").trim() || "Photo post" });
-  }
-  for (const sample of TICKER_SAMPLES) {
-    if (items.length >= 6) break;
-    items.push({ user: sample, caption: sample.caption });
-  }
-  if (!items.length) return wrap;
+  const wrap = el("div", { class: "create-ticker", "aria-hidden": "true" });
+  const items = TICKER_SAMPLES;
+  const card = (item) =>
+    el("div", { class: "ticker-post" },
+      el("div", { class: "ticker-head" }, avatar(item, "sm"), el("span", { class: "ticker-name", text: item.name }), el("span", { class: "ticker-user", text: "@" + item.username })),
+      el("p", { class: "ticker-caption", text: item.caption }));
   const group = () => {
-    const g = el("div", { class: "ticker-group" });
-    for (const item of items) {
-      g.append(
-        el("div", { class: "ticker-item" },
-          el("div", { class: "ticker-head" }, avatar(item.user, "sm"), el("span", { class: "ticker-name", text: item.user.name || item.user.username }), el("span", { class: "ticker-user", text: "@" + item.user.username })),
-          el("p", { class: "ticker-caption", text: item.caption }))
-      );
-    }
+    const g = el("div", { class: "ticker-row" });
+    for (const item of items) g.append(card(item));
     return g;
   };
-  wrap.append(el("div", { class: "ticker-track" }, group(), group()));
+  wrap.append(el("div", { class: "ticker-track ticker-track-row" }, group(), group()));
   return wrap;
 }
 
@@ -5025,7 +5008,6 @@ function sidebar(user) {
     { class: "side" + (user.staff ? " side-staff" : "") },
     el("a", { class: "brand", href: "#/home", text: "Leafrown" }),
     nav,
-    tickerPosts(),
     el(
       "div",
       { class: "side-foot" },

@@ -3954,3 +3954,10 @@ textarea.field {
 }
 .feed-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
 .feed-tab.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* v1330: sample-post ticker under the Create choices. Scrolls left. */
+.create-ticker { margin-top: 18px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.ticker-track-row { gap: 0; }
+.ticker-row { display: flex; gap: 14px; padding-right: 14px; flex: none; }
+.ticker-post { width: 240px; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.side-ticker { display: none; }
