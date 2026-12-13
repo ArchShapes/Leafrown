@@ -1816,9 +1816,18 @@ function postCard(post, viewer, alwaysOpen = false) {
         el(
           "form",
           { class: "comment-form", onsubmit: sendInline },
-          picker.button,
-          input,
-          el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+          sayFace(),
+          el(
+            "div",
+            { class: "say-main" },
+            input,
+            el(
+              "div",
+              { class: "say-row" },
+              picker.button,
+              el("button", { class: "btn primary say-send", type: "submit", text: "Comment" })
+            )
+          )
         ),
         preview
       )
@@ -1973,9 +1982,18 @@ function openCommentsModal(postId) {
             scroller.scrollTop = 0;
           },
         },
-        picker.button,
-        input,
-        el("button", { class: "btn icon-only", type: "submit", title: "Send comment", "aria-label": "Send comment" }, icon("send"))
+        sayFace(),
+        el(
+          "div",
+          { class: "say-main" },
+          input,
+          el(
+            "div",
+            { class: "say-row" },
+            picker.button,
+            el("button", { class: "btn primary say-send", type: "submit", text: "Comment" })
+          )
+        )
       ),
       preview
     );
@@ -2017,6 +2035,12 @@ function openCommentsModal(postId) {
   paint();
 }
 
+
+/* The small face on the left of a comment box. */
+function sayFace() {
+  const viewer = me();
+  return el("span", { class: "say-face" }, viewer ? avatar(viewer, "sm") : null);
+}
 
 function commentItem(comment, post) {
   const commenter = userById(comment.userId);
@@ -2215,10 +2239,19 @@ function commentThread(post, comment, all, depth = 0) {
     const form = el(
       "form",
       { class: "comment-form reply-form" },
-      picker.button,
-      input,
-      el("button", { class: "btn icon-only", type: "submit", title: "Send reply", "aria-label": "Send reply" }, icon("send")),
-      el("button", { class: "link-btn icon-only", type: "button", title: "Cancel", "aria-label": "Cancel the reply", onclick: () => form.remove() }, icon("x"))
+      sayFace(),
+      el(
+        "div",
+        { class: "say-main" },
+        input,
+        el(
+          "div",
+          { class: "say-row" },
+          picker.button,
+          el("button", { class: "link-btn say-cancel", type: "button", text: "Cancel", onclick: () => form.remove() }),
+          el("button", { class: "btn primary say-send", type: "submit", text: "Reply" })
+        )
+      )
     );
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -3715,7 +3748,7 @@ function dmSnippet(item, viewer) {
   if (!item.lastAt && !item.lastBody) return "Say hello.";
   const mine = item.lastSenderId === viewer.id;
   const who = mine ? "You" : (item.otherName || "They");
-  if (!item.lastBody) return "No message yet.";
+  if (!item.lastBody) return item.lastGif ? who + ": GIF" : "No message yet.";
   const text = String(item.lastBody).replace(/\s+/g, " ").trim();
   const short = text.length > 60 ? text.slice(0, 60) + "…" : text;
   return who + ": " + short;
@@ -3845,12 +3878,15 @@ function dmThreadView(user, otherId) {
 
   const bubble = (message) => {
     const mine = message.senderId === user.id;
+    const body = String(message.body || "");
+    const words = body
+      ? richTextEl("p", "dm-msg-text", body, message.senderId)
+      : (message.gifUrl ? null : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }));
     return el(
       "div",
       { class: "dm-msg" + (mine ? " mine" : "") },
-      message.body
-        ? richTextEl("p", "dm-msg-text", message.body, message.senderId)
-        : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }),
+      message.gifUrl ? el("img", { class: "dm-gif", src: message.gifUrl, alt: "GIF", loading: "lazy" }) : null,
+      words,
       el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
     );
   };
@@ -3888,23 +3924,46 @@ function dmThreadView(user, otherId) {
     });
     const button = el("button", { class: "btn primary icon-only dm-send", type: "submit", title: "Send", "aria-label": "Send message" }, icon("send"));
 
+    const picker = gifPicker("dm:" + otherId);
+    const preview = el("div", { class: "gif-preview", hidden: true });
+    const paintPreview = () => {
+      const chosen = picker.chosen();
+      preview.replaceChildren();
+      preview.hidden = !chosen;
+      if (chosen) {
+        preview.append(
+          el("img", { src: chosen.imageUrl, alt: "GIF" }),
+          el(
+            "button",
+            { class: "link-btn icon-only gif-clear", type: "button", title: "Remove GIF", "aria-label": "Remove GIF",
+              onclick: () => { picker.clear(); paintPreview(); } },
+            icon("x")
+          )
+        );
+      }
+    };
+    picker.setOnPick(() => paintPreview());
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text) return;
+      const gif = picker.chosen();
+      if (!text && !gif) return;
       if (!listEl) return;
 
       /* Show the message at once, then save it. No full page rebuild. */
-      const pending = bubble({ senderId: user.id, body: text, createdAt: Date.now() });
+      const pending = bubble({ senderId: user.id, body: text, gifUrl: gif ? (gif.gifUrl || gif.imageUrl) : null, createdAt: Date.now() });
       pending.classList.add("sending");
       const empty = listEl.querySelector(".dm-empty");
       if (empty) empty.remove();
       listEl.append(pending);
       listEl.scrollTop = listEl.scrollHeight;
       input.value = "";
+      picker.clear();
+      paintPreview();
       spin(button, true);
       try {
-        await api("/dms", { method: "POST", body: { toId: otherId, text } });
+        await api("/dms", { method: "POST", body: { toId: otherId, text, gifUrl: gif ? (gif.gifUrl || gif.imageUrl) : null } });
         pending.classList.remove("sending");
         dmListCache = null;
         dmListAt = 0;
@@ -3924,7 +3983,8 @@ function dmThreadView(user, otherId) {
       }
     });
 
-    form.append(input, button);
+    form.append(picker.button, input, button);
+    const compose = el("div", { class: "dm-compose" }, picker.panel, preview, form);
     box.replaceChildren(
       el(
         "div",
@@ -3933,7 +3993,7 @@ function dmThreadView(user, otherId) {
         el("div", null, el("h1", { text: label }), at ? el("p", { class: "sub", text: at }) : null)
       ),
       listEl,
-      form
+      compose
     );
     requestAnimationFrame(() => {
       fitDmThread();

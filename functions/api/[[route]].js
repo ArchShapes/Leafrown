@@ -229,16 +229,6 @@ async function aiSaysBlocked(env, text) {
   }
 }
 
-/* The whole check for one piece of free text: word list, then AI. */
-async function contentProblem(env, text, label) {
-  const value = String(text || "").trim();
-  if (!value) return "";
-  if (hasProfanity(value)) return blockedWordText(label);
-  const ai = await aiSaysBlocked(env, value);
-  if (ai) return blockedWordText(label);
-  return "";
-}
-
 function usernameProblem(value) {
   const wanted = String(value || "").trim().toLowerCase();
   if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers, underscores or dots.";
@@ -901,8 +891,7 @@ async function signup(request, env) {
   if (name) {
     const nameProblem = displayNameProblem(name, null);
     if (nameProblem) return fail(nameProblem);
-    const nameFlag = await contentProblem(env, name, "display name");
-    if (nameFlag) return fail(nameFlag);
+    if (await aiSaysBlocked(env, name)) return fail(blockedWordText("display name"));
   }
   const reservedDefault = reservedNameError(username, null);
   if (reservedDefault) return fail(reservedDefault);
@@ -1033,12 +1022,10 @@ async function updateMe(request, env, user) {
   const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
-  const bioProblem = await contentProblem(env, bio, "bio");
-  if (bioProblem) return fail(bioProblem);
   const nameProblem = displayNameProblem(name, user);
   if (nameProblem) return fail(nameProblem);
-  const nameFlag = await contentProblem(env, name, "display name");
-  if (nameFlag) return fail(nameFlag);
+  const nameFlag = await aiSaysBlocked(env, name);
+  if (nameFlag) return fail(blockedWordText("display name"));
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
@@ -1099,8 +1086,6 @@ async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
   const caption = cleanText(String(body.caption || "")).trim().slice(0, 10000);
-  const captionProblem = await contentProblem(env, caption, "post");
-  if (captionProblem) return fail(captionProblem);
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
@@ -1593,8 +1578,6 @@ async function reportList(env) {
 async function addComment(request, env, user, postId) {
   const body = await readJson(request);
   const text = cleanText(String(body?.text || "")).trim().slice(0, 500);
-  const commentProblem = await contentProblem(env, text, "comment");
-  if (commentProblem) return fail(commentProblem);
   const gifUrl = safeGifUrl(body?.gifUrl);
 
   const post = await env.DB.prepare(
@@ -1680,8 +1663,6 @@ async function feedbackImage(env, id) {
 async function sendFeedback(request, env, user) {
   const body = await readJson(request);
   const text = cleanText(String(body?.text || "")).trim().slice(0, 10000);
-  const feedbackProblem = await contentProblem(env, text, "feedback");
-  if (feedbackProblem) return fail(feedbackProblem);
   const image = typeof body?.image === "string" && body.image ? body.image : null;
   if (image && image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
   if (image) {
@@ -1719,13 +1700,13 @@ async function dmEnsureSchema(env) {
   if (dmSchemaReady || !env.DMS) return;
   await env.DMS.batch([
     env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_conversations (id TEXT PRIMARY KEY, user_a TEXT NOT NULL, user_b TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (user_a, user_b))`),
-    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
+    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', gif_url TEXT, created_at INTEGER NOT NULL)`),
     env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_reads (conversation_id TEXT NOT NULL, user_id TEXT NOT NULL, last_read_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (conversation_id, user_id))`),
     env.DMS.prepare(`CREATE INDEX IF NOT EXISTS dm_msg_conv ON dm_messages(conversation_id, created_at)`),
   ]);
   /* A database made earlier has no words column yet. Add it once. */
   try {
-    await env.DMS.prepare("ALTER TABLE dm_messages ADD COLUMN body TEXT NOT NULL DEFAULT ''").run();
+    await env.DMS.prepare("ALTER TABLE dm_messages ADD COLUMN gif_url TEXT").run();
   } catch (err) {
     /* The column is already there. That is fine. */
   }
@@ -1788,6 +1769,7 @@ async function dmList(env, user) {
   const rows = await dms.prepare(
     `SELECT c.id, c.user_a AS userA, c.user_b AS userB, c.updated_at AS updatedAt,
             (SELECT body FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastBody,
+            (SELECT gif_url FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastGif,
             (SELECT sender_id FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastSenderId,
             (SELECT created_at FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastAt,
             (SELECT COUNT(*) FROM dm_messages m
@@ -1811,7 +1793,8 @@ async function dmList(env, user) {
       otherId,
       otherUsername: other ? other.username : null,
       otherName: other ? other.name : null,
-      lastBody: row.lastBody || "", 
+      lastBody: row.lastBody || "",
+      lastGif: row.lastGif || null,
       lastSenderId: row.lastSenderId || null,
       lastAt: row.lastAt ? Number(row.lastAt) : Number(row.updatedAt || 0),
       unread: count,
@@ -1836,7 +1819,7 @@ async function dmThread(env, user, otherId) {
     return json({ other: { id: other.id, username: other.username, name: other.name }, conversation: null, messages: [] });
   }
   const rows = await dms.prepare(
-    "SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM dm_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200"
+    "SELECT id, sender_id AS senderId, body, gif_url AS gifUrl, created_at AS createdAt FROM dm_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200"
   ).bind(conversation.id).all();
   await dmMarkRead(env, conversation.id, user.id);
   return json({
@@ -1846,6 +1829,7 @@ async function dmThread(env, user, otherId) {
       id: row.id,
       senderId: row.senderId,
       body: row.body || "",
+      gifUrl: row.gifUrl || null,
       createdAt: Number(row.createdAt),
     })),
   });
@@ -1860,10 +1844,9 @@ async function dmSend(request, env, user) {
   const body = await readJson(request);
   const otherId = String(body?.toId || "").trim();
   const text = cleanText(String(body?.text || "")).trim().slice(0, DM_MAX_CHARS);
+  const gifUrl = safeGifUrl(body?.gifUrl);
   if (!otherId || otherId === user.id) return fail("Pick a person first.", 400);
-  if (!text) return fail("Write a message first.", 400);
-  const messageProblem = await contentProblem(env, text, "message");
-  if (messageProblem) return fail(messageProblem, 400);
+  if (!text && !gifUrl) return fail("Write a message first.", 400);
 
   const other = await dmOtherUser(env, otherId);
   if (!other) return fail("No account with that name.", 404);
@@ -1873,14 +1856,14 @@ async function dmSend(request, env, user) {
   const now = Date.now();
   const id = crypto.randomUUID();
   await dms.prepare(
-    "INSERT INTO dm_messages (id, conversation_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).bind(id, conversation.id, user.id, text, now).run();
+    "INSERT INTO dm_messages (id, conversation_id, sender_id, body, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(id, conversation.id, user.id, text, gifUrl, now).run();
   await dms.prepare("UPDATE dm_conversations SET updated_at = ? WHERE id = ?").bind(now, conversation.id).run();
   await dmMarkRead(env, conversation.id, user.id);
   return json({
     ok: true,
     conversationId: conversation.id,
-    message: { id, senderId: user.id, body: text, createdAt: now },
+    message: { id, senderId: user.id, body: text, gifUrl, createdAt: now },
   });
 }
 

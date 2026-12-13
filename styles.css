@@ -49,6 +49,7 @@
   --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --font-body: "Lexend", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --input-shadow: 0 1px 2px rgba(52, 49, 44, 0.06), 0 6px 18px rgba(52, 49, 44, 0.10);
 }
 
 html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -81,6 +82,7 @@ html[data-theme="dark"] {
   --tile-filter: brightness(1.08);
   --shadow: none;
   --shadow-hover: none;
+  --input-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -863,21 +865,42 @@ img.avatar {
 
 .comment-form {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
-.comment-form .btn {
-  flex: none;
-  min-height: 40px;
-  padding: 8px 18px;
-  white-space: nowrap;
-}
+.say-face { flex: none; margin-top: 2px; }
+.say-main { flex: 1 1 auto; min-width: 0; }
 
+/* A flat line under the words, like the screenshot. */
 .comment-form .field {
-  flex: 1;
+  flex: 1 1 auto;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 2px;
 }
+.comment-form .field:focus {
+  box-shadow: none;
+  border-bottom-color: var(--accent);
+}
+
+.say-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.say-row .gif-button { margin-right: auto; }
+.say-row .say-cancel { min-height: 34px; padding: 0 10px; color: var(--muted); }
+.say-send.btn { min-height: 34px; padding: 0 16px; font-size: 14px; }
+
+.comment-form .btn { flex: none; white-space: nowrap; }
 
 /* Search, people and alerts */
 
@@ -3124,7 +3147,17 @@ textarea.field {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.dm-msg.mine { align-self: flex-end; background: var(--active); }
+.dm-msg.mine {
+  align-self: flex-end;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.dm-msg.mine .dm-msg-text,
+.dm-msg.mine .sub,
+.dm-msg.mine .text-link { color: var(--accent-ink); }
+.dm-msg .sub { font-size: 11px; opacity: 0.7; }
+.dm-gif { display: block; max-width: 100%; border-radius: 12px; margin-bottom: 6px; }
 .dm-msg.sending { opacity: 0.6; }
 .dm-msg-text {
   margin: 0;
@@ -3158,7 +3191,16 @@ textarea.field {
 
 /* A chat page does not need the tall page padding under it. */
 body.dm-thread-open .main { padding-bottom: 10px; }
-.dm-form .dm-input { flex: 1 1 auto; min-width: 0; }
+.dm-form .dm-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 999px;
+  padding: 12px 18px;
+  box-shadow: var(--input-shadow);
+}
+.dm-compose { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.dm-compose .gif-panel { max-height: 300px; overflow-y: auto; }
+.dm-form .gif-button { flex: none; border-radius: 999px; }
 /* Send: white icon on a black button, like the post arrow is white on orange.
    The two classes beat the orange .btn.primary rule. */
 .btn.primary.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }

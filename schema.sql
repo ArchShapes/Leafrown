@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS dm_messages (
   conversation_id TEXT NOT NULL,
   sender_id       TEXT NOT NULL,
   body            TEXT NOT NULL DEFAULT '',
+  gif_url         TEXT,
   created_at      INTEGER NOT NULL
 );
 
