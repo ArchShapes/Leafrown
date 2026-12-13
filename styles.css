@@ -3219,7 +3219,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 
 /* The comment and reply field is a real box, like the other fields. */
 .comment-form .field {
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
   background: var(--surface);
   padding: 10px 14px;
