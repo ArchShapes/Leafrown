@@ -2594,20 +2594,6 @@ function discussionRow(disc) {
   );
 }
 
-/* A select that lists Global Post plus every discussion. Used when
-   the person writes a post. The value is "global" or a discussion id. */
-function discussionSelect(currentId) {
-  const select = el("select", { class: "field discussion-select", "aria-label": "Post in" });
-  select.append(el("option", { value: "global", text: "Global Post (everyone)" }));
-  for (const d of data.discussions || []) {
-    select.append(el("option", {
-      value: d.id,
-      selected: d.id === currentId ? true : null,
-      text: (d.name || d.handle) + " (@" + d.handle + ")",
-    }));
-  }
-  return select;
-}
 
 function searchView(user) {
   const wrap = el("div");
@@ -3523,7 +3509,7 @@ function createView(user, forDiscussion = null) {
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
   choiceWrap.append(choiceGlobal, choiceDiscussion);
-  if (!forDiscussion) wrap.append(choiceWrap);
+  if (!forDiscussion && !createChoice) wrap.append(choiceWrap);
 
   /* Card 1: a new discussion, made in three short steps.
      Step 1: name. Step 2: logo (or Skip for the first letter).
@@ -3806,14 +3792,17 @@ function createView(user, forDiscussion = null) {
   card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in " + (forDiscussion.name || forDiscussion.handle) : "Global Post" }));
 
   if (!forDiscussion) {
-    const postInSelect = discussionSelect("global");
-    postInSelect.addEventListener("change", () => { draftDiscussionId = postInSelect.value; });
     card.append(
       el(
         "div",
-        { class: "field-group" },
-        el("label", { class: "label", text: "Post in" }),
-        postInSelect
+        { class: "create-choice-foot" },
+        el("button", {
+          class: "link-btn",
+          type: "button",
+          text: "Back",
+          "aria-label": "Back to what to create",
+          onclick: () => { createView._choice = null; render(); },
+        })
       )
     );
   }
