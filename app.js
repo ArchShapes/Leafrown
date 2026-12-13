@@ -420,7 +420,7 @@ function nameIsStaffWord(value, self) {
 }
 function nameLooksBlocked(value) {
   const letters = squishNameClient(value);
-  return ["leafrown", "admin", "support", "staff", "official"].some((w) => letters.includes(w));
+  return ["leafrown", "admin", "administrator", "support", "staff", "moderator", "official", "discord", "google", "facebook", "instagram", "twitter", "youtube", "tiktok", "whatsapp", "netflix", "spotify", "amazon", "apple", "microsoft", "disney", "nike"].some((w) => letters.includes(w));
 }
 function checkUsername(value, self) {
   const wanted = String(value || "").trim().toLowerCase();
@@ -433,6 +433,7 @@ function checkUsername(value, self) {
 }
 function checkDisplayName(value, self) {
   const name = String(value || "").trim();
+  if (name && (name.length < 3 || name.length > 20)) return "The display name must be 3 to 20 characters.";
   if (name && nameLooksBlocked(name)) return "That display name is not allowed.";
   if (nameIsStaffWord(name, self) && !(self && String(self.name || "").trim().toLowerCase() === name.toLowerCase())) {
     return "That name is for Leafrown staff. Pick a different name.";
@@ -802,7 +803,7 @@ function authView() {
           name: "name",
           autocomplete: "name",
           placeholder: "Your name (optional)",
-          maxlength: "40",
+          maxlength: "20",
         })
       )
     );
@@ -2845,7 +2846,7 @@ function editProfileForm(user) {
 
   const photoInput = el("input", {
     type: "file",
-    accept: "image/*",
+    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
     class: "hidden-input",
     "aria-label": "Choose a profile photo",
     onchange: async (event) => {
@@ -2905,7 +2906,7 @@ function editProfileForm(user) {
       "div",
       {},
       el("label", { class: "label", for: "edit-name", text: "Display name" }),
-      el("input", { class: "field", id: "edit-name", name: "name", maxlength: "40", value: user.name })
+      el("input", { class: "field", id: "edit-name", name: "name", maxlength: "20", value: user.name })
     ),
     el(
       "div",
@@ -2990,7 +2991,7 @@ function createView(user) {
   const card = el("div", { class: "card create-card" });
   const fileInput = el("input", {
     type: "file",
-    accept: "image/*",
+    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
     multiple: true,
     class: "hidden-input",
     "aria-label": "Choose photos",
@@ -3346,7 +3347,7 @@ function settingsView() {
 
   const feedbackFile = el("input", {
     type: "file",
-    accept: "image/*",
+    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
     class: "hidden-input",
     "aria-label": "Choose an image for your feedback",
     onchange: async (event) => {
@@ -3817,6 +3818,10 @@ async function pasteImage(event) {
 
 function imageToDataUrl(file, size = 1400) {
   return new Promise((resolve, reject) => {
+    if (file.type === "image/svg+xml" || /\.svg($|\?)/i.test(file.name || "")) {
+      reject(new Error("SVG files are not allowed. Use JPG, PNG, WebP or GIF."));
+      return;
+    }
     if (!file.type.startsWith("image/")) {
       reject(new Error("Choose an image file."));
       return;

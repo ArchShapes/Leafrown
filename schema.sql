@@ -10,7 +10,18 @@ CREATE TABLE IF NOT EXISTS users (
   pronouns            TEXT NOT NULL DEFAULT '',
   password_hash       TEXT NOT NULL,
   created_at          INTEGER NOT NULL,
-  username_changed_at INTEGER
+  username_changed_at INTEGER,
+  banned_at           INTEGER,
+  signup_ip_hash      TEXT,
+  svg_strikes         INTEGER NOT NULL DEFAULT 0,
+  svg_window_start    INTEGER,
+  timed_out_until     INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS signup_ips (
+  ip_hash       TEXT PRIMARY KEY,
+  account_count INTEGER NOT NULL DEFAULT 0,
+  updated_at    INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS avatars (

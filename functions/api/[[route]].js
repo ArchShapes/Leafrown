@@ -6,29 +6,38 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_IMAGE_CHARS = 900000;
 const MAX_AVATAR_CHARS = 400000;
 const USERNAME_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_ACCOUNTS_PER_IP = 3;
+const SVG_STRIKE_LIMIT = 3;
+const SVG_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const USERNAME_OK_SERVER = /^[a-z0-9_]{3,20}$/;
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 // Cloudflare Workers rejects PBKDF2 above 100000 rounds.
 const PBKDF2_ROUNDS = 100000;
 const textEncoder = new TextEncoder();
 
-// Names may not contain these words, in any letter case.
-const BLOCKED_WORDS = [
-  "fuck",
-  "shit",
-  "bitch",
-  "cunt",
-  "asshole",
-  "bastard",
-  "dick",
-  "pussy",
-  "whore",
-  "slut",
-  "nigger",
-  "nigga",
-  "faggot",
-  "retard",
-  "rape",
-  "porn",
-  "leafrown",
+// Swear words. The server refuses these in names, posts, comments and feedback.
+const PROFANITY_WORDS = new Set([
+  "fuck","fucked","fucker","fucking","motherfucker","motherfuckers","fucktard","clusterfuck",
+  "shit","shitty","bullshit","shithead","dipshit","horseshit",
+  "bitch","bitches","bitchy","asshole","assholes","bastard","bastards","damn","damned","goddamn","goddamned",
+  "hell","cunt","cunts","whore","whores","slut","sluts","dick","dicks","cock","cocks",
+  "pussy","nigger","niggers","nigga","niggas","faggot","faggots","ass","arse","porn","dildo",
+  "wanker","twat","prick","bollocks","dumbass","jackass","smartass","skank",
+  "retard","retarded","rape","rapist","pedophile","pedo","tranny","dyke","kike","spic","chink","gook",
+  "hoe","hoes",
+]);
+// Long swear words hidden with spaces or symbols, like "f u c k".
+const PROFANITY_SQUISHED = ["fuck","shit","bitch","cunt","nigger","nigga","faggot","motherfucker"];
+
+/* Names nobody else may use: staff words and well-known brand names.
+   Short words (meta, mod) must match the whole name. Longer words may
+   not hide inside a name either, so "notdiscord" is blocked too. */
+const RESERVED_WORDS = [
+  "admin","administrator","staff","moderator","mod","owner","support","official","system","leafrown","helpdesk",
+  "google","facebook","instagram","whatsapp","meta","twitter","youtube","tiktok","discord","slack","zoom",
+  "apple","samsung","microsoft","amazon","netflix","spotify","disney","nike","adidas","cocacola","pepsi",
+  "mcdonalds","starbucks","playstation","nintendo","lego","pokemon","marvel","pixar","ebay","walmart",
 ];
 
 // Accounts that show the Staff badge.
@@ -61,16 +70,165 @@ function nameIsReserved(value, self = null) {
   return false;
 }
 
-function isBlocked(text) {
-  const low = String(text || "").toLowerCase();
-  return BLOCKED_WORDS.some((word) => low.includes(word));
-}
-
 function isStaff(fields) {
   return (
     STAFF_NAMES.includes(String(fields.username || "").toLowerCase()) ||
     STAFF_NAMES.includes(String(fields.name || "").toLowerCase())
   );
+}
+
+// Same squish, plus number and symbol stand-ins: 0=o, 1=i, 3=e, 4=a, 5=s, 7=t, @=a, $=s.
+function squishLeet(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/4/g, "a")
+    .replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function squishedUsesWord(squished, word) {
+  const w = squishLeet(word);
+  if (!squished || !w) return false;
+  if (squished === w) return true;
+  const trimmed = squished.replace(/^[0-9]+/, "").replace(/[0-9]+$/, "");
+  if (trimmed === w) return true;
+  return w.length >= 5 && squished.includes(w);
+}
+
+/* Reserved check for a new username or display name. Returns an error
+   text, or "" when the name is free to use. Staff may keep their own
+   staff name; nobody may take a reserved word. */
+function reservedNameError(value, self = null) {
+  const squished = squishLeet(value);
+  if (!squished) return "";
+  const low = String(value || "").trim().toLowerCase();
+  const selfStaff = self && isStaff({ username: self.username, name: self.name });
+  for (const staff of STAFF_NAMES) {
+    if (squishedUsesWord(squished, staff)) {
+      if (selfStaff && (String(self.username || "").toLowerCase() === low || String(self.name || "").toLowerCase() === low)) return "";
+      if (selfStaff && squished === squishLeet(staff)) return "";
+      return "That name is for Leafrown staff. Pick a different name.";
+    }
+  }
+  for (const word of RESERVED_WORDS) {
+    if (squishedUsesWord(squished, word)) return "That name is not allowed. Pick a different name.";
+  }
+  return "";
+}
+
+function hasProfanity(text) {
+  const raw = String(text || "");
+  if (!raw) return false;
+  const tokens = raw.toLowerCase().split(/[^a-z0-9@$]+/).filter(Boolean);
+  for (const token of tokens) {
+    const key = token.replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
+      .replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s");
+    if (PROFANITY_WORDS.has(key)) return true;
+  }
+  const squished = raw.toLowerCase().replace(/[^a-z]/g,
+    (ch) => ({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t" }[ch] || ch));
+  // Rebuild with numbers mapped, for words split with spaces.
+  const mapped = raw.toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
+    .replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s")
+    .replace(/[^a-z]/g, "");
+  return PROFANITY_SQUISHED.some((word) => mapped.includes(word));
+}
+
+function usernameProblem(value) {
+  const wanted = String(value || "").trim().toLowerCase();
+  if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers or underscores.";
+  if (hasProfanity(wanted)) return "That username has a swear word. Pick a different one.";
+  return "";
+}
+
+function displayNameProblem(value, self = null) {
+  const name = String(value || "").trim().replace(/\0/g, "");
+  if (!name) return "";
+  if (name.length < 3 || name.length > 20) return "The display name must be 3 to 20 characters.";
+  if (/[\u0000-\u001f\u007f]/.test(name)) return "The display name has bad characters.";
+  if (hasProfanity(name)) return "That display name has a swear word. Pick a different one.";
+  return reservedNameError(name, self);
+}
+
+function cleanText(value) {
+  return String(value || "").replace(/\0/g, "");
+}
+
+/* ---------- uploads: proof that a photo is really a photo ---------- */
+
+/* Returns "svg", "bad", or "" when the data URL is a real JPG, PNG,
+   WebP or GIF. The type word at the front is not trusted: the first
+   bytes must match the type, and SVG or HTML never pass. */
+function imageDataProblem(value) {
+  const raw = String(value || "");
+  if (!raw.startsWith("data:")) return "bad";
+  const comma = raw.indexOf(",");
+  if (comma < 0) return "bad";
+  const head = raw.slice(0, comma).toLowerCase();
+  const mime = head.slice(5).split(";")[0].trim();
+  if (mime.includes("svg") || mime.includes("html") || mime.includes("xml") || mime.includes("script")) return "svg";
+  if (!ALLOWED_IMAGE_TYPES.has(mime)) return "bad";
+  if (!head.includes(";base64")) return "bad";
+  let headBytes;
+  try {
+    const chunk = raw.slice(comma + 1, comma + 97).replace(/\s+/g, "");
+    headBytes = Uint8Array.from(atob(chunk), (c) => c.charCodeAt(0));
+  } catch (err) {
+    return "bad";
+  }
+  const starts = (bytes) => bytes.every((b, i) => headBytes[i] === b);
+  if (mime === "image/jpeg" && starts([0xff, 0xd8, 0xff])) return "";
+  if (mime === "image/png" && starts([0x89, 0x50, 0x4e, 0x47])) return "";
+  if (mime === "image/gif" && starts([0x47, 0x49, 0x46, 0x38])) return "";
+  if (mime === "image/webp" && starts([0x52, 0x49, 0x46, 0x46]) && headBytes[8] === 0x57 && headBytes[9] === 0x45 && headBytes[10] === 0x42 && headBytes[11] === 0x50) return "";
+  // A text file dressed as a photo: SVG and HTML start with "<".
+  if (headBytes[0] === 0x3c) return "svg";
+  return "bad";
+}
+
+function clientIp(request) {
+  const cf = request.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  const forwarded = request.headers.get("x-forwarded-for") || "";
+  const first = forwarded.split(",")[0].trim();
+  return first || null;
+}
+
+async function sha256ForIp(text) { return sha256Hex(text); }
+
+/* One SVG try is one strike. Three strikes in a day set a one-day
+   timeout. Returns the timeout end time, or null. */
+async function recordSvgAttempt(env, user) {
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    "SELECT svg_strikes AS strikes, svg_window_start AS windowStart, timed_out_until AS timedOutUntil FROM users WHERE id = ?"
+  ).bind(user.id).first();
+  if (row && row.timedOutUntil && row.timedOutUntil > now) return row.timedOutUntil;
+  let strikes = 1;
+  let windowStart = now;
+  if (row && row.windowStart && now - row.windowStart < DAY_MS) {
+    strikes = (row.strikes || 0) + 1;
+    windowStart = row.windowStart;
+  }
+  let timedOutUntil = null;
+  if (strikes >= SVG_STRIKE_LIMIT) {
+    timedOutUntil = now + SVG_TIMEOUT_MS;
+    strikes = 0;
+  }
+  await env.DB.prepare("UPDATE users SET svg_strikes = ?, svg_window_start = ?, timed_out_until = ? WHERE id = ?")
+    .bind(strikes, windowStart, timedOutUntil, user.id).run();
+  return timedOutUntil;
+}
+
+async function svgReject(env, user) {
+  const until = await recordSvgAttempt(env, user);
+  if (until) return fail("You tried to upload SVG files too many times. You are timed out for 1 day.", 403);
+  return fail("SVG files are not allowed. Use JPG, PNG, WebP or GIF.", 400);
+}
+
+function imageFail(problem) {
+  if (problem === "svg") return "svg";
+  return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
 }
 
 /* ---------- small helpers ---------- */
@@ -81,6 +239,9 @@ function json(body, status = 200, headers = {}) {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
       ...headers,
     },
   });
@@ -171,7 +332,7 @@ async function currentUser(request, env) {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
             u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
-            u.banned_at AS bannedAt
+            u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN avatars a ON a.user_id = u.id
@@ -184,6 +345,15 @@ async function currentUser(request, env) {
     await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.id).run().catch(() => {});
     return null;
   }
+  if (row.timedOutUntil && row.timedOutUntil > Date.now()) {
+    return {
+      id: row.id, username: row.username, name: row.name, bio: row.bio,
+      pronouns: row.pronouns || "", createdAt: row.createdAt,
+      usernameChangedAt: row.usernameChangedAt || null,
+      avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+      staff: isStaff(row), banned: false, timedOutUntil: row.timedOutUntil,
+    };
+  }
   return {
     id: row.id,
     username: row.username,
@@ -195,6 +365,7 @@ async function currentUser(request, env) {
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
     staff: isStaff(row),
     banned: false,
+    timedOutUntil: row.timedOutUntil || null,
   };
 }
 
@@ -232,6 +403,23 @@ async function ensureSchema(env) {
   if (!userColumns.includes("banned_at")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN banned_at INTEGER").run();
   }
+  if (!userColumns.includes("signup_ip_hash")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN signup_ip_hash TEXT").run();
+  }
+  if (!userColumns.includes("svg_strikes")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN svg_strikes INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!userColumns.includes("svg_window_start")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN svg_window_start INTEGER").run();
+  }
+  if (!userColumns.includes("timed_out_until")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN timed_out_until INTEGER").run();
+  }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS signup_ips (
+       ip_hash TEXT PRIMARY KEY, account_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+     )`
+  ).run();
 
   const postColumns = await columnsFor("posts");
   if (!postColumns.includes("tags")) {
@@ -564,11 +752,28 @@ async function signup(request, env) {
   const body = await readJson(request);
   if (!body) return fail("Send the account details.");
   const username = String(body.username || "").trim().toLowerCase();
-  const name = String(body.name || "").trim().slice(0, 40);
+  const name = cleanText(String(body.name || "")).trim();
   const password = String(body.password || "");
 
-  /* Username, name and password rules are checked in the browser. The
-     server only proves the name is still free. */
+  /* The server checks the names. A person cannot skip these rules. */
+  const userProblem = usernameProblem(username);
+  if (userProblem) return fail(userProblem);
+  if (!password || password.length < 6) return fail("Use a password with at least 6 characters.");
+  if (name) {
+    const nameProblem = displayNameProblem(name, null);
+    if (nameProblem) return fail(nameProblem);
+  } else {
+    const reservedDefault = reservedNameError(username, null);
+    if (reservedDefault) return fail(reservedDefault);
+  }
+  const ip = clientIp(request);
+  const ipHash = ip ? await sha256ForIp(ip) : null;
+  if (ipHash) {
+    const ipRow = await env.DB.prepare("SELECT account_count AS n FROM signup_ips WHERE ip_hash = ?").bind(ipHash).first();
+    const sameIp = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE signup_ip_hash = ?").bind(ipHash).first();
+    const total = Math.max((ipRow && ipRow.n) || 0, (sameIp && sameIp.n) || 0);
+    if (total >= MAX_ACCOUNTS_PER_IP) return fail("This network already has 3 accounts. Sign in to one of them.", 403);
+  }
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
   if (exists) return fail("That username is taken.", 409);
@@ -577,10 +782,16 @@ async function signup(request, env) {
   const createdAt = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO users (id, username, name, bio, password_hash, created_at) VALUES (?, ?, ?, '', ?, ?)"
+      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash) VALUES (?, ?, ?, '', ?, ?, ?)"
     )
-      .bind(id, username, name || username, await hashPassword(password), createdAt)
+      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash)
       .run();
+    if (ipHash) {
+      await env.DB.prepare(
+        `INSERT INTO signup_ips (ip_hash, account_count, updated_at) VALUES (?, 1, ?)
+         ON CONFLICT(ip_hash) DO UPDATE SET account_count = account_count + 1, updated_at = excluded.updated_at`
+      ).bind(ipHash, createdAt).run().catch(() => {});
+    }
   } catch (err) {
     console.error("signup insert failed", err && err.message, err && err.cause);
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
@@ -612,7 +823,7 @@ async function signin(request, env) {
 
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
-            u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt,
+            u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil,
             (a.user_id IS NOT NULL) AS hasAvatar
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
       WHERE u.username = ?`
@@ -624,6 +835,7 @@ async function signin(request, env) {
     return fail("The username or password is not correct.", 401);
   }
   if (row.bannedAt) return fail("This account has been banned.", 403);
+  if (row.timedOutUntil && row.timedOutUntil > Date.now()) return fail("This account is timed out for 1 day. Try again later.", 403);
 
   const cookie = await startSession(request, env, row.id);
   const user = {
@@ -652,18 +864,22 @@ async function updateMe(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the new details.");
 
-  const name = String(body.name ?? user.name).trim().slice(0, 40) || user.username;
-  const bio = String(body.bio ?? user.bio).trim().slice(0, 160);
+  const name = cleanText(String(body.name ?? user.name)).trim().slice(0, 20) || user.username;
+  const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
-  /* Name and pronoun word rules are checked in the browser. */
+  if (hasProfanity(bio)) return fail("Your bio has a swear word. Take it out first.");
+  const nameProblem = displayNameProblem(name, user);
+  if (nameProblem) return fail(nameProblem);
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
   if (body.username !== undefined && String(body.username).trim().toLowerCase() !== user.username) {
     const wanted = String(body.username || "").trim().toLowerCase();
-    /* Username format and staff-word rules are checked in the browser. The
-       one-week wait and the taken check stay here: they need server proof. */
+    const newUserProblem = usernameProblem(wanted);
+    if (newUserProblem) return fail(newUserProblem);
+    const reservedUser = reservedNameError(wanted, user);
+    if (reservedUser) return fail(reservedUser);
     if (usernameChangedAt) {
       const wait = usernameChangedAt + USERNAME_CHANGE_MS - Date.now();
       if (wait > 0) {
@@ -688,6 +904,9 @@ async function updateMe(request, env, user) {
     } else {
       const image = String(body.avatar);
       if (image.length > MAX_AVATAR_CHARS) return fail("That photo is too large. Use a smaller one.", 413);
+      const imgProblem = imageDataProblem(image);
+      if (imgProblem === "svg") return await svgReject(env, user);
+      if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
       await env.DB.prepare(
         `INSERT INTO avatars (user_id, image, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
@@ -711,11 +930,18 @@ async function updateMe(request, env, user) {
 async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
-  const caption = String(body.caption || "").trim().slice(0, 10000);
+  const caption = cleanText(String(body.caption || "")).trim().slice(0, 10000);
+  if (hasProfanity(caption)) return fail("Your post has a swear word. Take it out first.");
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
-    ? body.gifDataUrl : null;
+    ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
+  if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
+  if (gifDataUrl) {
+    const gifProblem = imageDataProblem(gifDataUrl);
+    if (gifProblem === "svg") return await svgReject(env, user);
+    if (gifProblem) return fail("Use a real GIF photo.", 400);
+  }
   const rawImages = Array.isArray(body.images) ? body.images : (typeof body.image === "string" && body.image ? [body.image] : []);
   const images = rawImages.filter((x) => typeof x === "string" && x).slice(0, 7);
   const image = images.length ? images[0] : null;
@@ -736,6 +962,9 @@ async function createPost(request, env, user) {
      ceilings stay here, so a bad upload still cannot flood storage. */
   for (const one of images) {
     if (one.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
+    const imgProblem = imageDataProblem(one);
+    if (imgProblem === "svg") return await svgReject(env, user);
+    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
   }
 
   const id = crypto.randomUUID();
@@ -982,15 +1211,33 @@ function dataUrlResponse(image) {
   const comma = row.image.indexOf(",");
   if (comma < 0) return new Response("Not found", { status: 404 });
   const type = /^data:([^;,]+)/.exec(row.image.slice(0, comma));
+  const mime = type ? type[1].toLowerCase() : "";
+  /* Old uploads that are SVG or HTML never serve again. */
+  if (!ALLOWED_IMAGE_TYPES.has(mime)) return new Response("Not found", { status: 404 });
   let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
   if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  /* First bytes must match the type word. */
+  const starts = (arr) => arr.every((b, i) => bytes[i] === b);
+  let ok = false;
+  if (mime === "image/jpeg") ok = starts([0xff, 0xd8, 0xff]);
+  if (mime === "image/png") ok = starts([0x89, 0x50, 0x4e, 0x47]);
+  if (mime === "image/gif") ok = starts([0x47, 0x49, 0x46, 0x38]);
+  if (mime === "image/webp") ok = starts([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  if (!ok) return new Response("Not found", { status: 404 });
   return new Response(bytes, {
     headers: {
-      "content-type": type ? type[1] : "image/jpeg",
+      "content-type": mime,
       "cache-control": "private, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "content-disposition": "inline",
     },
   });
+}
+
+function timedOutFail(user) {
+  return fail("You are timed out for 1 day. Try again later.", 403);
 }
 
 /* A person can like a post or dislike it, not both. */
@@ -1173,7 +1420,8 @@ async function reportList(env) {
 
 async function addComment(request, env, user, postId) {
   const body = await readJson(request);
-  const text = String(body?.text || "").trim().slice(0, 500);
+  const text = cleanText(String(body?.text || "")).trim().slice(0, 500);
+  if (hasProfanity(text)) return fail("Your comment has a swear word. Take it out first.");
   const gifUrl = safeGifUrl(body?.gifUrl);
 
   const post = await env.DB.prepare(
@@ -1258,9 +1506,15 @@ async function feedbackImage(env, id) {
 
 async function sendFeedback(request, env, user) {
   const body = await readJson(request);
-  const text = String(body?.text || "").trim().slice(0, 10000);
+  const text = cleanText(String(body?.text || "")).trim().slice(0, 10000);
+  if (hasProfanity(text)) return fail("Your feedback has a swear word. Take it out first.");
   const image = typeof body?.image === "string" && body.image ? body.image : null;
   if (image && image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
+  if (image) {
+    const imgProblem = imageDataProblem(image);
+    if (imgProblem === "svg") return await svgReject(env, user);
+    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
+  }
 
   const fid = crypto.randomUUID();
   const useMedia = !!(await ensureMedia(env));
@@ -1623,11 +1877,42 @@ export async function onRequest(context) {
   try {
     await ensureSchema(env);
 
+    /* Writes must come from this site. A form on another site cannot
+       make them, because the browser will not send this check. */
+    if (!["GET", "HEAD"].includes(method)) {
+      const origin = request.headers.get("Origin");
+      const referer = request.headers.get("Referer");
+      const host = new URL(request.url).host;
+      const check = origin || referer;
+      let sameSite = false;
+      if (check) {
+        try { sameSite = new URL(check).host === host; } catch (err) { sameSite = false; }
+      }
+      const secFetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase();
+      if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") sameSite = false;
+      if (!sameSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") {
+        // No Origin and no Referer (some tools): still need a session cookie check below.
+        // A normal browser write always sends Origin, so block cross-site here.
+        if (origin || referer) return fail("That request was blocked.", 403);
+        if (!readCookie(request, SESSION_COOKIE) && path.startsWith("/signup") === false && path !== "/signin") {
+          return fail("That request was blocked.", 403);
+        }
+        if (path !== "/signup" && path !== "/signin" && path !== "/signout" && !readCookie(request, SESSION_COOKIE)) {
+          return fail("That request was blocked.", 403);
+        }
+      }
+    }
+
     if (path === "/signup" && method === "POST") return await signup(request, env);
     if (path === "/signin" && method === "POST") return await signin(request, env);
     if (path === "/signout" && method === "POST") return await signout(request, env);
 
     const user = await currentUser(request, env);
+
+    /* A timed-out person can still read, but cannot write. */
+    if (user && user.timedOutUntil && user.timedOutUntil > Date.now() && !["GET", "HEAD"].includes(method)) {
+      if (path !== "/signout") return timedOutFail(user);
+    }
 
     if (path === "/state" && method === "GET") {
       if (!user) {

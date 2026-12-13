@@ -2,7 +2,7 @@
 // Discord reads the meta tags on this address. Browser visitors go to the app.
 /* global Response */
 
-const EMBED_COLOR = "#4174B3";
+const EMBED_COLOR = "#808080";
 
 function escHtml(value) {
   return String(value ?? "")
@@ -21,7 +21,7 @@ function embedPage({ title, description, image, appUrl }) {
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:url" content="${escHtml(appUrl)}" />`,
-    `<meta name="theme-color" content="#4174B3" />`,
+    `<meta name="theme-color" content="#808080" />`,
     `<meta name="twitter:title" content="${t}" />`,
     `<meta name="twitter:description" content="${d}" />`,
   ];
@@ -42,7 +42,7 @@ function embedPage({ title, description, image, appUrl }) {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${t}</title>
 ${metas.join("\n")}
-<style>body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5}</style>
+<style>body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;background:#808080;color:#fff}a{color:#fff}</style>
 </head>
 <body>
 <h1>${t}</h1>
@@ -67,6 +67,8 @@ export async function onRequest(context) {
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "public, max-age=300",
+        "x-frame-options": "DENY",
+        "x-content-type-options": "nosniff",
       },
     });
 
