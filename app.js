@@ -465,6 +465,18 @@ function censoredTextEl(tag, cls, text) {
   return el(tag, { class: cls }, ...censoredNodes(text));
 }
 
+/* The same hide, for plain text. Posts show the word list in the app,
+   and the embed hides it too, so they agree. */
+function censoredPlainText(text) {
+  if (!text) return "";
+  return String(text).split(/(\s+)/).map((part) => {
+    if (!part) return part;
+    const m = part.match(/^([^\p{L}\p{N}@$]*)([\p{L}\p{N}@$]+)([^\p{L}\p{N}@$]*)$/u);
+    if (m && isSwearWord(m[2])) return m[1] + "*".repeat(m[2].length) + m[3];
+    return part;
+  }).join("");
+}
+
 /* Client-side checks. These answer at once in the browser. The server keeps
    only proof checks it must do: sign-in, bans, ownership and username waits. */
 const USERNAME_OK = /^[a-z0-9._]{3,20}$/;
