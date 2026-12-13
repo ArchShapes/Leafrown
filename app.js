@@ -3,6 +3,7 @@
 
 const EMPTY_DATA = {
   user: null,
+  discussions: [],
   users: [],
   posts: [],
   comments: [],
@@ -892,6 +893,8 @@ function route() {
   if (name === "search") return { name: "search" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
+  if (name === "discussion" && rest) return { name: "discussion", handle: decodeURIComponent(rest) };
+  if (name === "discussions") return { name: "discussions" };
   return { name: "home" };
 }
 
@@ -1813,6 +1816,8 @@ function postCard(post, viewer, alwaysOpen = false) {
   const commentCount = comments.filter((c) => !c.parentId).length;
   const showComments = alwaysOpen; // elsewhere comments open in a box
 
+  const postDiscussion = post.discussionId ? discussionById(post.discussionId) : null;
+
   const card = el("article", { class: "post" + (brand ? " post-brand" : "") + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
   const headFace = el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username, title: author.username }, avatar(author));
@@ -1830,7 +1835,10 @@ function postCard(post, viewer, alwaysOpen = false) {
         el(
           "div",
           { class: "sub", title: fullDate(post.createdAt) },
-          "@" + author.username + " · " + timeAgo(post.createdAt)
+          "@" + author.username + " · " + timeAgo(post.createdAt),
+          postDiscussion
+            ? el("a", { class: "post-discussion", href: discussionHref(postDiscussion), title: "Discussion: " + (postDiscussion.name || postDiscussion.handle), text: " · in " + (postDiscussion.name || postDiscussion.handle) })
+            : null
         )
       )
     )
@@ -2136,7 +2144,7 @@ function openCommentsModal(postId) {
     const keep = scroller.scrollTop;
     list.replaceChildren();
     if (top.length) {
-      for (const comment of top) list.append(commentThread(post, comment, all));
+      for (const comment of top) list.append(sort === "new" ? commentItem(comment, post) : commentThread(post, comment, all));
     } else {
       list.append(el("div", { class: "comments-empty", text: "No comments yet. Be the first." }));
     }
@@ -2636,7 +2644,13 @@ function searchView(user) {
     const people = (result.people || []).filter((u) => !u.banned);
     const posts = result.posts || [];
     const comments = result.comments || [];
+    const discussionsFound = result.discussions || [];
     box.replaceChildren();
+
+    if (discussionsFound.length) {
+      box.append(el("h2", { class: "section-title", text: "Discussions" }));
+      for (const d of discussionsFound) box.append(discussionRow(d));
+    }
 
     if (people.length) {
       box.append(el("h2", { class: "section-title", text: "People" }));
@@ -2683,7 +2697,7 @@ function searchView(user) {
       data.commentDislikes = savedDislikes;
     }
 
-    if (!people.length && !posts.length && !comments.length) {
+    if (!people.length && !posts.length && !comments.length && !discussionsFound.length) {
       paintEmpty("No results for \u201c" + q + "\u201d.");
     }
   };
@@ -3053,7 +3067,7 @@ function homeView(user) {
   const feed = el("div");
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
-    const posts = rankPosts(data.posts, user).filter((post) => matchesQuery(post, query));
+    const posts = rankPosts(data.posts.filter((p) => !p.discussionId), user).filter((post) => matchesQuery(post, query));
     feed.replaceChildren(postFeed(user, posts, query));
   };
 
@@ -3097,10 +3111,7 @@ function postView(user, id) {
 
 function discussionView(user, handle) {
   const disc = discussionByHandle(handle);
-  if (!disc) {
-    setTimeout(() => { if (route().name === "discussion") reload(); }, 0);
-    return notFound("No discussion with that link.");
-  }
+  if (!disc) return notFound("No discussion with that link.");
   const posts = data.posts
     .filter((p) => p.discussionId === disc.id)
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -3581,7 +3592,8 @@ function createView(user, forDiscussion = null) {
           }
           toast("Discussion made.");
           await reload();
-          go(discussionHref({ handle: result.handle || handle }));
+          location.hash = discussionHref({ handle: result.handle || handle });
+          render();
         });
       },
     });
