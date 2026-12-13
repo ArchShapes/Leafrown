@@ -3306,3 +3306,9 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   color: var(--muted);
   opacity: 1;
 }
+
+/* The captcha sits above the error line on the sign-in form. */
+.captcha-box {
+  margin-top: 12px;
+}
+.captcha-box[hidden] { display: none; }

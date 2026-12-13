@@ -15,6 +15,10 @@ const SVG_STRIKE_LIMIT = 3;
 const SVG_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const USERNAME_OK_SERVER = /^[a-z0-9._]{3,20}$/;
+/* Cloudflare Turnstile: the captcha before sign in and sign up.
+   Both values live in the Pages project: TURNSTILE_SITE_KEY (public)
+   and TURNSTILE_SECRET. When one is missing, the check stays off. */
+const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 // Cloudflare Workers rejects PBKDF2 above 100000 rounds.
 const PBKDF2_ROUNDS = 100000;
@@ -338,6 +342,31 @@ function clientIp(request) {
 }
 
 async function sha256ForIp(text) { return sha256Hex(text); }
+
+function turnstileOn(env) {
+  return !!(env && env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY);
+}
+
+/* "" when the captcha passes. A message for the person when it fails.
+   The token is checked here, on the server, so a script cannot skip it. */
+async function captchaProblem(request, env, token) {
+  if (!turnstileOn(env)) return "";
+  const answer = String(token || "").trim();
+  if (!answer) return "Finish the captcha first, then try again.";
+  try {
+    const form = new FormData();
+    form.append("secret", String(env.TURNSTILE_SECRET));
+    form.append("response", answer);
+    const ip = clientIp(request);
+    if (ip) form.append("remoteip", ip);
+    const res = await fetch(TURNSTILE_URL, { method: "POST", body: form });
+    const out = await res.json();
+    if (out && out.success === true) return "";
+  } catch (err) {
+    console.error("turnstile check failed", err && err.message);
+  }
+  return "The captcha did not pass. Try again.";
+}
 
 /* One SVG try is one strike. Three strikes in a day set a one-day
    timeout. Returns the timeout end time, or null. */
@@ -917,6 +946,8 @@ async function buildState(env, user) {
 async function signup(request, env) {
   const body = await readJson(request);
   if (!body) return fail("Send the account details.");
+  const captcha = await captchaProblem(request, env, body.cfToken);
+  if (captcha) return fail(captcha, 400);
   const username = String(body.username || "").trim().toLowerCase();
   const name = cleanText(String(body.name || "")).trim();
   const password = String(body.password || "");
@@ -1006,6 +1037,8 @@ async function signup(request, env) {
 async function signin(request, env) {
   const body = await readJson(request);
   if (!body) return fail("Send the account details.");
+  const captcha = await captchaProblem(request, env, body.cfToken);
+  if (captcha) return fail(captcha, 400);
   const username = String(body.username || "").trim().toLowerCase();
   const password = String(body.password || "");
 
@@ -2295,6 +2328,11 @@ export async function onRequest(context) {
           return fail("That request was blocked.", 403);
         }
       }
+    }
+
+    /* The public captcha key, so the sign-in page can draw the widget. */
+    if (path === "/config" && method === "GET") {
+      return json({ turnstileSiteKey: turnstileOn(env) ? String(env.TURNSTILE_SITE_KEY) : "" });
     }
 
     if (path === "/signup" && method === "POST") return await signup(request, env);

@@ -30,6 +30,10 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let bootChecked = false; // false until the first login check ends
+let captchaKey = ""; // Turnstile site key, from /api/config
+let captchaToken = ""; // the answer the captcha widget gives
+let captchaWidget = null;
+let captchaLoading = null;
 
 /* ---------- API ---------- */
 
@@ -859,6 +863,52 @@ function route() {
 
 /* ---------- auth ---------- */
 
+/* The captcha (Cloudflare Turnstile). The server turns it on when it has
+   the keys. With no key, no box shows and the login works as before. */
+function loadCaptchaScript() {
+  if (window.turnstile) return Promise.resolve();
+  if (!captchaLoading) {
+    captchaLoading = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => resolve();
+      document.head.append(script);
+    });
+  }
+  return captchaLoading;
+}
+
+function mountCaptcha(box) {
+  captchaToken = "";
+  captchaWidget = null;
+  if (!box) return;
+  if (!captchaKey) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  loadCaptchaScript().then(() => {
+    if (!window.turnstile || !box.isConnected) return;
+    captchaWidget = window.turnstile.render(box, {
+      sitekey: captchaKey,
+      theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+      callback: (token) => { captchaToken = token; },
+      "expired-callback": () => { captchaToken = ""; },
+      "error-callback": () => { captchaToken = ""; },
+    });
+  });
+}
+
+/* A used captcha answer works once. Ask for a fresh one after each try. */
+function resetCaptcha() {
+  captchaToken = "";
+  if (window.turnstile && captchaWidget !== null) {
+    try { window.turnstile.reset(captchaWidget); } catch (err) {}
+  }
+}
+
 function authView() {
   const isIn = authMode === "in";
   const form = el("form", { class: "form", novalidate: true });
@@ -934,10 +984,12 @@ function authView() {
     )
   );
 
+  form.append(el("div", { class: "captcha-box" }));
   form.append(el("p", { class: "err", role: "alert", text: authError || "", hidden: !authError }));
 
   form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
   signupStartedAt = Date.now();
+  mountCaptcha(form.querySelector(".captcha-box"));
 
   return el(
     "div",
@@ -998,8 +1050,9 @@ async function submitAuth(form, isIn) {
     return fail("Type your username.");
   }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
+  if (captchaKey && !captchaToken) return fail("Finish the captcha first, then try again.");
 
-  const body = { username, password, name };
+  const body = { username, password, name, cfToken: captchaToken };
   if (!isIn) {
     body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
     body.startedMs = signupStartedAt;
@@ -1008,6 +1061,7 @@ async function submitAuth(form, isIn) {
     await api(isIn ? "/signin" : "/signup", { method: "POST", body });
     await refresh();
   } catch (err) {
+    resetCaptcha();
     return fail(err.message);
   }
 
@@ -4695,6 +4749,14 @@ async function boot() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   bootChecked = false;
+  /* The captcha key is public. A failed load only means no captcha box. */
+  try {
+    const answer = await fetch("/api/config", { headers: { accept: "application/json" } });
+    const config = await answer.json();
+    captchaKey = String((config && config.turnstileSiteKey) || "");
+  } catch (err) {
+    captchaKey = "";
+  }
   try {
     /* Only the loading circle shows until the login check ends. */
     await waitForFonts();
