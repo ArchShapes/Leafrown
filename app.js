@@ -1519,6 +1519,19 @@ function postLink(postId) {
 
 /* Link to a post page, with where you came from. The post page reads it
    and shows the right Back link. */
+/* The source for the page we are on now. "" falls back to plain Home. */
+function currentSource() {
+  const name = route().name;
+  if (name === "global") return "global";
+  if (name === "home") return "home";
+  if (name === "discussions") return "discussions";
+  if (name === "discussion") return "discussion";
+  if (name === "profile") return "profile";
+  if (name === "search") return "search";
+  if (name === "notifications") return "notifications";
+  return "";
+}
+
 function postHref(postId, source, extra = "") {
   const base = "#/post/" + encodeURIComponent(postId);
   const params = [];
