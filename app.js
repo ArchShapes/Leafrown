@@ -3297,7 +3297,7 @@ function createView(user) {
       { class: "post-options" },
       checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
       checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
-      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Followers only can comment"),
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Only followers can comment"),
       String(user.username || "").toLowerCase() === "archshapes"
         ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown")
         : null
