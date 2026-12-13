@@ -893,6 +893,8 @@ function mountCaptcha(box) {
     if (!window.turnstile || !box.isConnected) return;
     captchaWidget = window.turnstile.render(box, {
       sitekey: captchaKey,
+      /* Full width, like the Sign in button under it. */
+      size: "flexible",
       theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
       callback: (token) => { captchaToken = token; },
       "expired-callback": () => { captchaToken = ""; },

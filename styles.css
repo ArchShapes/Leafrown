@@ -3335,8 +3335,12 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   opacity: 1;
 }
 
-/* The captcha sits above the error line on the sign-in form. */
+/* The captcha sits above the error line on the sign-in form. It is as wide
+   as the Sign in button, and its box is in the middle. */
 .captcha-box {
   margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  width: 100%;
 }
 .captcha-box[hidden] { display: none; }
