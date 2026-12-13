@@ -1785,7 +1785,7 @@ function postCard(post, viewer, alwaysOpen = false) {
   const commentCount = comments.filter((c) => !c.parentId).length;
   const showComments = alwaysOpen; // elsewhere comments open in a box
 
-  const card = el("article", { class: "post" + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
+  const card = el("article", { class: "post" + (brand ? " post-brand" : "") + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
   const headFace = brand
     ? el(
@@ -3048,7 +3048,7 @@ function profileView(viewer, username) {
   if (!user) return notFound("No account with that name.");
 
   const own = user.id === viewer.id;
-  const posts = data.posts.filter((p) => p.userId === user.id).sort((a, b) => b.createdAt - a.createdAt);
+  const posts = data.posts.filter((p) => p.userId === user.id && !p.asBrand).sort((a, b) => b.createdAt - a.createdAt);
   const joined = new Date(user.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const follow = followingInfo(user.id);
   const friendCount = (data.friends || []).filter((f) => f.status === "accepted" && (f.fromId === user.id || f.toId === user.id)).length;

@@ -3400,3 +3400,9 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Leafrown posts have the same orange outline as a highlighted comment. */
+.post.post-brand {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
