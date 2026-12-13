@@ -4246,9 +4246,9 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
-  if (user.staff && (current.name === "dms" || current.name === "dm")) {
-    dmConversations(true).then(() => render()).catch(() => {});
-  }
+  /* The DM pages load their own chats. Do not re-render here after that load:
+     a re-render would start the load again, and the page would flash and
+     never let you tap a person or the search box. */
 }
 
 document.addEventListener("paste", pasteImage);
