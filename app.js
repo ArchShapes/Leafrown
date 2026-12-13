@@ -34,6 +34,7 @@ let captchaKey = ""; // Turnstile site key, from /api/config
 let captchaToken = ""; // the answer the captcha widget gives
 let captchaWidget = null;
 let captchaLoading = null;
+let captchaPending = null; // while Cloudflare checks, the Sign in click waits here
 
 /* ---------- API ---------- */
 
@@ -869,8 +870,11 @@ function route() {
 
 /* ---------- auth ---------- */
 
-/* The captcha (Cloudflare Turnstile). The server turns it on when it has
-   the keys. With no key, no box shows and the login works as before. */
+/* The captcha (Cloudflare Turnstile), drawn by Leafrown. The widget on the
+   server side is set to run with no box at all. This code makes our own
+   box, in the app's style, and starts the real Cloudflare check when the
+   person taps it. The answer still comes from Cloudflare, and the server
+   still checks it. With no key, no box shows and the login works as before. */
 function loadCaptchaScript() {
   if (window.turnstile) return Promise.resolve();
   if (!captchaLoading) {
@@ -886,27 +890,110 @@ function loadCaptchaScript() {
   return captchaLoading;
 }
 
+function captchaPaint(box) {
+  const check = box.querySelector(".captcha-check");
+  const label = box.querySelector(".captcha-label");
+  const mark = box.querySelector(".captcha-mark");
+  if (!check || !label || !mark) return;
+  check.classList.toggle("busy", !!captchaPending);
+  check.classList.toggle("done", !!captchaToken && !captchaPending);
+  check.setAttribute("aria-checked", captchaToken && !captchaPending ? "true" : "false");
+  check.setAttribute("aria-label", captchaToken && !captchaPending ? "Captcha passed" : "Confirm you are human");
+  label.textContent = captchaPending ? "Checking you are human..." : captchaToken ? "You are human" : "Confirm you are human";
+  mark.textContent = captchaToken && !captchaPending ? "\u2713" : "";
+}
+
 function mountCaptcha(box) {
   captchaToken = "";
   captchaWidget = null;
+  captchaPending = null;
   if (!box) return;
   if (!captchaKey) {
     box.hidden = true;
     return;
   }
   box.hidden = false;
+  box.replaceChildren(
+    el(
+      "button",
+      {
+        class: "captcha-check",
+        type: "button",
+        "aria-checked": "false",
+        "aria-label": "Confirm you are human",
+        title: "Confirm you are human",
+        onclick: () => runCaptcha(box),
+      },
+      el("span", { class: "captcha-mark", "aria-hidden": "true" })
+    ),
+    el("span", { class: "captcha-label", text: "Confirm you are human" }),
+    el("span", { class: "captcha-note", text: "Protected by Cloudflare" })
+  );
+  captchaPaint(box);
   loadCaptchaScript().then(() => {
     if (!window.turnstile || !box.isConnected) return;
     captchaWidget = window.turnstile.render(box, {
       sitekey: captchaKey,
-      /* Full width, like the Sign in button under it. */
+      /* This widget runs with no box. Our own box above does the talking.
+         The run waits for a tap (execution: "execute"), and we start it
+         from runCaptcha(). The token comes back through the callback. */
+      execution: "execute",
+      appearance: "interaction-only",
       size: "flexible",
       theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-      callback: (token) => { captchaToken = token; },
-      "expired-callback": () => { captchaToken = ""; },
-      "error-callback": () => { captchaToken = ""; },
+      callback: (token) => {
+        captchaToken = token || "";
+        const pending = captchaPending;
+        captchaPending = null;
+        captchaPaint(box);
+        if (pending) pending.resolve(!!captchaToken);
+      },
+      "expired-callback": () => {
+        captchaToken = "";
+        const pending = captchaPending;
+        captchaPending = null;
+        captchaPaint(box);
+        if (pending) pending.resolve(false);
+      },
+      "error-callback": () => {
+        captchaToken = "";
+        const pending = captchaPending;
+        captchaPending = null;
+        captchaPaint(box);
+        if (pending) pending.resolve(false);
+      },
     });
   });
+}
+
+/* Starts the real check. Resolves true when Cloudflare passes the person.
+   When the box is tapped with no submit waiting, it just fills the token. */
+function runCaptcha(box) {
+  if (!captchaKey) return Promise.resolve(true);
+  if (captchaToken) return Promise.resolve(true);
+  if (captchaPending) return captchaPending.promise;
+  let settle;
+  const promise = new Promise((resolve) => { settle = resolve; });
+  captchaPending = { promise, resolve: settle };
+  captchaPaint(box);
+  loadCaptchaScript().then(() => {
+    if (!window.turnstile || captchaWidget === null) {
+      const pending = captchaPending;
+      captchaPending = null;
+      captchaPaint(box);
+      if (pending) pending.resolve(false);
+      return;
+    }
+    try {
+      window.turnstile.execute(captchaWidget);
+    } catch (err) {
+      const pending = captchaPending;
+      captchaPending = null;
+      captchaPaint(box);
+      if (pending) pending.resolve(false);
+    }
+  });
+  return promise;
 }
 
 /* A used captcha answer works once. Ask for a fresh one after each try. */
@@ -915,6 +1002,13 @@ function resetCaptcha() {
   if (window.turnstile && captchaWidget !== null) {
     try { window.turnstile.reset(captchaWidget); } catch (err) {}
   }
+  const box = document.querySelector(".captcha-box");
+  if (box) captchaPaint(box);
+}
+
+/* The captcha box, in the app's style. The real check runs behind it. */
+function captchaBox() {
+  return el("div", { class: "captcha-box", hidden: !captchaKey });
 }
 
 function authView() {
@@ -992,7 +1086,7 @@ function authView() {
     )
   );
 
-  form.append(el("div", { class: "captcha-box" }));
+  form.append(captchaBox());
   form.append(el("p", { class: "err", role: "alert", text: authError || "", hidden: !authError }));
 
   form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
@@ -1058,7 +1152,10 @@ async function submitAuth(form, isIn) {
     return fail("Type your username.");
   }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
-  if (captchaKey && !captchaToken) return fail("Finish the captcha first, then try again.");
+  if (captchaKey && !captchaToken) {
+    const passed = await runCaptcha(form.querySelector(".captcha-box"));
+    if (!passed) return fail("Finish the captcha first, then try again.");
+  }
 
   const body = { username, password, name, cfToken: captchaToken };
   if (!isIn) {

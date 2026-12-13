@@ -3340,22 +3340,61 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .captcha-box {
   margin-top: 12px;
   display: flex;
-  justify-content: center;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-}
-.captcha-box[hidden] { display: none; }
-/* Turnstile draws its own box inside this one. We cannot change the words
-   or the picture inside it, but we can make the box around it look like
-   Leafrown: white paper, a soft edge, and the same rounded corners as the
-   text boxes. The box stays full width, like the Sign in button. */
-.captcha-box {
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  min-height: 65px;
 }
-.captcha-box iframe {
+.captcha-box[hidden] { display: none; }
+/* Our own captcha box, in the app's style. The real Cloudflare widget runs
+   behind it with no box of its own, so nothing here is drawn by Cloudflare.
+   The check square is flat, like the settings tick boxes. */
+.captcha-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.captcha-check:hover { border-color: var(--accent); }
+.captcha-check.done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.captcha-check.busy { border-color: var(--accent); cursor: wait; }
+.captcha-check.busy .captcha-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: captcha-spin 0.7s linear infinite;
+}
+@keyframes captcha-spin { to { transform: rotate(360deg); } }
+.captcha-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+.captcha-note {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
 }
