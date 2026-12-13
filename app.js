@@ -3749,18 +3749,19 @@ function dmView(user) {
           );
         }
       }
-      paintPeople("");
+      paintPeople(currentQuery);
     } catch (err) {
       list.replaceChildren();
       list.append(el("div", { class: "empty" }, el("p", { text: err.message || "Could not load chats." })));
     }
   };
 
+  let currentQuery = "";
   wrap.append(searchField("Search people by name or @username", "", (event) => {
-    const query = event.currentTarget.value.trim().toLowerCase();
+    currentQuery = event.currentTarget.value.trim().toLowerCase();
     const keep = list.querySelectorAll(".dm-row, .section-title, .empty");
     keep.forEach((node) => node.remove());
-    paintPeople(query);
+    paintPeople(currentQuery);
   }));
   paint();
   return wrap;
@@ -3773,6 +3774,22 @@ function dmThreadView(user, otherId) {
   wrap.append(box);
   box.append(el("p", { class: "notice", text: "Loading..." }));
 
+  let listEl = null;
+
+  const bubble = (message) => {
+    const mine = message.senderId === user.id;
+    return el(
+      "div",
+      { class: "dm-msg" + (mine ? " mine" : "") },
+      message.body
+        ? richTextEl("p", "dm-msg-text", message.body, message.senderId)
+        : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }),
+      el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
+    );
+  };
+
+  /* Build the chat once. New messages go in at the end, so the page does not
+     jump or flash while you write. */
   const paint = async () => {
     let payload;
     try {
@@ -3784,34 +3801,13 @@ function dmThreadView(user, otherId) {
     const other = payload.other || userById(otherId);
     const label = other ? other.name : "Someone";
     const at = other ? "@" + other.username : "";
-    box.replaceChildren(
-      el(
-        "div",
-        { class: "page-head dm-head" },
-        other ? avatar(other, "sm") : null,
-        el("div", null, el("h1", { text: label }), at ? el("p", { class: "sub", text: at }) : null)
-      )
-    );
 
+    listEl = el("div", { class: "dm-messages" });
     const messages = payload.messages || [];
     if (!messages.length) {
-      box.append(el("div", { class: "empty" }, el("p", { text: "No messages yet. Say hello." })));
-    } else {
-      const list = el("div", { class: "dm-messages" });
-      for (const message of messages) {
-        const mine = message.senderId === user.id;
-        list.append(
-          el(
-            "div",
-            { class: "dm-msg" + (mine ? " mine" : "") },
-            message.body ? richTextEl("p", "dm-msg-text", message.body, message.senderId) : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }),
-            el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
-          )
-        );
-      }
-      box.append(list);
+      listEl.append(el("div", { class: "empty dm-empty" }, el("p", { text: "No messages yet. Say hello." })));
     }
-
+    for (const message of messages) listEl.append(bubble(message));
 
     const form = el("form", { class: "dm-form", novalidate: true });
     const input = el("input", {
@@ -3823,30 +3819,136 @@ function dmThreadView(user, otherId) {
       autocomplete: "off",
       "aria-label": "Write a message to " + label,
     });
-    const button = el("button", { class: "btn primary icon-only", type: "submit", title: "Send", "aria-label": "Send message" }, icon("send"));
-    form.append(input, button);
+    const button = el("button", { class: "btn primary icon-only dm-send", type: "submit", title: "Send", "aria-label": "Send message" }, icon("send"));
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const text = input.value.trim();
       if (!text) return;
+      if (!listEl) return;
+
+      /* Show the message at once, then save it. No full page rebuild. */
+      const pending = bubble({ senderId: user.id, body: text, createdAt: Date.now() });
+      pending.classList.add("sending");
+      const empty = listEl.querySelector(".dm-empty");
+      if (empty) empty.remove();
+      listEl.append(pending);
+      input.value = "";
       spin(button, true);
       try {
         await api("/dms", { method: "POST", body: { toId: otherId, text } });
-        input.value = "";
+        pending.classList.remove("sending");
         dmListCache = null;
-        paint();
+        dmListAt = 0;
+        dmUnreadCache = 0;
+        updateDmBadge();
+        rememberDmSeen(otherId);
       } catch (err) {
+        pending.remove();
+        input.value = text;
+        if (!listEl.querySelector(".dm-msg, .dm-empty")) {
+          listEl.append(el("div", { class: "empty dm-empty" }, el("p", { text: "No messages yet. Say hello." })));
+        }
         toast(err.message);
       } finally {
         spin(button, false);
+        input.focus({ preventScroll: true });
       }
     });
-    box.append(form);
-    input.focus({ preventScroll: true });
+
+    form.append(input, button);
+    box.replaceChildren(
+      el(
+        "div",
+        { class: "page-head dm-head" },
+        other ? avatar(other, "sm") : null,
+        el("div", null, el("h1", { text: label }), at ? el("p", { class: "sub", text: at }) : null)
+      ),
+      listEl,
+      form
+    );
   };
 
   paint();
   return wrap;
+}
+
+/* ---------- new message popups (browser, not the tab) ---------- */
+
+/* The last message time we already know for each chat, so we only pop up
+   for messages that are really new. */
+const dmSeen = new Map();
+let dmSeenReady = false;
+
+function rememberDmSeen(otherId) {
+  const item = (dmListCache || []).find((row) => row.otherId === otherId);
+  dmSeen.set(otherId, Number(item?.lastAt || Date.now()));
+}
+
+function updateDmBadge() {
+  const link = document.querySelector('.navlink[href="#/dms"]');
+  if (!link) return;
+  let badge = link.querySelector(".nav-badge");
+  if (!dmUnreadCache) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = el("span", { class: "nav-badge" });
+    link.append(badge);
+  }
+  badge.textContent = String(dmUnreadCache);
+}
+
+function dmPopup(item) {
+  if (!("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+  if (!data.settings?.desktopNotifications) return;
+  const name = item.otherName || "Someone";
+  const words = String(item.lastBody || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  try {
+    const note = new Notification(name + " sent you a message", {
+      body: words || "Open Leafrown to read it.",
+      icon: "/favicon.svg",
+      tag: "dm-" + item.otherId,
+    });
+    note.onclick = () => {
+      window.focus();
+      location.hash = "#/dm/" + encodeURIComponent(item.otherId);
+      note.close();
+    };
+  } catch (err) {
+    /* Some browsers block this. The chat still works. */
+  }
+}
+
+async function pollDms() {
+  if (!me() || !me().staff) return;
+  let payload;
+  try {
+    payload = await api("/dms");
+  } catch (err) {
+    return;
+  }
+  const conversations = payload.conversations || [];
+  const firstRun = !dmSeenReady;
+  dmUnreadCache = Number(payload.unread || 0);
+  updateDmBadge();
+  const current = route();
+  for (const item of conversations) {
+    const before = Number(dmSeen.get(item.otherId) || 0);
+    const at = Number(item.lastAt || 0);
+    const fresh = at > before;
+    const mine = item.lastSenderId === me().id;
+    const open = current.name === "dm" && current.userId === item.otherId;
+    if (fresh && !mine && !open && Number(item.unread || 0) > 0 && Date.now() - at < 300000) {
+      if (!firstRun) dmPopup(item);
+    }
+    if (fresh) dmSeen.set(item.otherId, at);
+  }
+  dmSeenReady = true;
+  dmListCache = conversations;
+  dmListAt = Date.now();
 }
 
 function notificationsView(user) {
@@ -4398,7 +4500,11 @@ async function boot() {
   }
   render();
   rememberNotifications();
-  setInterval(pollNotifications, 45000);
+  pollDms();
+  setInterval(() => {
+    pollNotifications();
+    pollDms();
+  }, 45000);
 }
 
 boot();

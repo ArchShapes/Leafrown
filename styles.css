@@ -3103,12 +3103,37 @@ textarea.field {
 }
 
 /* Direct Messages (staff only for now). Flat rows, like People. */
-.dm-row .person-name { font-weight: 500; }
+.dm-row { min-width: 0; }
+.dm-row .person-name { font-weight: 500; overflow-wrap: anywhere; }
+.dm-row .sub { overflow-wrap: anywhere; }
 .dm-row.unread { background: var(--surface-soft); border-radius: var(--radius-md); }
 .dm-thread .dm-head { align-items: center; }
-.dm-messages { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; }
-.dm-msg { max-width: 78%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.dm-messages { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; min-width: 0; }
+.dm-msg {
+  max-width: min(78%, 640px);
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .dm-msg.mine { align-self: flex-end; background: var(--active); }
-.dm-msg-text { margin: 0; }
+.dm-msg.sending { opacity: 0.6; }
+.dm-msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dm-msg .text-link { overflow-wrap: anywhere; word-break: break-word; }
+.dm-msg .sub { margin: 4px 0 0; }
+.dm-msg .empty { padding: 0; }
 .dm-form { display: flex; gap: 10px; align-items: center; }
-.dm-input { flex: 1; }
+.dm-form .dm-input { flex: 1 1 auto; min-width: 0; }
+/* Send: white icon on a black button, like the post arrow is white on orange. */
+.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }
+.dm-send .icon { color: #ffffff; }
+.dm-send:hover { background: #000000; border-color: #000000; color: #ffffff; }
+.dm-send:active { transform: none; }
