@@ -163,6 +163,15 @@ function cleanText(value) {
 /* Returns "svg", "bad", or "" when the data URL is a real JPG, PNG,
    WebP or GIF. The type word at the front is not trusted: the first
    bytes must match the type, and SVG or HTML never pass. */
+/* True when SVG or HTML text hides anywhere in the file, even after a
+   valid photo header. A polyglot (photo header + SVG tail) is still SVG. */
+function bytesHideSvgOrHtml(bytes) {
+  const limit = Math.min(bytes.length, 262144);
+  let text = "";
+  for (let i = 0; i < limit; i++) text += String.fromCharCode(bytes[i]);
+  const low = text.toLowerCase();
+  return low.includes("<svg") || low.includes("<html") || low.includes("<!doctype") || low.includes("<script") || low.includes("<?xml");
+}
 function imageDataProblem(value) {
   const raw = String(value || "");
   if (!raw.startsWith("data:")) return "bad";
@@ -181,13 +190,24 @@ function imageDataProblem(value) {
     return "bad";
   }
   const starts = (bytes) => bytes.every((b, i) => headBytes[i] === b);
-  if (mime === "image/jpeg" && starts([0xff, 0xd8, 0xff])) return "";
-  if (mime === "image/png" && starts([0x89, 0x50, 0x4e, 0x47])) return "";
-  if (mime === "image/gif" && starts([0x47, 0x49, 0x46, 0x38])) return "";
-  if (mime === "image/webp" && starts([0x52, 0x49, 0x46, 0x46]) && headBytes[8] === 0x57 && headBytes[9] === 0x45 && headBytes[10] === 0x42 && headBytes[11] === 0x50) return "";
+  let headerOk = false;
+  if (mime === "image/jpeg" && starts([0xff, 0xd8, 0xff])) headerOk = true;
+  if (mime === "image/png" && starts([0x89, 0x50, 0x4e, 0x47])) headerOk = true;
+  if (mime === "image/gif" && starts([0x47, 0x49, 0x46, 0x38])) headerOk = true;
+  if (mime === "image/webp" && starts([0x52, 0x49, 0x46, 0x46]) && headBytes[8] === 0x57 && headBytes[9] === 0x45 && headBytes[10] === 0x42 && headBytes[11] === 0x50) headerOk = true;
   // A text file dressed as a photo: SVG and HTML start with "<".
   if (headBytes[0] === 0x3c) return "svg";
-  return "bad";
+  if (!headerOk) return "bad";
+  /* Header alone is not proof. Decode the whole file (it is already
+     size-capped by the caller) and refuse SVG or HTML text anywhere
+     in it, so a photo header cannot hide an SVG tail. */
+  try {
+    const all = Uint8Array.from(atob(raw.slice(comma + 1).replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+    if (bytesHideSvgOrHtml(all)) return "svg";
+  } catch (err) {
+    return "bad";
+  }
+  return "";
 }
 
 function clientIp(request) {
@@ -1018,6 +1038,7 @@ async function createPost(request, env, user) {
         const res = await fetch(gifUrl, { headers: { accept: "image/gif" }, cf: { cacheTtl: 86400, cacheEverything: true } });
         if (res.ok) {
           const buf = new Uint8Array(await res.arrayBuffer());
+          if (bytesHideSvgOrHtml(buf)) return await svgReject(env, user);
           if (buf.length && buf.length <= 8 * 1024 * 1024) {
             let bin = "";
             const step = 8192;
@@ -1256,6 +1277,8 @@ function dataUrlResponse(image) {
   if (mime === "image/gif") ok = starts([0x47, 0x49, 0x46, 0x38]);
   if (mime === "image/webp") ok = starts([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
   if (!ok) return new Response("Not found", { status: 404 });
+  /* Stored polyglots (photo header + SVG text) never serve again. */
+  if (bytesHideSvgOrHtml(bytes)) return new Response("Not found", { status: 404 });
   return new Response(bytes, {
     headers: {
       "content-type": mime,
