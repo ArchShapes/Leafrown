@@ -256,6 +256,17 @@ function staffBadge(user) {
   return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
+/* The Comment and Reply buttons stay grey until the box has words or a GIF. */
+function saySendButton(input, picker, label) {
+  const button = el("button", { class: "btn primary say-send", type: "submit", text: label });
+  const sync = () => {
+    button.disabled = !input.value.trim() && !picker.chosen();
+  };
+  input.addEventListener("input", sync);
+  sync();
+  return { button, sync };
+}
+
 /* The check badge for the Leafrown account. */
 function verifiedBadge() {
   const svg = icon("check");
@@ -1827,7 +1838,8 @@ function postCard(post, viewer, alwaysOpen = false) {
         preview.append(thumb, remove);
       }
     };
-    picker.setOnPick(() => paintPreview());
+    const send = saySendButton(input, picker, "Comment");
+    picker.setOnPick(() => { paintPreview(); send.sync(); });
     const sendInline = async (event) => {
       event.preventDefault();
       const text = input.value;
@@ -1856,7 +1868,7 @@ function postCard(post, viewer, alwaysOpen = false) {
               "div",
               { class: "say-row" },
               picker.button,
-              el("button", { class: "btn primary say-send", type: "submit", text: "Comment" })
+              send.button
             )
           )
         ),
@@ -1988,7 +2000,8 @@ function openCommentsModal(postId) {
         preview.append(thumb, remove);
       }
     };
-    picker.setOnPick(() => paintPreview());
+    const send = saySendButton(input, picker, "Comment");
+    picker.setOnPick(() => { paintPreview(); send.sync(); });
     footer = el(
       "div",
       { class: "gif-wrap comments-foot" },
@@ -2022,7 +2035,7 @@ function openCommentsModal(postId) {
             "div",
             { class: "say-row" },
             picker.button,
-            el("button", { class: "btn primary say-send", type: "submit", text: "Comment" })
+            send.button
           )
         )
       ),
@@ -2266,7 +2279,8 @@ function commentThread(post, comment, all, depth = 0) {
         preview.append(thumb, remove);
       }
     };
-    picker.setOnPick(() => paintPreview());
+    const send = saySendButton(input, picker, "Reply");
+    picker.setOnPick(() => { paintPreview(); send.sync(); });
     const form = el(
       "form",
       { class: "comment-form reply-form" },
@@ -2280,7 +2294,7 @@ function commentThread(post, comment, all, depth = 0) {
           { class: "say-row" },
           picker.button,
           el("button", { class: "link-btn say-cancel", type: "button", text: "Cancel", onclick: () => form.remove() }),
-          el("button", { class: "btn primary say-send", type: "submit", text: "Reply" })
+          send.button
         )
       )
     );

@@ -3293,3 +3293,12 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .dm-msg.dm-media .sub,
 .dm-msg.dm-media.mine .sub { margin-top: 4px; color: var(--muted); opacity: 1; }
 .dm-msg.dm-media.mine .sub { text-align: right; }
+
+/* The Comment and Reply buttons are grey while the box is empty. */
+.btn.primary.say-send:disabled,
+.btn.primary.say-send:disabled:hover {
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 1;
+}
