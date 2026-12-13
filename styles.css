@@ -3243,7 +3243,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 2px;
+  column-gap: 12px;
   row-gap: 8px;
   align-items: center;
 }
