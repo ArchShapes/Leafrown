@@ -849,11 +849,11 @@ img.avatar {
   padding-left: 6px;
 }
 
-/* Replies to a reply sit one step further in. */
+/* Replies to a reply sit one step further in. No side line. */
 .replies-nested {
   margin-left: 6px;
   padding-left: 10px;
-  border-left: 1px solid var(--border);
+  border-left: 0;
 }
 
 .reply-form {
@@ -877,7 +877,7 @@ img.avatar {
 .say-face { flex: none; margin-top: 2px; }
 .say-main { flex: 1 1 auto; min-width: 0; }
 
-/* A flat line under the words, like the screenshot. */
+/* No line under the words. The field is a box now. */
 .comment-form .field {
   flex: 1 1 auto;
   border: 0;
@@ -3287,6 +3287,17 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   width: 54px;
   min-width: 54px;
 }
+/* GIF, Cancel and Reply are the same height. This group comes last,
+   so it wins over the older small-button rules. */
+.comment-form .say-row .btn.gif-button,
+.comment-form .say-row .say-cancel,
+.comment-form .say-row .say-send {
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  align-self: center;
+  line-height: 34px;
+}
 /* Cancel looks like the other buttons, but it is not orange. */
 .comment-form .say-row .say-cancel {
   border: 1px solid var(--border-strong);
@@ -3431,4 +3442,191 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   max-width: 100%;
   max-height: 340px;
   object-fit: contain;
+}
+
+
+/* ---------- v1319: layout, recent posts rail, discussions ---------- */
+
+/* Desktop: content sits right next to the sidebar, not centred.
+   The recent-posts rail takes the far side. On mobile it is hidden. */
+@media (min-width: 781px) {
+  .shell {
+    grid-template-columns: 250px minmax(0, 1fr) 300px;
+  }
+  .main {
+    margin: 0;
+    max-width: 760px;
+    justify-self: start;
+  }
+  .rail {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 48px 24px 40px 0;
+  }
+  .rail-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 16px 10px;
+  }
+  .rail-title {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .rail-title-disc {
+    margin-top: 16px;
+  }
+  .rail-empty {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .rail-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .rail-item:hover {
+    background: var(--hover);
+    text-decoration: none;
+  }
+  .rail-item .avatar {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    font-size: 12px;
+  }
+  .rail-item-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rail-item-text {
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .rail-item-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Sidebar on the right: the rail moves to the left side. */
+  html[data-nav="right"] .shell {
+    grid-template-columns: 300px minmax(0, 1fr) 250px;
+  }
+  html[data-nav="right"] .rail {
+    order: -1;
+    padding: 48px 0 40px 24px;
+  }
+  html[data-nav="right"] .main {
+    justify-self: end;
+  }
+
+  /* Top and bottom nav: keep the rail on the right. */
+  html[data-nav="top"] .shell,
+  html[data-nav="bottom"] .shell {
+    grid-template-columns: 250px minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 780px) {
+  .rail {
+    display: none;
+  }
+  .main {
+    max-width: none;
+    margin: 0 auto;
+  }
+}
+
+/* Comment section: no stray lines. */
+.replies-nested {
+  border-left: 0;
+}
+.sort-chips {
+  border-bottom: 0;
+}
+.comments-foot,
+.comments-foot.gif-wrap {
+  border-top: 0;
+}
+.comment-form {
+  border-top: 0;
+}
+.comment-form .field {
+  border-bottom: 0;
+}
+
+/* Discussions: cards, rows and logo preview. */
+.create-choice-card {
+  margin-bottom: 20px;
+}
+.create-choice-title {
+  margin-top: 0;
+}
+.create-choice-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.discussion-logo-preview {
+  margin: 0 0 12px;
+}
+.discussion-logo-preview img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+.discussion-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+.discussion-row:hover {
+  text-decoration: none;
+}
+.discussion-sub {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.post-discussion {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.post-discussion:hover {
+  text-decoration: underline;
+}
+.discussion-tags {
+  margin-top: 6px;
+}
+.discussion-owner {
+  margin-top: -6px;
+}
+.name-line-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.name-line-link:hover {
+  text-decoration: underline;
+}
+.avatar.sm {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }

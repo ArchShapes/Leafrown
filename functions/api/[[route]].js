@@ -100,6 +100,127 @@ function isVerified(fields) {
   return isStaff(fields) || VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
 }
 
+/* ---------- discussions ---------- */
+
+const DISCUSSION_HANDLE_OK = /^[a-z0-9][a-z0-9_-]{1,28}[a-z0-9]$/;
+
+function discussionHandleProblem(value) {
+  const handle = String(value || "").trim().toLowerCase();
+  if (!DISCUSSION_HANDLE_OK.test(handle)) return "Use 3 to 30 letters, numbers, dashes or underscores. Start and end with a letter or number.";
+  if (handle === "leafrown" || handle === "home" || handle === "create" || handle === "search" || handle === "settings" || handle === "notifications" || handle === "friends" || handle === "u" || handle === "post" || handle === "discussion" || handle === "discussions") return "That link is taken. Pick a different one.";
+  if (looksRandomName(handle)) return "That link looks random. Use words people can read.";
+  if (hasProfanity(handle)) return blockedWordText("link");
+  return "";
+}
+
+function discussionLogoUrlFor(id, updatedAt) {
+  const stamp = updatedAt ? "?v=" + encodeURIComponent(updatedAt) : "";
+  return "/api/discussions/" + encodeURIComponent(id) + "/logo" + stamp;
+}
+
+async function discussionLogoGet(env, id) {
+  if (env.MEDIA) {
+    const r = await env.MEDIA.prepare("SELECT image FROM discussion_logos WHERE discussion_id = ?").bind(id).first().catch(() => null);
+    if (r && r.image) return r.image;
+  }
+  const row = await env.DB.prepare("SELECT image FROM discussion_logos WHERE discussion_id = ?").bind(id).first();
+  return row && row.image ? row.image : null;
+}
+
+async function discussionLogoPut(env, id, image) {
+  await env.DB.prepare(
+    `INSERT INTO discussion_logos (discussion_id, image, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(discussion_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+  ).bind(id, image, Date.now()).run();
+  if (env.MEDIA) {
+    await env.MEDIA.prepare(
+      `INSERT INTO discussion_logos (discussion_id, image, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(discussion_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+    ).bind(id, image, Date.now()).run().catch(() => {});
+  }
+}
+
+function discussionRowToJson(d) {
+  return {
+    id: d.id, handle: d.handle, name: d.name, description: d.description,
+    tags: d.tags ? String(d.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
+    ownerId: d.ownerId, createdAt: d.createdAt, postCount: d.postCount || 0,
+    logoUrl: d.hasLogo ? discussionLogoUrlFor(d.id, d.logoUpdatedAt) : null,
+  };
+}
+
+const DISCUSSION_SELECT = `SELECT d.id, d.handle, d.name, d.description, d.tags, d.owner_id AS ownerId,
+            d.created_at AS createdAt,
+            (l.discussion_id IS NOT NULL) AS hasLogo, l.updated_at AS logoUpdatedAt,
+            (SELECT COUNT(*) FROM posts p WHERE p.discussion_id = d.id) AS postCount
+       FROM discussions d
+       LEFT JOIN discussion_logos l ON l.discussion_id = d.id`;
+
+async function discussionJoinPosts(env) {
+  const rows = await env.DB.prepare(DISCUSSION_SELECT + " ORDER BY d.created_at").all();
+  return (rows.results || []).map(discussionRowToJson);
+}
+
+async function createDiscussion(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the discussion details.");
+  const handle = String(body.handle || "").trim().toLowerCase();
+  const handleProblem = discussionHandleProblem(handle);
+  if (handleProblem) return fail(handleProblem);
+  const nameProblem = displayNameProblem(String(body.name || ""), user);
+  if (nameProblem) return fail(nameProblem);
+  if (reservedNameError(handle, null)) return fail("That link is not allowed. Pick a different one.");
+  if (reservedNameError(handle, user)) return fail("That link is for Leafrown staff. Pick a different one.");
+  const name = cleanText(String(body.name || "")).trim().slice(0, 60) || handle;
+  if (await aiSaysBlocked(env, name)) return fail(blockedWordText("name"));
+  if (await aiSaysBlocked(env, handle)) return fail(blockedWordText("link"));
+  const description = cleanText(String(body.description || "")).trim().slice(0, 280);
+  if (await aiSaysBlocked(env, description)) return fail(blockedWordText("description"));
+  const cleanTag = (raw) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^#+/, "")
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 30);
+  const tags = [...new Set((Array.isArray(body.tags) ? body.tags.join(",") : String(body.tags || "")).split(",").map(cleanTag).filter(Boolean))].slice(0, 5);
+  for (const tag of tags) {
+    if (await aiSaysBlocked(env, tag)) return fail(blockedWordText("tag"));
+  }
+  const taken = await env.DB.prepare("SELECT id FROM discussions WHERE handle = ?").bind(handle).first();
+  if (taken) return fail("That link is taken. Pick a different one.", 409);
+  const logo = body.logo === undefined || body.logo === null || body.logo === "" ? null : String(body.logo);
+  if (logo !== null) {
+    if (logo.length > MAX_AVATAR_CHARS) return fail("That logo is too large. Use a smaller one.", 413);
+    const imgProblem = imageDataProblem(logo);
+    if (imgProblem === "svg") return await svgReject(env, user);
+    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF logo.", 400);
+  }
+  const id = crypto.randomUUID();
+  const createdAt = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO discussions (id, handle, name, description, tags, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, handle, name, description, tags.join(","), user.id, createdAt).run();
+    if (logo !== null) await discussionLogoPut(env, id, logo);
+  } catch (err) {
+    if (/UNIQUE/i.test(String((err && err.message) || ""))) return fail("That link is taken. Pick a different one.", 409);
+    throw err;
+  }
+  return json({ id, handle }, 201);
+}
+
+async function discussionLogo(request, env, id, method) {
+  const disc = await env.DB.prepare("SELECT id FROM discussions WHERE id = ?").bind(id).first();
+  if (!disc) return new Response("Not found", { status: 404 });
+  if (method === "GET" || method === "HEAD") {
+    const image = await discussionLogoGet(env, id);
+    if (!image) return new Response("Not found", { status: 404 });
+    return dataUrlResponse(image, "short");
+  }
+  return fail("Not found.", 404);
+}
+
 // Same squish, plus number and symbol stand-ins: 0=o, 1=i, 3=e, 4=a, 5=s, 7=t, @=a, $=s.
 function squishLeet(value) {
   return String(value || "")
@@ -633,6 +754,21 @@ async function ensureSchema(env) {
   if (!postColumns.includes("gif_url")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN gif_url TEXT").run();
   }
+  if (!postColumns.includes("discussion_id")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN discussion_id TEXT").run();
+  }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS discussions (
+       id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
+       description TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '',
+       owner_id TEXT NOT NULL, created_at INTEGER NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS discussion_logos (
+       discussion_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL
+     )`
+  ).run();
 
   const commentColumns = await columnsFor("comments");
   if (!commentColumns.includes("parent_id")) {
@@ -819,6 +955,7 @@ function postImageUrls(p) {
 }
 
 async function buildState(env, user) {
+  const discussions = await discussionJoinPosts(env).catch(() => []);
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
@@ -834,7 +971,7 @@ async function buildState(env, user) {
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
-              COALESCE(as_brand, 0) AS asBrand,
+              COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
@@ -893,6 +1030,7 @@ async function buildState(env, user) {
 
   return {
     user,
+    discussions,
     users: (users.results || []).filter((u) => staffViewer || !u.bannedAt).map((u) => ({
       id: u.id,
       username: u.username,
@@ -922,6 +1060,7 @@ async function buildState(env, user) {
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
       asBrand: !!p.asBrand,
+      discussionId: p.discussionId || null,
     })),
     comments: (comments.results || []).filter((c) => staffViewer || !bannedIds.has(c.userId)),
     likes: likeMap,
@@ -1196,6 +1335,14 @@ async function createPost(request, env, user) {
   const allowComments = body.allowComments === undefined ? true : !!body.allowComments;
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
+  /* A post may belong to a discussion. The link is by handle or by id. */
+  let discussionId = null;
+  const wantedDiscussion = String(body.discussionId || body.discussion || "").trim();
+  if (wantedDiscussion) {
+    const drow = await env.DB.prepare("SELECT id FROM discussions WHERE handle = ? OR id = ?").bind(wantedDiscussion.toLowerCase(), wantedDiscussion).first();
+    if (!drow) return fail("That discussion does not exist.", 404);
+    discussionId = drow.id;
+  }
   /* Only the owner of @archshapes can post as the Leafrown account. */
   const asBrand = !!body.asBrand && String(user.username || "").toLowerCase() === "archshapes";
   /* Leafrown posts belong to the @leafrown account itself. */
@@ -1259,13 +1406,13 @@ async function createPost(request, env, user) {
   }
   const postAuthorId = asBrand ? brandAuthor.id : user.id;
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at, as_brand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
-      Date.now(), asBrand ? 1 : 0)
+      Date.now(), asBrand ? 1 : 0, discussionId)
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
@@ -1409,6 +1556,8 @@ async function ensureMedia(env) {
        user_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
     env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS feedback_images (
        feedback_id TEXT PRIMARY KEY, image TEXT NOT NULL)`),
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS discussion_logos (
+       discussion_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
     env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS gif_cache (
        cache_key TEXT PRIMARY KEY, body TEXT NOT NULL, created_at INTEGER NOT NULL)`),
   ]);
@@ -2063,7 +2212,7 @@ async function removeFriend(env, user, id) {
 
 async function searchAll(env, user, rawQuery) {
   const q = String(rawQuery || "").trim().slice(0, 80);
-  if (q.length < 2) return json({ posts: [], people: [], comments: [] });
+  if (q.length < 2) return json({ posts: [], people: [], comments: [], discussions: [] });
   const like = "%" + q.replace(/[%_]/g, "\\$&") + "%";
   /* Only staff can find a banned person in search. */
   const staffViewer = isStaff(user);
@@ -2072,7 +2221,7 @@ async function searchAll(env, user, rawQuery) {
     const rows = await env.DB.prepare("SELECT id FROM users WHERE banned_at IS NOT NULL").all();
     bannedIds = new Set((rows.results || []).map((r) => r.id));
   }
-  const [people, posts, comments] = await Promise.all([
+  const [people, posts, comments, discRows] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
               (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
@@ -2084,7 +2233,7 @@ async function searchAll(env, user, rawQuery) {
     ).bind(user.id, like, like, like).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-              allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand,
+              allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt,
               (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts
@@ -2096,6 +2245,11 @@ async function searchAll(env, user, rawQuery) {
          FROM comments WHERE text LIKE ? ESCAPE '\\'
         ORDER BY created_at DESC LIMIT 20`
     ).bind(like).all(),
+    env.DB.prepare(
+      DISCUSSION_SELECT +
+        ` WHERE d.name LIKE ? ESCAPE '\\' OR d.handle LIKE ? ESCAPE '\\' OR d.description LIKE ? ESCAPE '\\' OR d.tags LIKE ? ESCAPE '\\'
+        ORDER BY d.created_at LIMIT 20`
+    ).bind(like, like, like, like).all(),
   ]);
   const postRows = (posts.results || []).filter((p) => !bannedIds.has(p.userId));
   const postIds = postRows.map((p) => p.id);
@@ -2123,7 +2277,7 @@ async function searchAll(env, user, rawQuery) {
       const marks3 = extraIds.map(() => "?").join(",");
       const found = await env.DB.prepare(
         `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-                allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand,
+                allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
                 created_at AS createdAt,
                 (image IS NOT NULL) AS hasImage, images AS imagesJson
            FROM posts WHERE id IN (${marks3})`
@@ -2154,13 +2308,14 @@ async function searchAll(env, user, rawQuery) {
         tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
         allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
         allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-        followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand,
+        followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
         imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
         imageUrls: postImageUrls(p),
       };
     }
     const outComments = commentRows.filter((c) => byId[c.postId]);
     return json({
+      discussions: (discRows.results || []).filter((d) => !bannedIds.has(d.ownerId)).map(discussionRowToJson),
       people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
         id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
         createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
@@ -2175,12 +2330,13 @@ async function searchAll(env, user, rawQuery) {
       id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
       createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
     })),
+    discussions: (discRows.results || []).filter((d) => !bannedIds.has(d.ownerId)).map(discussionRowToJson),
     posts: postRows.map((p) => ({
       id: p.id, userId: p.userId, caption: p.caption,
       tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
       allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-      followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand,
+      followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
       imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
     })),
@@ -2444,6 +2600,27 @@ export async function onRequest(context) {
     if (commentMatch && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await addComment(request, env, user, decodeURIComponent(commentMatch[1]));
+    }
+
+    if (path === "/discussions" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await createDiscussion(request, env, user);
+    }
+
+    const discLogoMatch = /^\/discussions\/([^/]+)\/logo$/.exec(path);
+    if (discLogoMatch && (method === "GET" || method === "HEAD")) {
+      if (!user) return fail("Sign in first.", 401);
+      return await discussionLogo(request, env, decodeURIComponent(discLogoMatch[1]), method);
+    }
+
+    const discHandMatch = /^\/discussions\/([^/]+)$/.exec(path);
+    if (discHandMatch && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      const row = await env.DB.prepare(
+        DISCUSSION_SELECT + " WHERE d.handle = ? OR d.id = ?"
+      ).bind(decodeURIComponent(discHandMatch[1]).toLowerCase(), decodeURIComponent(discHandMatch[1])).first();
+      if (!row) return fail("That discussion is not here anymore.", 404);
+      return json(discussionRowToJson(row));
     }
 
     if (path === "/admin/ban" && method === "POST") {

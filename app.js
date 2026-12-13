@@ -3040,6 +3040,82 @@ function postView(user, id) {
   return wrap;
 }
 
+function discussionView(user, handle) {
+  const disc = discussionByHandle(handle);
+  if (!disc) {
+    setTimeout(() => { if (route().name === "discussion") reload(); }, 0);
+    return notFound("No discussion with that link.");
+  }
+  const posts = data.posts
+    .filter((p) => p.discussionId === disc.id)
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const owner = userById(disc.ownerId);
+  const joined = disc.createdAt ? new Date(disc.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
+  const stats =
+    posts.length +
+    (posts.length === 1 ? " post" : " posts") +
+    (joined ? " \· made " + joined : "");
+
+  const wrap = el("div");
+  wrap.append(
+    el(
+      "div",
+      { class: "profile-head discussion-head" },
+      discussionLogo(disc, "xl"),
+      el(
+        "div",
+        { class: "profile-meta" },
+        el("div", { class: "profile-name name-line" }, el("span", { text: disc.name || disc.handle })),
+        el("div", { class: "profile-user" }, "@" + disc.handle),
+        disc.description ? richTextEl("p", "profile-bio", disc.description, disc.id) : null,
+        disc.tags && disc.tags.length
+          ? el("div", { class: "post-tags discussion-tags" }, ...disc.tags.map((tag) => el("span", { class: "post-tag", text: "#" + tag })))
+          : null,
+        el("div", { class: "profile-stats", text: stats }),
+        el(
+          "div",
+          { class: "profile-actions" },
+          el("a", {
+            class: "btn primary",
+            href: "#/create?discussion=" + encodeURIComponent(disc.handle),
+            title: "Post in this discussion",
+            "aria-label": "Post in " + (disc.name || disc.handle),
+          }, icon("plus"), el("span", { text: "Post here" }))
+        )
+      )
+    )
+  );
+  if (owner) {
+    wrap.append(
+      el("p", { class: "notice discussion-owner" },
+        "Made by ",
+        el("a", { class: "name-line-link", href: "#/u/" + encodeURIComponent(owner.username), text: "@" + owner.username }))
+    );
+  }
+
+  wrap.append(el("h2", { class: "section-title", text: "Posts" }));
+  wrap.append(postFeed(user, posts, ""));
+  return wrap;
+}
+
+function discussionsView(user) {
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Discussions" })));
+  wrap.append(
+    el("p", { class: "notice" },
+      "Places like profiles, for one topic. ",
+      el("a", { class: "name-line-link", href: "#/create", text: "Make one in Create" }),
+      ".")
+  );
+  const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+  if (!list.length) {
+    wrap.append(el("div", { class: "empty" }, el("p", { text: "No discussions yet. Make the first one." })));
+  } else {
+    for (const d of list) wrap.append(discussionRow(d));
+  }
+  return wrap;
+}
+
 function profileView(viewer, username) {
   const user = data.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
   if (!user) return notFound("No account with that name.");
@@ -3476,7 +3552,7 @@ function createView(user) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: "#/home", text: "Cancel" }),
+      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" }),
       submit
     )
   );
@@ -3508,6 +3584,7 @@ function createView(user) {
     }
     const body = {
       caption,
+      discussionId: draftDiscussionId && draftDiscussionId !== "global" ? draftDiscussionId : null,
       image: gifDataUrl ? null : (images[0] || null),
       images: gifDataUrl ? [] : images,
       gifDataUrl,
@@ -4660,7 +4737,11 @@ const app = document.getElementById("app");
 
 function viewFor(user) {
   const current = route();
-  if (current.name === "create") return createView(user);
+  if (current.name === "create") {
+    const q = new URLSearchParams(location.hash.split("?")[1] || "");
+    const discussHandle = q.get("discussion") || "";
+    return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
+  }
   if (current.name === "settings") return settingsView();
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
@@ -4668,6 +4749,8 @@ function viewFor(user) {
   if (current.name === "search") return searchView(user);
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
+  if (current.name === "discussion") return discussionView(user, current.handle);
+  if (current.name === "discussions") return discussionsView(user);
   return homeView(user);
 }
 
@@ -4713,6 +4796,61 @@ function bootView() {
   );
 }
 
+/* Recent posts rail (desktop). In the grid it sits on the far side
+   from the sidebar, so it flips with the sidebar setting. */
+function recentRail(user) {
+  const rail = el("aside", { class: "rail", "aria-label": "Recent posts" });
+  const box = el("div", { class: "rail-card" });
+  box.append(el("h2", { class: "rail-title", text: "Recent posts" }));
+  const recent = (data.posts || [])
+    .slice()
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 8);
+  if (!recent.length) {
+    box.append(el("p", { class: "rail-empty", text: "No posts yet." }));
+  } else {
+    for (const post of recent) {
+      const author = userById(post.userId);
+      const text = (post.caption || "").trim().replace(/\s+/g, " ");
+      const label = text ? (text.length > 90 ? text.slice(0, 90) + "\u2026" : text) : "Photo post";
+      box.append(
+        el(
+          "a",
+          { class: "rail-item", href: "#/post/" + encodeURIComponent(post.id) },
+          author ? avatar(author, "sm") : null,
+          el(
+            "div",
+            { class: "rail-item-main" },
+            el("span", { class: "rail-item-text", text: label }),
+            el("span", { class: "rail-item-sub", text: (author ? "@" + author.username + " · " : "") + timeAgo(post.createdAt) })
+          )
+        )
+      );
+    }
+  }
+  const discs = (data.discussions || []).slice(0, 5);
+  if (discs.length) {
+    box.append(el("h2", { class: "rail-title rail-title-disc", text: "Discussions" }));
+    for (const d of discs) {
+      box.append(
+        el(
+          "a",
+          { class: "rail-item", href: discussionHref(d) },
+          discussionLogo(d, "sm"),
+          el(
+            "div",
+            { class: "rail-item-main" },
+            el("span", { class: "rail-item-text", text: d.name || d.handle }),
+            el("span", { class: "rail-item-sub", text: "@" + d.handle })
+          )
+        )
+      );
+    }
+  }
+  rail.append(box);
+  return rail;
+}
+
 function render() {
   app.replaceChildren();
   if (!bootChecked) {
@@ -4727,7 +4865,7 @@ function render() {
     return;
   }
   if (current.name !== "profile") editingProfile = false;
-  const key = current.name + ":" + (current.id || current.username || "");
+  const key = current.name + ":" + (current.id || current.username || current.handle || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
   app.append(
@@ -4735,7 +4873,8 @@ function render() {
       "div",
       { class: "shell" },
       sidebar(user),
-      el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user))
+      el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
+      recentRail(user)
     )
   );
   if (current.name === "notifications") markAlertsSeen();
