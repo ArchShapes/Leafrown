@@ -1773,7 +1773,7 @@ async function searchAll(env, user, rawQuery) {
     }
     const outComments = commentRows.filter((c) => byId[c.postId]);
     return json({
-      people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && (staffViewer || !u.bannedAt)).map((u) => ({
+      people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
         id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
         createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
       })),
@@ -1783,7 +1783,7 @@ async function searchAll(env, user, rawQuery) {
     });
   }
   return json({
-    people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && (staffViewer || !u.bannedAt)).map((u) => ({
+    people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
       id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
       createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
     })),

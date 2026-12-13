@@ -2269,7 +2269,7 @@ function searchView(user) {
     }
     if (mine !== seq) return;
 
-    const people = result.people || [];
+    const people = (result.people || []).filter((u) => !u.banned);
     const posts = result.posts || [];
     const comments = result.comments || [];
     box.replaceChildren();
@@ -3522,6 +3522,18 @@ function settingsView() {
       reportCard.append(list);
     }
     wrap.append(reportCard);
+
+    const bannedCard = el("div", { class: "card set-card" });
+    bannedCard.append(el("h2", { class: "section-title", text: "Banned list" }));
+    const bannedPeople = (data.users || []).filter((u) => u.banned);
+    if (!bannedPeople.length) {
+      bannedCard.append(el("p", { class: "notice", text: "No banned people yet." }));
+    } else {
+      const bannedList = el("div", { class: "people-list" });
+      for (const person of bannedPeople) bannedList.append(personRow(person, []));
+      bannedCard.append(bannedList);
+    }
+    wrap.append(bannedCard);
   }
   return wrap;
 }
@@ -3629,7 +3641,7 @@ function friendsView(user) {
     const requests = links
       .filter((l) => l.status === "pending" && l.toId === user.id)
       .map((l) => ({ link: l, person: userById(l.fromId) }))
-      .filter((r) => r.person);
+      .filter((r) => r.person && !r.person.banned);
     if (requests.length) {
       list.append(el("h2", { class: "section-title", text: "Requests" }));
       for (const r of requests) {
@@ -3645,7 +3657,7 @@ function friendsView(user) {
     const friends = links
       .filter((l) => l.status === "accepted")
       .map((l) => ({ link: l, person: userById(l.fromId === user.id ? l.toId : l.fromId) }))
-      .filter((r) => r.person);
+      .filter((r) => r.person && !r.person.banned);
     if (friends.length) {
       list.append(el("h2", { class: "section-title", text: "Your friends" }));
       for (const f of friends) {
@@ -3663,7 +3675,7 @@ function friendsView(user) {
         .map((l) => (l.fromId === user.id ? l.toId : l.fromId))
     );
     const people = data.users
-      .filter((u) => u.id !== user.id && !u.hidden)
+      .filter((u) => u.id !== user.id && !u.hidden && !u.banned)
       .filter((u) => query || !listedAbove.has(u.id))
       .filter((u) => !query || (u.name + " " + u.username).toLowerCase().includes(query));
 
