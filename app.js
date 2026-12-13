@@ -15,7 +15,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
-  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "lexend" },
+  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, font: "lexend" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -3638,6 +3638,12 @@ function settingsView() {
       ),
       toggleRow("Hide me from search", "Your name stays out of search lists", settings.hideFromSearch, (on) =>
         saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search.")
+      ),
+      toggleRow(
+        "Allow direct messages from non-friends",
+        "People who are not your friends can send you a message",
+        settings.dmNonFriends,
+        (on) => saveSettings({ dmNonFriends: on }, on ? "Anyone can message you." : "Only friends can message you.")
       )
     )
   );
@@ -3793,6 +3799,16 @@ function dmView(user) {
 
   const peopleTitle = () => el("h2", { class: "section-title", text: "Search results" });
 
+  /* People to start a chat with, when you are not searching. */
+  const paintStarters = () => {
+    const people = (data.users || [])
+      .filter((person) => person.id !== user.id && !person.hidden && !person.banned)
+      .slice(0, 12);
+    if (!people.length) return;
+    list.append(el("h2", { class: "section-title", text: "Start a chat" }));
+    for (const person of people) list.append(personRow(person, [messageButton(person)]));
+  };
+
   let seq = 0;
   let timer = 0;
 
@@ -3829,7 +3845,7 @@ function dmView(user) {
       const conversations = await dmConversations(true);
       list.replaceChildren();
       if (!conversations.length) {
-        list.append(el("div", { class: "empty" }, el("p", { text: "No chats yet. Pick a person above to start one." })));
+        list.append(el("div", { class: "empty" }, el("p", { text: "No chats yet. Pick a person below to start one." })));
       } else {
         list.append(el("h2", { class: "section-title", text: "Chats" }));
         for (const item of conversations) {
@@ -3858,6 +3874,7 @@ function dmView(user) {
           );
         }
       }
+      paintStarters();
     } catch (err) {
       list.replaceChildren();
       list.append(el("div", { class: "empty" }, el("p", { text: err.message || "Could not load chats." })));

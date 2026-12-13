@@ -655,6 +655,9 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("font")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'lexend'").run();
   }
+  if (!settingsColumns.includes("dm_non_friends")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN dm_non_friends INTEGER NOT NULL DEFAULT 1").run();
+  }
 
   await env.DB.batch([
     env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
@@ -685,6 +688,7 @@ const DEFAULT_SETTINGS = {
   allowFriends: 1,
   hideFromSearch: 0,
   desktopNotifications: 1,
+  dmNonFriends: 1,
   font: "lexend",
 };
 
@@ -696,6 +700,7 @@ async function settingsFor(env, userId) {
             COALESCE(filter_words, 1) AS filterWords,
             COALESCE(hide_filtered_words, 0) AS hideFilteredWords,
             desktop_notifications AS desktopNotifications,
+            COALESCE(dm_non_friends, 1) AS dmNonFriends,
             COALESCE(font, 'lexend') AS font
        FROM user_settings WHERE user_id = ?`
   )
@@ -870,6 +875,7 @@ async function buildState(env, user) {
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
+      dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
       font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "lexend",
     },
   };
@@ -1852,6 +1858,14 @@ async function dmSend(request, env, user) {
   if (!other) return fail("No account with that name.", 404);
   if (other.bannedAt) return fail("That person is banned.", 400);
 
+  const otherSettings = await settingsFor(env, otherId);
+  if (!otherSettings.dmNonFriends) {
+    const friendship = await env.DB.prepare(
+      "SELECT 1 AS ok FROM friendships WHERE status = 'accepted' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))"
+    ).bind(user.id, otherId, otherId, user.id).first();
+    if (!friendship) return fail("This person only takes messages from friends.", 403);
+  }
+
   const conversation = await dmEnsureConversation(env, user.id, otherId);
   const now = Date.now();
   const id = crypto.randomUUID();
@@ -2178,6 +2192,7 @@ async function updateSettings(request, env, user) {
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
+    dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
     font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
       ? body.font
       : ["lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
@@ -2187,8 +2202,8 @@ async function updateSettings(request, env, user) {
 
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, font)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, font)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
@@ -2198,9 +2213,10 @@ async function updateSettings(request, env, user) {
        filter_words = excluded.filter_words,
        hide_filtered_words = excluded.hide_filtered_words,
        desktop_notifications = excluded.desktop_notifications,
+       dm_non_friends = excluded.dm_non_friends,
        font = excluded.font`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.font)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.font)
     .run();
 
   return json({ settings: next });
