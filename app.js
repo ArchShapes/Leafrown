@@ -2885,6 +2885,7 @@ function editProfileForm(user) {
         return;
       }
       toast("Profile photo saved.");
+      if ("caches" in window) { const ks = await caches.keys(); for (const k of ks) { const c = await caches.open(k); const reqs = await c.keys(); for (const r of reqs) { if (r.url.includes("/avatar")) await c.delete(r); } } }
       await reload();
     },
   });

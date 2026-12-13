@@ -355,7 +355,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-            u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar,
+            u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt,
             u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil
        FROM sessions s
        JOIN users u ON u.id = s.user_id
@@ -374,7 +374,7 @@ async function currentUser(request, env) {
       id: row.id, username: row.username, name: row.name, bio: row.bio,
       pronouns: row.pronouns || "", createdAt: row.createdAt,
       usernameChangedAt: row.usernameChangedAt || null,
-      avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+      avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
       staff: isStaff(row), banned: false, timedOutUntil: row.timedOutUntil,
     };
   }
@@ -386,15 +386,16 @@ async function currentUser(request, env) {
     pronouns: row.pronouns || "",
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
-    avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+    avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
     staff: isStaff(row),
     banned: false,
     timedOutUntil: row.timedOutUntil || null,
   };
 }
 
-function avatarUrlFor(userId) {
-  return "/api/users/" + encodeURIComponent(userId) + "/avatar";
+function avatarUrlFor(userId, updatedAt) {
+  const stamp = updatedAt ? "?v=" + encodeURIComponent(updatedAt) : "";
+  return "/api/users/" + encodeURIComponent(userId) + "/avatar" + stamp;
 }
 
 /* ---------- schema ---------- */
@@ -648,7 +649,7 @@ async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, u.banned_at AS bannedAt,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
@@ -726,7 +727,7 @@ async function buildState(env, user) {
       pronouns: u.pronouns || "",
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
-      avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null,
+      avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null,
       staff: isStaff(u),
       banned: !!u.bannedAt,
       allowComments: !!u.allowComments,
@@ -875,7 +876,7 @@ async function signin(request, env) {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
             u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil,
-            (a.user_id IS NOT NULL) AS hasAvatar
+            (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
       WHERE u.username = ?`
   )
@@ -897,7 +898,7 @@ async function signin(request, env) {
     pronouns: row.pronouns || "",
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
-    avatarUrl: row.hasAvatar ? avatarUrlFor(row.id) : null,
+    avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
     staff: isStaff(row),
   };
   return json({ user }, 200, { "set-cookie": cookie });
@@ -965,7 +966,7 @@ async function updateMe(request, env, user) {
         .bind(user.id, image, Date.now())
         .run();
       if (env.MEDIA) await mediaPut(env, "avatar", user.id, image).catch(() => {});
-      avatarUrl = avatarUrlFor(user.id);
+      avatarUrl = avatarUrlFor(user.id, Date.now());
     }
   }
 
@@ -1160,11 +1161,11 @@ async function postImage(env, id, request) {
 
 async function userAvatar(env, id) {
   const fromMedia = await mediaGet(env, "avatar", id);
-  if (fromMedia) return dataUrlResponse(fromMedia);
+  if (fromMedia) return dataUrlResponse(fromMedia, "short");
   const row = await env.DB.prepare("SELECT image FROM avatars WHERE user_id = ?").bind(id).first();
   if (!row || !row.image) return new Response("Not found", { status: 404 });
   if (env.MEDIA) await mediaPut(env, "avatar", id, row.image).catch(() => {});
-  return dataUrlResponse(row.image);
+  return dataUrlResponse(row.image, "short");
 }
 
 /* Media lives in a second D1 database (binding MEDIA). The main database
@@ -1258,7 +1259,7 @@ async function mediaDeletePost(env, postId) {
   await env.MEDIA.prepare("DELETE FROM post_images WHERE post_id = ?").bind(postId).run();
 }
 
-function dataUrlResponse(image) {
+function dataUrlResponse(image, cacheMode) {
   const row = { image };
   const comma = row.image.indexOf(",");
   if (comma < 0) return new Response("Not found", { status: 404 });
@@ -1282,7 +1283,7 @@ function dataUrlResponse(image) {
   return new Response(bytes, {
     headers: {
       "content-type": mime,
-      "cache-control": "private, max-age=31536000, immutable",
+      "cache-control": cacheMode === "short" ? "private, max-age=60" : "private, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
       "content-disposition": "inline",
@@ -1689,7 +1690,7 @@ async function searchAll(env, user, rawQuery) {
   const [people, posts, comments] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              (a.user_id IS NOT NULL) AS hasAvatar, u.banned_at AS bannedAt,
+              (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
@@ -1775,7 +1776,7 @@ async function searchAll(env, user, rawQuery) {
     return json({
       people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
         id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
-        createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
+        createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u),
       })),
       posts: wantedEmbeds.map((p) => byId[p.id]),
       comments: outComments,
@@ -1785,7 +1786,7 @@ async function searchAll(env, user, rawQuery) {
   return json({
     people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
       id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
-      createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id) : null, staff: isStaff(u),
+      createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u),
     })),
     posts: postRows.map((p) => ({
       id: p.id, userId: p.userId, caption: p.caption,
