@@ -3299,20 +3299,16 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   text-decoration: none;
 }
 
-/* The check badge on verified accounts. */
+/* The check badge on verified accounts. Same style as the staff shield:
+   no filled box, just an orange check. */
 .verified-badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #ffffff;
-  vertical-align: middle;
+  color: var(--accent);
+  line-height: 1;
 }
-.verified-badge .icon { width: 11px; height: 11px; stroke-width: 3; color: #ffffff; }
+.verified-badge .icon { width: 15px; height: 15px; flex: none; stroke-width: 2.4; }
 .brand-face { display: inline-flex; flex: none; }
 .brand-face .avatar { display: block; object-fit: cover; }
 

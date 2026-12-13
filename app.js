@@ -283,8 +283,8 @@ function isVerified(user) {
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
   const svg = icon("check");
-  svg.setAttribute("width", "11");
-  svg.setAttribute("height", "11");
+  svg.setAttribute("width", "15");
+  svg.setAttribute("height", "15");
   return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, svg);
 }
 
