@@ -150,7 +150,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   hide_comments         INTEGER NOT NULL DEFAULT 0,
   filter_words          INTEGER NOT NULL DEFAULT 1,
   hide_filtered_words   INTEGER NOT NULL DEFAULT 0,
-  desktop_notifications INTEGER NOT NULL DEFAULT 1
+  desktop_notifications INTEGER NOT NULL DEFAULT 1,
+  font                  TEXT NOT NULL DEFAULT 'lexend'
 );
 
 CREATE TABLE IF NOT EXISTS feedback (

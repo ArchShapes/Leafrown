@@ -15,7 +15,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
-  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "lexend" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -89,6 +89,7 @@ async function refresh() {
 async function refreshInner() {
   try {
     data = (await api("/state")) || { ...EMPTY_DATA };
+    applyFont(fontPref());
   } catch (err) {
     if (err.status === 401) {
       data = { ...EMPTY_DATA };
@@ -744,6 +745,54 @@ function setNavPref(pref) {
     /* Private mode may block storage. The sidebar still moves for this visit. */
   }
   applyNav();
+}
+
+/* ---------- font ---------- */
+
+/* "lexend" is the default. The value lives in Settings and on this device. */
+const FONT_KEY = "leafrown-font";
+const FONT_PREFS = ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"];
+const FONT_NAMES = {
+  lexend: "Lexend",
+  sanfrancisco: "Sans Francisco",
+  dmsans: "DM Sans",
+  dmmono: "DM Mono",
+  brassmono: "Brass Mono",
+};
+const FONT_CSS = {
+  lexend: '"Lexend"',
+  sanfrancisco: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+  dmsans: '"DM Sans"',
+  dmmono: '"DM Mono"',
+  brassmono: '"Brass Mono"',
+};
+
+function fontPref() {
+  const fromServer = data.settings && FONT_PREFS.includes(data.settings.font) ? data.settings.font : null;
+  if (fromServer) return fromServer;
+  let saved = null;
+  try {
+    saved = localStorage.getItem(FONT_KEY);
+  } catch (err) {
+    saved = null;
+  }
+  return FONT_PREFS.includes(saved) ? saved : "lexend";
+}
+
+function applyFont(pref) {
+  const next = FONT_PREFS.includes(pref) ? pref : "lexend";
+  document.documentElement.dataset.font = next;
+  return next;
+}
+
+function setFontPref(pref) {
+  if (!FONT_PREFS.includes(pref)) return;
+  try {
+    localStorage.setItem(FONT_KEY, pref);
+  } catch (err) {
+    /* Private mode may block storage. The font still works for this visit. */
+  }
+  applyFont(pref);
 }
 
 /* ---------- routing ---------- */
@@ -1556,6 +1605,7 @@ function postCard(post, viewer, alwaysOpen = false) {
   }
 
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
+  if (!(post.imageUrls?.length || post.gifUrl)) card.classList.add("post-text-only");
   if (post.isGif && postImages.length) {
     card.append(
       el(
@@ -3277,6 +3327,34 @@ function settingsView() {
   navCard.append(navGroup);
   wrap.append(navCard);
 
+  const fontCard = el("div", { class: "card set-card" });
+  fontCard.append(el("h2", { class: "section-title", text: "Font" }));
+  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Lexend is the default." }));
+  const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Font" });
+  for (const value of FONT_PREFS) {
+    const on = fontPref() === value;
+    fontGroup.append(
+      el(
+        "label",
+        { class: "set-opt" + (on ? " on" : "") },
+        el("input", {
+          type: "radio",
+          name: "font",
+          value,
+          checked: on ? true : null,
+          onchange: () => {
+            setFontPref(value);
+            if (me()) saveSettings({ font: value }, "Font set to " + FONT_NAMES[value] + ".");
+            else render();
+          },
+        }),
+        el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "lexend" ? " (Default)" : "") })
+      )
+    );
+  }
+  fontCard.append(fontGroup);
+  wrap.append(fontCard);
+
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
 
@@ -3285,6 +3363,7 @@ function settingsView() {
       const result = await api("/settings", { method: "PATCH", body: patch });
       if (result?.settings) {
         data.settings = result.settings;
+        applyFont(fontPref());
         const row = (data.users || []).find((u) => me() && u.id === me().id);
         if (row) {
           row.hideComments = !!result.settings.hideComments;
@@ -4070,6 +4149,8 @@ async function waitForFonts() {
     document.fonts.load('700 34px "Caveat"'),
     document.fonts.load('400 15px "Lexend"'),
     document.fonts.load('600 15px "Lexend"'),
+    document.fonts.load('400 15px ' + FONT_CSS[fontPref()]),
+    document.fonts.load('600 15px ' + FONT_CSS[fontPref()]),
     document.fonts.ready,
   ];
   await Promise.race([
@@ -4081,6 +4162,7 @@ async function waitForFonts() {
 async function boot() {
   applyTheme();
   applyNav();
+  applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}
   if ("serviceWorker" in navigator) {

@@ -559,6 +559,9 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("hide_filtered_words")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_filtered_words INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!settingsColumns.includes("font")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'lexend'").run();
+  }
 
   await env.DB.batch([
     env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
@@ -589,6 +592,7 @@ const DEFAULT_SETTINGS = {
   allowFriends: 1,
   hideFromSearch: 0,
   desktopNotifications: 1,
+  font: "lexend",
 };
 
 async function settingsFor(env, userId) {
@@ -598,7 +602,8 @@ async function settingsFor(env, userId) {
             COALESCE(hide_comments, 0) AS hideComments,
             COALESCE(filter_words, 1) AS filterWords,
             COALESCE(hide_filtered_words, 0) AS hideFilteredWords,
-            desktop_notifications AS desktopNotifications
+            desktop_notifications AS desktopNotifications,
+            COALESCE(font, 'lexend') AS font
        FROM user_settings WHERE user_id = ?`
   )
     .bind(userId)
@@ -743,7 +748,7 @@ async function buildState(env, user) {
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
       followersOnly: !!p.followersOnly,
       createdAt: p.createdAt,
-      imageUrl: p.hasImage || p.imagesJson || p.gifUrl ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") || p.gifUrl ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
@@ -772,6 +777,7 @@ async function buildState(env, user) {
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
+      font: ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "lexend",
     },
   };
 }
@@ -1768,7 +1774,7 @@ async function searchAll(env, user, rawQuery) {
         allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
         allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
         followersOnly: !!p.followersOnly, createdAt: p.createdAt,
-        imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+        imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
         imageUrls: postImageUrls(p),
       };
     }
@@ -1794,7 +1800,7 @@ async function searchAll(env, user, rawQuery) {
       allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
       followersOnly: !!p.followersOnly, createdAt: p.createdAt,
-      imageUrl: p.hasImage || p.imagesJson ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
+      imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
     })),
     comments: [],
@@ -1896,12 +1902,17 @@ async function updateSettings(request, env, user) {
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
+    font: ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(body.font)
+      ? body.font
+      : ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(current.font)
+        ? current.font
+        : "lexend",
   };
 
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, font)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
@@ -1910,9 +1921,10 @@ async function updateSettings(request, env, user) {
        hide_comments = excluded.hide_comments,
        filter_words = excluded.filter_words,
        hide_filtered_words = excluded.hide_filtered_words,
-       desktop_notifications = excluded.desktop_notifications`
+       desktop_notifications = excluded.desktop_notifications,
+       font = excluded.font`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.font)
     .run();
 
   return json({ settings: next });
@@ -1984,7 +1996,7 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "lexend" },
         });
       }
       return json(await buildState(env, user));
