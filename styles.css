@@ -3136,17 +3136,28 @@ textarea.field {
 .dm-msg .sub { margin: 4px 0 0; }
 .dm-msg .empty { padding: 0; }
 .dm-form { display: flex; gap: 10px; align-items: center; }
-/* The message box stays at the bottom of the screen while you read. */
-.dm-thread .dm-form {
-  position: sticky;
-  bottom: 8px;
-  z-index: 2;
-  margin-top: 6px;
-  padding: 8px 0;
-  background: var(--bg);
+/* A chat is a list that scrolls on its own. The message box sits under the
+   list and stays on screen, so it never goes below the messages. */
+.dm-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
 }
-.dm-thread .dm-messages { padding-bottom: 4px; }
+.dm-thread .dm-head { flex: 0 0 auto; margin-bottom: 0; }
+.dm-thread .dm-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding-right: 2px;
+}
+.dm-thread .dm-form { flex: 0 0 auto; margin: 0; padding: 4px 0 0; background: var(--bg); }
 .dm-people .section-title { margin-top: 0; }
+
+/* A chat page does not need the tall page padding under it. */
+body.dm-thread-open .main { padding-bottom: 10px; }
 .dm-form .dm-input { flex: 1 1 auto; min-width: 0; }
 /* Send: white icon on a black button, like the post arrow is white on orange. */
 .dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }

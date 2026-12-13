@@ -3821,6 +3821,19 @@ function dmView(user) {
   return wrap;
 }
 
+/* Make the chat fill the screen: the list scrolls, the box stays below it. */
+function fitDmThread() {
+  const thread = document.querySelector(".dm-thread");
+  if (!thread) return;
+  const top = thread.getBoundingClientRect().top + window.scrollY;
+  const small = window.matchMedia("(max-width: 780px)").matches;
+  const bottomGap = small ? 80 : 16;
+  const height = Math.max(240, Math.round(document.documentElement.clientHeight - top - bottomGap));
+  thread.style.height = height + "px";
+}
+
+window.addEventListener("resize", fitDmThread);
+
 function dmThreadView(user, otherId) {
   const wrap = el("div");
   wrap.append(el("a", { class: "back", href: "#/dms", text: "← All chats" }));
@@ -3887,6 +3900,7 @@ function dmThreadView(user, otherId) {
       const empty = listEl.querySelector(".dm-empty");
       if (empty) empty.remove();
       listEl.append(pending);
+      listEl.scrollTop = listEl.scrollHeight;
       input.value = "";
       spin(button, true);
       try {
@@ -3921,6 +3935,10 @@ function dmThreadView(user, otherId) {
       listEl,
       form
     );
+    requestAnimationFrame(() => {
+      fitDmThread();
+      listEl.scrollTop = listEl.scrollHeight;
+    });
   };
 
   paint();
@@ -4389,6 +4407,7 @@ function render() {
     return;
   }
   if (current.name !== "profile") editingProfile = false;
+  document.body.classList.toggle("dm-thread-open", current.name === "dm");
   const key = current.name + ":" + (current.id || current.username || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
