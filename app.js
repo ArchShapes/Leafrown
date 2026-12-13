@@ -337,8 +337,22 @@ const SWEAR_WORDS = new Set([
   "retard","retarded","rape","rapist","pedophile","pedo","tranny","dyke","kike","spic","chink","gook",
   "hoe","hoes","motherfuckers","fucktard","clusterfuck","dipshit","horseshit","goddamn","goddamned"
 ]);
+/* Accents and look-alike letters come off first, so "fúck" is caught too. */
+const LETTER_LOOKALIKES = {
+  "а":"a","е":"e","о":"o","р":"p","с":"c","у":"y","х":"x","і":"i","ѕ":"s",
+  "ј":"j","ԁ":"d","ɡ":"g","һ":"h","ӏ":"l","ν":"v","α":"a","ο":"o","ι":"i",
+  "κ":"k","ρ":"p","τ":"t","υ":"u","ⅼ":"l","ⅰ":"i",
+};
+function foldLetters(text) {
+  return String(text || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, "")
+    .toLowerCase()
+    .replace(/[^\x00-\x7f]/g, (ch) => LETTER_LOOKALIKES[ch] || ch);
+}
 function swearKey(token) {
-  return token.toLowerCase().replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e")
+  return foldLetters(token).replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e")
     .replace(/4/g,"a").replace(/5/g,"s").replace(/7/g,"t").replace(/@/g,"a").replace(/\$/g,"s");
 }
 function filterOn() {
@@ -356,7 +370,7 @@ function censoredNodes(text) {
   for (const part of parts) {
     if (!part) continue;
     // split punctuation off the word, censor the word itself
-    const m = part.match(/^([^A-Za-z0-9@$]*)([A-Za-z0-9@$]+)([^A-Za-z0-9@$]*)$/);
+    const m = part.match(/^([^\p{L}\p{N}@$]*)([\p{L}\p{N}@$]+)([^\p{L}\p{N}@$]*)$/u);
     if (m && SWEAR_WORDS.has(swearKey(m[2]))) {
       if (m[1]) nodes.push(document.createTextNode(m[1]));
       const word = m[2];
@@ -2955,6 +2969,9 @@ function editProfileForm(user) {
     await reload();
   };
 
+  /* Team accounts can keep one display name. @nobubble stays "nobubble". */
+  const fixedName = String(user.username || "").toLowerCase() === "nobubble";
+
   const nextChange = user.usernameChangedAt ? user.usernameChangedAt + 7 * 24 * 60 * 60 * 1000 : 0;
   const usernameNote =
     !nextChange || Date.now() >= nextChange
@@ -2983,7 +3000,15 @@ function editProfileForm(user) {
       "div",
       {},
       el("label", { class: "label", for: "edit-name", text: "Display name" }),
-      el("input", { class: "field", id: "edit-name", name: "name", maxlength: "20", value: user.name })
+      el("input", {
+        class: "field",
+        id: "edit-name",
+        name: "name",
+        maxlength: "20",
+        value: user.name,
+        readonly: fixedName ? "readonly" : null,
+      }),
+      fixedName ? el("p", { class: "notice", text: "This name is fixed." }) : null
     ),
     el(
       "div",
@@ -3757,12 +3782,12 @@ function dmView(user) {
   };
 
   let currentQuery = "";
-  wrap.append(searchField("Search people by name or @username", "", (event) => {
+  wrap.insertBefore(searchField("Search people by name or @username", "", (event) => {
     currentQuery = event.currentTarget.value.trim().toLowerCase();
     const keep = list.querySelectorAll(".dm-row, .section-title, .empty");
     keep.forEach((node) => node.remove());
     paintPeople(currentQuery);
-  }));
+  }), list);
   paint();
   return wrap;
 }

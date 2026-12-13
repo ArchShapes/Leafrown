@@ -46,6 +46,8 @@ const RESERVED_WORDS = [
 
 // Accounts that show the Staff badge.
 const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
+/* These accounts keep one display name. The name cannot be changed. */
+const FIXED_NAMES = { nobubble: "nobubble" };
 
 /* Names that belong to staff. Other people cannot use them.
    A name counts as used if it matches, or if it holds the staff name
@@ -120,19 +122,34 @@ function reservedNameError(value, self = null) {
   return "";
 }
 
+/* Accents and look-alike letters come off before a check, so "fúck",
+   "fück" and "fuck" all count the same. */
+const LETTER_LOOKALIKES = {
+  "а":"a","е":"e","о":"o","р":"p","с":"c","у":"y","х":"x","і":"i","ѕ":"s",
+  "ј":"j","ԁ":"d","ɡ":"g","һ":"h","ӏ":"l","ν":"v","α":"a","ο":"o","ι":"i",
+  "κ":"k","ρ":"p","τ":"t","υ":"u","ⅼ":"l","ⅰ":"i",
+};
+function foldLetters(text) {
+  return String(text || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, "")
+    .toLowerCase()
+    .replace(/[^\x00-\x7f]/g, (ch) => LETTER_LOOKALIKES[ch] || ch);
+}
+
 function hasProfanity(text) {
   const raw = String(text || "");
   if (!raw) return false;
-  const tokens = raw.toLowerCase().split(/[^a-z0-9@$]+/).filter(Boolean);
+  const flat = foldLetters(raw);
+  const tokens = flat.split(/[^a-z0-9@$]+/).filter(Boolean);
   for (const token of tokens) {
     const key = token.replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
       .replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s");
     if (PROFANITY_WORDS.has(key)) return true;
   }
-  const squished = raw.toLowerCase().replace(/[^a-z]/g,
-    (ch) => ({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t" }[ch] || ch));
   // Rebuild with numbers mapped, for words split with spaces.
-  const mapped = raw.toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
+  const mapped = flat.replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
     .replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s")
     .replace(/[^a-z]/g, "");
   return PROFANITY_SQUISHED.some((word) => mapped.includes(word));
@@ -923,7 +940,10 @@ async function updateMe(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the new details.");
 
-  const name = cleanText(String(body.name ?? user.name)).trim().slice(0, 20) || user.username;
+  let name = cleanText(String(body.name ?? user.name)).trim().slice(0, 20) || user.username;
+  /* @nobubble keeps the name "nobubble", whatever the form sends. */
+  const fixedName = FIXED_NAMES[String(user.username || "").toLowerCase()];
+  if (fixedName) name = fixedName;
   const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
