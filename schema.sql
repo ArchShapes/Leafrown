@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS posts (
   followers_only INTEGER NOT NULL DEFAULT 0,
   image          TEXT,
   images         TEXT,
+  as_brand       INTEGER NOT NULL DEFAULT 0,
   created_at     INTEGER NOT NULL
 );
 

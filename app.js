@@ -22,7 +22,7 @@ let authMode = "in";
 let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
-let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
 let activeComments = null; // the open comments box, if any
@@ -254,6 +254,14 @@ function staffBadge(user) {
   svg.setAttribute("width", "15");
   svg.setAttribute("height", "15");
   return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
+}
+
+/* The check badge for the Leafrown account. */
+function verifiedBadge() {
+  const svg = icon("check");
+  svg.setAttribute("width", "11");
+  svg.setAttribute("height", "11");
+  return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, svg);
 }
 
 function bannedTag(user, viewer) {
@@ -994,7 +1002,7 @@ async function submitAuth(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -1591,7 +1599,10 @@ function reportDialog(target) {
 let pageLoadedAt = Date.now();
 
 function postCard(post, viewer, alwaysOpen = false) {
-  const author = userById(post.userId);
+  const brand = !!post.asBrand;
+  const author = brand
+    ? { name: "Leafrown", username: "leafrown", brand: true }
+    : userById(post.userId);
   if (!author) return el("div");
   const likes = data.likes[post.id] || [];
   const liked = likes.includes(viewer.id);
@@ -1606,21 +1617,32 @@ function postCard(post, viewer, alwaysOpen = false) {
 
   const card = el("article", { class: "post" + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
+  const headFace = brand
+    ? el(
+        "span",
+        { class: "brand-face", title: "Leafrown", "aria-label": "Leafrown" },
+        el("img", { class: "avatar", src: "/icon-192.png", alt: "" })
+      )
+    : el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author));
+  const headName = brand
+    ? el("span", { class: "who", text: "Leafrown" })
+    : el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username });
+
   card.append(
     el(
       "div",
       { class: "post-head" },
-      el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author)),
-              el(
+      headFace,
+      el(
+        "div",
+        { class: "post-head-text" },
+        el("span", { class: "name-line" }, headName, brand ? verifiedBadge() : staffBadge(author)),
+        el(
           "div",
-          { class: "post-head-text" },
-          el("span", { class: "name-line" }, el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username }), staffBadge(author)),
-          el(
-            "div",
-            { class: "sub", title: fullDate(post.createdAt) },
-            "@" + author.username + " · " + timeAgo(post.createdAt)
-          )
+          { class: "sub", title: fullDate(post.createdAt) },
+          "@" + author.username + " · " + timeAgo(post.createdAt)
         )
+      )
     )
   );
 
@@ -3261,7 +3283,10 @@ function createView(user) {
       { class: "post-options" },
       checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
       checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
-      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Followers only can comment")
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Followers only can comment"),
+      String(user.username || "").toLowerCase() === "archshapes"
+        ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown")
+        : null
     )
   );
 
@@ -3321,9 +3346,10 @@ function createView(user) {
       allowComments: draft.allowComments,
       allowGifs: draft.allowGifs,
       followersOnly: draft.followersOnly,
+      asBrand: !!draft.asBrand,
     };
     // Post in the background: the form closes and the profile shows progress.
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
     startPublishProgress();
     keepAlivePublish(body);
   });

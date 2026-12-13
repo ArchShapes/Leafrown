@@ -554,6 +554,9 @@ async function ensureSchema(env) {
   if (!postColumns.includes("allow_gifs")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN allow_gifs INTEGER NOT NULL DEFAULT 1").run();
   }
+  if (!postColumns.includes("as_brand")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN as_brand INTEGER NOT NULL DEFAULT 0").run();
+  }
   if (!postColumns.includes("followers_only")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN followers_only INTEGER NOT NULL DEFAULT 0").run();
   }
@@ -764,6 +767,7 @@ async function buildState(env, user) {
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
+              COALESCE(as_brand, 0) AS asBrand,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
@@ -850,6 +854,7 @@ async function buildState(env, user) {
       imageUrls: postImageUrls(p),
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
+      asBrand: !!p.asBrand,
     })),
     comments: (comments.results || []).filter((c) => staffViewer || !bannedIds.has(c.userId)),
     likes: likeMap,
@@ -1117,6 +1122,8 @@ async function createPost(request, env, user) {
   const allowComments = body.allowComments === undefined ? true : !!body.allowComments;
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
+  /* Only the owner of @archshapes can post as the Leafrown account. */
+  const asBrand = !!body.asBrand && String(user.username || "").toLowerCase() === "archshapes";
 
   /* Empty, count and format checks run in the browser. Only hard size
      ceilings stay here, so a bad upload still cannot flood storage. */
@@ -1171,13 +1178,13 @@ async function createPost(request, env, user) {
       ).bind(id, i, one)));
   }
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at, as_brand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
-      Date.now())
+      Date.now(), asBrand ? 1 : 0)
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
@@ -1995,7 +2002,8 @@ async function searchAll(env, user, rawQuery) {
     ).bind(user.id, like, like, like).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-              allow_gifs AS allowGifs, followers_only AS followersOnly, created_at AS createdAt,
+              allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand,
+              created_at AS createdAt,
               (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts
         WHERE caption LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\'
@@ -2033,7 +2041,8 @@ async function searchAll(env, user, rawQuery) {
       const marks3 = extraIds.map(() => "?").join(",");
       const found = await env.DB.prepare(
         `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-                allow_gifs AS allowGifs, followers_only AS followersOnly, created_at AS createdAt,
+                allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand,
+                created_at AS createdAt,
                 (image IS NOT NULL) AS hasImage, images AS imagesJson
            FROM posts WHERE id IN (${marks3})`
       ).bind(...extraIds).all();
@@ -2063,7 +2072,7 @@ async function searchAll(env, user, rawQuery) {
         tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
         allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
         allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-        followersOnly: !!p.followersOnly, createdAt: p.createdAt,
+        followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand,
         imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
         imageUrls: postImageUrls(p),
       };
@@ -2089,7 +2098,7 @@ async function searchAll(env, user, rawQuery) {
       tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
       allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-      followersOnly: !!p.followersOnly, createdAt: p.createdAt,
+      followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand,
       imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
     })),

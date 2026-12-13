@@ -3249,10 +3249,35 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .say-face .avatar,
 .comment-form .say-face img.avatar { width: 34px; height: 34px; font-size: 13px; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
-/* The GIF button sits right under the face. The send button sits at the right. */
-.comment-form .say-row { display: contents; }
-.comment-form .say-row .gif-button { grid-column: 1; grid-row: 2; justify-self: start; margin: 0; }
-.comment-form .say-row .say-send { grid-column: 2; grid-row: 2; justify-self: end; margin: 0; }
+/* The GIF button sits just left of the Comment button, at the right. */
+.comment-form .say-row {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+}
+.comment-form .say-row .gif-button { margin: 0; }
+.comment-form .say-row .say-send { margin: 0; }
+
+/* The check badge on posts from the Leafrown account. */
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  vertical-align: middle;
+}
+.verified-badge .icon { width: 11px; height: 11px; stroke-width: 3; color: #ffffff; }
+.brand-face { display: inline-flex; flex: none; }
+.brand-face .avatar { display: block; object-fit: cover; }
 
 /* A GIF on its own in a chat looks like a comment GIF: the picture and the
    time, with no bubble around it. */
