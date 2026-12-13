@@ -3002,3 +3002,10 @@ textarea.field {
 .ban-btn .icon { color: #ffffff; }
 .ban-btn.is-banned { background: var(--accent); border-color: var(--accent); }
 .ban-btn.is-banned:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+
+/* Staff see a clear mark on a banned account. */
+.tag-banned {
+  background: rgba(179, 38, 30, 0.12);
+  color: #a8261d;
+  font-weight: 600;
+}

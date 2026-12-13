@@ -253,6 +253,11 @@ function staffBadge(user) {
   return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
+function bannedTag(user, viewer) {
+  if (!viewer?.staff || !user?.banned) return null;
+  return el("span", { class: "tag tag-banned", title: "This account is banned", "aria-label": "Banned account", text: "Banned" });
+}
+
 function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
   const banned = !!target.banned;
@@ -2509,7 +2514,7 @@ function personRow(user, actions) {
     el(
       "div",
       { class: "person-main" },
-      el("span", { class: "name-line" }, el("a", { class: "person-name", href, text: user.name }), staffBadge(user)),
+      el("span", { class: "name-line" }, el("a", { class: "person-name", href, text: user.name }), staffBadge(user), bannedTag(user, viewer)),
       el("div", { class: "sub", text: "@" + user.username })
     ),
     all.length ? el("div", { class: "person-actions" }, ...all) : null
@@ -2801,7 +2806,7 @@ function profileView(viewer, username) {
       el(
         "div",
         { class: "profile-meta" },
-        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user)),
+        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), bannedTag(user, viewer)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
         user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
         el("div", { class: "profile-stats", text: stats }),
@@ -3929,6 +3934,16 @@ window.addEventListener("hashchange", () => {
     return;
   }
   window.scrollTo({ top: 0 });
+});
+
+/* Coming back to the tab: load fresh state, so a ban made elsewhere shows here. */
+let lastFreshAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!bootChecked || !me()) return;
+  if (Date.now() - lastFreshAt < 4000) return;
+  lastFreshAt = Date.now();
+  refresh().then(render).catch(() => {});
 });
 
 /* Placeholder posts, like YouTube: grey shapes while the real posts load. */
