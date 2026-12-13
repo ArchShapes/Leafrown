@@ -2345,16 +2345,9 @@ function commentItem(comment, post) {
     el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), verifiedBadge(commenter), staffBadge(commenter)),
   ];
   if (comment.text) bubbleParts.push(richTextEl("p", "comment-text", comment.text, comment.id));
-
-  const bubble = el(
-    "div",
-    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
-    ...bubbleParts
-  );
-
-  /* The GIF has no box. It sits alone, right below the text box. */
-  const gifNode = comment.gifUrl
-    ? el("img", {
+  if (comment.gifUrl) {
+    bubbleParts.push(
+      el("img", {
         class: "comment-gif",
         src: comment.gifUrl,
         alt: "GIF",
@@ -2362,7 +2355,14 @@ function commentItem(comment, post) {
         decoding: "async",
         onerror: (event) => event.currentTarget.remove(),
       })
-    : null;
+    );
+  }
+
+  const bubble = el(
+    "div",
+    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") },
+    ...bubbleParts
+  );
 
   if (mayDelete) {
     bubble.append(
@@ -2385,7 +2385,7 @@ function commentItem(comment, post) {
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
-    el("div", { class: "comment-main" }, bubble, gifNode, meta)
+    el("div", { class: "comment-main" }, bubble, meta)
   );
   return commentNode;
 }
@@ -3540,7 +3540,7 @@ function createView(user, forDiscussion = null) {
       class: "field",
       id: "discussion-handle",
       maxlength: "30",
-      placeholder: "mlg-era",
+      placeholder: "your-link",
       "aria-label": "Discussion link",
       autocomplete: "off",
     });
@@ -3548,7 +3548,6 @@ function createView(user, forDiscussion = null) {
       class: "field",
       id: "discussion-name",
       maxlength: "60",
-      placeholder: "MLG Era",
       "aria-label": "Discussion name",
     });
     const dDescInput = el("textarea", {
@@ -3619,7 +3618,7 @@ function createView(user, forDiscussion = null) {
       onclick: async () => {
         const handle = dHandleInput.value.trim().toLowerCase();
         const name = dNameInput.value.trim();
-        if (!handle) { toast("Give the discussion a link. For example mlg-era."); dHandleInput.focus(); return; }
+        if (!handle) { toast("Give the discussion a link."); dHandleInput.focus(); return; }
         if (!name) { toast("Give the discussion a name."); dNameInput.focus(); return; }
         const taken = discussionByHandle(handle);
         if (taken) { toast("That link is taken. Pick a different one."); dHandleInput.focus(); return; }
@@ -3660,7 +3659,11 @@ function createView(user, forDiscussion = null) {
     dHandleInput.value = discDraft.handle || "";
     dDescInput.value = discDraft.description || "";
     dTagsInput.value = discDraft.tags || "";
-    dHandleInput.addEventListener("input", () => { discDraft.handle = dHandleInput.value; });
+    const dHandleNote = discCard.querySelector(".handle-note");
+    dHandleInput.addEventListener("input", () => {
+      discDraft.handle = dHandleInput.value;
+      if (dHandleNote) dHandleNote.textContent = "leafrown.pages.dev/discussion/" + dHandleInput.value.trim().toLowerCase();
+    });
 
     const backToChoices = () => { createView._choice = null; createView._discStep = 1; render(); };
     const stepInfo = el("p", { class: "notice disc-step-info", text: "Step " + discStep + " of 3." });
@@ -3718,8 +3721,13 @@ function createView(user, forDiscussion = null) {
       discCard.append(
         el("h2", { class: "section-title create-choice-title", text: "Give it a logo." }),
         el("p", { class: "notice", text: "Add a picture, or skip and we use the first letter of your discussion name, like a profile picture with no photo." }),
-        dLogoPreview,
-        dLogoButton,
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", text: "Logo" }),
+          dLogoPreview,
+          dLogoButton
+        ),
         dLogoInput,
         el(
           "div",
@@ -3734,8 +3742,13 @@ function createView(user, forDiscussion = null) {
       discCard.append(
         el("h2", { class: "section-title create-choice-title", text: "Discussion" }),
         el("p", { class: "notice", text: "Here is the full form. Change anything you like, then make the discussion. The link must be free." }),
-        dLogoPreview,
-        dLogoButton,
+        el(
+          "div",
+          { class: "field-group" },
+          el("label", { class: "label", text: "Logo" }),
+          dLogoPreview,
+          dLogoButton
+        ),
         dLogoInput,
         el(
           "div",
@@ -3748,7 +3761,7 @@ function createView(user, forDiscussion = null) {
           { class: "field-group" },
           el("label", { class: "label", for: "discussion-handle", text: "Link (handle)" }),
           dHandleInput,
-          el("p", { class: "notice", text: "leafrown.pages.dev/discussion/" + (dHandleInput.value.trim().toLowerCase() || "mlg-era") })
+          el("p", { class: "notice handle-note", text: "leafrown.pages.dev/discussion/" + (discDraft.handle || dHandleInput.value || "").trim().toLowerCase() })
         ),
         el(
           "div",

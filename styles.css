@@ -3821,3 +3821,54 @@ textarea.field {
     animation-duration: 0.01ms;
   }
 }
+
+/* v1326: real side padding in post cards, GIF inside the comment bubble,
+   and clear label spacing in the discussion steps. Appended last. */
+.post {
+  padding: 22px 24px 14px;
+}
+@media (max-width: 780px) {
+  .post {
+    padding: 18px 20px 10px;
+  }
+}
+.post-body,
+.post-text,
+.post-head-text,
+.sub {
+  overflow-wrap: anywhere;
+}
+/* The GIF sits inside the comment bubble. It touches the bubble edges and
+   its corners are square, so it looks attached, not floating. */
+.comment-bubble {
+  overflow: hidden;
+}
+.comment-bubble .comment-gif {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 340px;
+  margin: 10px -14px -9px;
+  width: calc(100% + 28px);
+  border-radius: 0;
+  object-fit: cover;
+}
+.comment-bubble .comment-text + .comment-gif,
+.comment-bubble .name-line + .comment-gif {
+  margin-top: 10px;
+}
+/* Discussion steps: the label stands alone, the logo block has space below. */
+.disc-step-card .field-group {
+  margin-bottom: 22px;
+}
+.create-choice-card .field-group {
+  margin-bottom: 22px;
+}
+.create-choice-card .field-group .label {
+  display: block;
+  margin-bottom: 8px;
+}
+.create-choice-card .discussion-logo-preview {
+  margin-bottom: 12px;
+}
