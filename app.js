@@ -2371,9 +2371,9 @@ function commentItem(comment, post) {
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
-    // Name and text stay in the card. The GIF sits free below it.
-    // No text means no card at all: the name stands alone like before.
-    el("div", { class: "comment-main" }, ...(comment.text ? [bubble] : []), ...(comment.gifUrl ? [gifEl] : []), meta)
+    // Name (with badge, if any) and text stay in the card, even for a
+    // GIF-only comment. The GIF sits free below the card.
+    el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta)
   );
   return commentNode;
 }

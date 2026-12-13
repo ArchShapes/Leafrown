@@ -4145,3 +4145,13 @@ textarea.field {
     max-height: 320px;
   }
 }
+
+/* v1338: GIF-only comments keep the name card (with badge). The comment
+   box shows one clean line on focus: orange border only, no halo ring
+   and no extra outline around it. */
+.comment-form .field:focus,
+.comment-form .field:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: none;
+}
