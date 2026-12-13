@@ -950,7 +950,8 @@ function updatePostButtons(postId, pop) {
   if (!viewer) return false;
   const likes = (data.likes || {})[postId] || [];
   const dislikes = (data.dislikes || {})[postId] || [];
-  const comments = (data.comments || []).filter((c) => c.postId === postId);
+  /* Only top-level comments count. Replies do not add to the number. */
+  const comments = (data.comments || []).filter((c) => c.postId === postId && !c.parentId);
   const liked = likes.includes(viewer.id);
   const disliked = dislikes.includes(viewer.id);
   const btns = node.querySelectorAll(".post-actions .act");
@@ -1493,6 +1494,8 @@ function postCard(post, viewer, alwaysOpen = false) {
   const comments = data.comments
     .filter((c) => c.postId === post.id)
     .sort((a, b) => a.createdAt - b.createdAt);
+  /* The number on the comment button counts comments only, not replies. */
+  const commentCount = comments.filter((c) => !c.parentId).length;
   const showComments = alwaysOpen; // elsewhere comments open in a box
 
   const card = el("article", { class: "post" + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
@@ -1605,11 +1608,11 @@ function postCard(post, viewer, alwaysOpen = false) {
         class: "act",
         type: "button",
         title: "Comments",
-        "aria-label": "Comments" + (comments.length ? ", " + comments.length : ""),
+        "aria-label": "Comments" + (commentCount ? ", " + commentCount : ""),
         onclick: () => openCommentsModal(post.id),
       },
       icon("comment"),
-      el("span", { class: "act-count", hidden: !comments.length, "data-comments-count": "1", text: String(comments.length) })
+      el("span", { class: "act-count", hidden: !commentCount, "data-comments-count": "1", text: String(commentCount) })
     ),
     el(
       "button",
@@ -1795,7 +1798,7 @@ function openCommentsModal(postId) {
         : (a, b) => b.createdAt - a.createdAt
     );
 
-    title.textContent = "Comments" + (all.length ? " · " + all.length : "");
+    title.textContent = "Comments" + (top.length ? " · " + top.length : "");
     for (const key of Object.keys(chips)) {
       chips[key].classList.toggle("active", key === sort);
       chips[key].setAttribute("aria-pressed", key === sort ? "true" : "false");
@@ -2581,7 +2584,7 @@ function rankPosts(posts, viewer) {
   const now = Date.now();
   const score = (post) => {
     const likes = data.likes[post.id] || [];
-    const comments = data.comments.filter((c) => c.postId === post.id).length;
+    const comments = data.comments.filter((c) => c.postId === post.id && !c.parentId).length;
     const ageHours = Math.max(0, now - post.createdAt) / 3600000;
     let value = (1 + likes.length * 2 + comments * 3) / Math.pow(ageHours + 2, 1.5);
     const mine = likes.includes(viewer.id) || data.comments.some((c) => c.postId === post.id && c.userId === viewer.id);
@@ -3009,7 +3012,7 @@ function createView(user) {
         {
           class: "field",
           id: "caption",
-          maxlength: "800",
+          maxlength: "10000",
           placeholder: "Write something…",
           oninput: (event) => {
             draft.caption = event.currentTarget.value;
@@ -3333,7 +3336,7 @@ function settingsView() {
   parentCard.append(el("h2", { class: "section-title", text: "Parental Controls" }));
   const feedbackText = el("textarea", {
     class: "field",
-    maxlength: "1000",
+    maxlength: "10000",
     placeholder: "Tell us what to fix or add…",
     "aria-label": "Your feedback",
     value: feedbackDraft.text || null,

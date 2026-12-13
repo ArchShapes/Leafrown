@@ -711,7 +711,7 @@ async function updateMe(request, env, user) {
 async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
-  const caption = String(body.caption || "").trim().slice(0, 800);
+  const caption = String(body.caption || "").trim().slice(0, 10000);
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
     ? body.gifDataUrl : null;
@@ -1258,7 +1258,7 @@ async function feedbackImage(env, id) {
 
 async function sendFeedback(request, env, user) {
   const body = await readJson(request);
-  const text = String(body?.text || "").trim().slice(0, 1000);
+  const text = String(body?.text || "").trim().slice(0, 10000);
   const image = typeof body?.image === "string" && body.image ? body.image : null;
   if (image && image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
 
