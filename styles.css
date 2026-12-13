@@ -3217,17 +3217,17 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .btn.primary.dm-send:active { transform: none; }
 
 
-/* The comment and reply line stays flat, even after every other field rule. */
+/* The comment and reply field is a real box, like the other fields. */
 .comment-form .field {
-  border: 0;
-  border-bottom: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 10px 14px;
   box-shadow: none;
 }
 .comment-form .field:focus {
   box-shadow: none;
-  border-bottom-color: var(--accent);
+  border-color: var(--accent);
 }
 
 
@@ -3247,4 +3247,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .say-main { display: contents; }
 .comment-form .say-face { grid-column: 1; grid-row: 1; align-self: center; margin: 0; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
-.comment-form .say-row { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
+/* The GIF button sits right under the face. The send button sits at the right. */
+.comment-form .say-row { display: contents; }
+.comment-form .say-row .gif-button { grid-column: 1; grid-row: 2; justify-self: start; margin: 0; }
+.comment-form .say-row .say-send { grid-column: 2; grid-row: 2; justify-self: end; margin: 0; }
