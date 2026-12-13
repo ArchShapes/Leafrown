@@ -1791,7 +1791,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     ? el(
         "span",
         { class: "brand-face", title: "Leafrown", "aria-label": "Leafrown" },
-        el("img", { class: "avatar", src: "/icon-192.png", alt: "" })
+        el("img", { class: "avatar", src: "/leafrown-pfp.svg?v=1313", alt: "" })
       )
     : el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author));
   const headName = brand
@@ -4674,12 +4674,50 @@ function viewFor(user) {
   return homeView(user);
 }
 
-/* Only a loading circle until the login check ends. No sign-in flash. */
+/* The Leafrown leaf while the login check runs. No sign-in flash. */
+const BOOT_LEAF = [
+  "M6.5 26C3.8 15.5 9.5 7.2 25.5 6C27.2 14.5 24.2 21.6 17.6 24.6C13.4 26.5 9.6 27.2 6.5 26Z",
+  "M8 24.5L22 10.5",
+  "M11.2 21.3V16.2M11.2 21.3H16M14.6 17.9V12.4M14.6 17.9H19.6M18 14.5V10.4M18 14.5H21.8",
+];
+function bootLeaf() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 32 32");
+  svg.setAttribute("width", "48");
+  svg.setAttribute("height", "48");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "boot-leaf");
+  const fill = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  fill.setAttribute("d", BOOT_LEAF[0]);
+  fill.setAttribute("fill", "#ffffff");
+  svg.append(fill);
+  const veins = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  veins.setAttribute("fill", "none");
+  veins.setAttribute("stroke", "#DB7C5C");
+  veins.setAttribute("stroke-linecap", "round");
+  veins.setAttribute("stroke-linejoin", "round");
+  const main = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  main.setAttribute("d", BOOT_LEAF[1]);
+  main.setAttribute("stroke-width", "1.7");
+  veins.append(main);
+  const side = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  side.setAttribute("d", BOOT_LEAF[2]);
+  side.setAttribute("stroke-width", "1.4");
+  veins.append(side);
+  svg.append(veins);
+  return svg;
+}
+
 function bootView() {
   return el(
     "div",
     { class: "boot-loading", role: "status", "aria-label": "Loading Leafrown" },
-    el("span", { class: "boot-spinner", "aria-hidden": "true" })
+    el(
+      "span",
+      { class: "boot-tile", "aria-hidden": "true" },
+      bootLeaf(),
+      el("span", { class: "boot-ring", "aria-hidden": "true" })
+    )
   );
 }
 
