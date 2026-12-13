@@ -713,6 +713,64 @@ async function sha256Hex(text) {
   return toHex(await crypto.subtle.digest("SHA-256", textEncoder.encode(text)));
 }
 
+/* Rate limit. One counter row per key. Over the limit: 429.
+   Key = a prefix (the action), the user id when signed in, else the network.
+   The check runs before any write, so a blocked request changes nothing. */
+const RATE_LIMITS = [
+  { prefix: "/posts", method: "POST", limit: 30, windowMs: 10 * 60 * 1000 },
+  { prefix: "/posts/", method: "DELETE", limit: 60, windowMs: 10 * 60 * 1000 },
+  { prefix: "/posts/", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
+  { prefix: "/comments", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/comments/", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
+  { prefix: "/comments/", method: "DELETE", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/discussions", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
+  { prefix: "/discussions/", method: "PATCH", limit: 60, windowMs: 10 * 60 * 1000 },
+  { prefix: "/discussions/", method: "DELETE", limit: 20, windowMs: 10 * 60 * 1000 },
+  { prefix: "/reports", method: "POST", limit: 60, windowMs: 60 * 60 * 1000 },
+  { prefix: "/feedback", method: "POST", limit: 20, windowMs: 60 * 60 * 1000 },
+  { prefix: "/friends", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/friends/", method: "DELETE", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/follow", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
+  { prefix: "/me", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/settings", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/admin/ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
+  { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/signin", method: "POST", limit: 20, windowMs: 10 * 60 * 1000 },
+];
+
+async function rateLimitProblem(request, env, userId) {
+  const rule = RATE_LIMITS.find((r) => {
+    if (request.method && request.method.toUpperCase() !== r.method) return false;
+    const u = new URL(request.url);
+    const pth = u.pathname.replace(/^\/api(?=\/|$)/, "") || "/";
+    return pth === r.prefix || pth.startsWith(r.prefix);
+  });
+  if (!rule) return "";
+  let key = rule.method + " " + rule.prefix;
+  if (userId) {
+    key += "|u:" + userId;
+  } else {
+    const ip = clientIp(request);
+    key += "|ip:" + (ip ? await sha256Hex(ip) : "unknown");
+  }
+  const now = Date.now();
+  const row = await env.DB.prepare("SELECT n, window_start AS windowStart FROM rate_limits WHERE k = ?")
+    .bind(key)
+    .first()
+    .catch(() => null);
+  if (!row || now - row.windowStart >= rule.windowMs) {
+    await env.DB.prepare(
+      `INSERT INTO rate_limits (k, n, window_start) VALUES (?, 1, ?)
+       ON CONFLICT(k) DO UPDATE SET n = 1, window_start = excluded.window_start`
+    ).bind(key, now).run().catch(() => {});
+    return "";
+  }
+  if (row.n >= rule.limit) return "Too many tries. Wait a bit and try again.";
+  await env.DB.prepare("UPDATE rate_limits SET n = n + 1 WHERE k = ?").bind(key).run().catch(() => {});
+  return "";
+}
+
 async function startSession(request, env, userId) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
   const now = Date.now();
@@ -777,6 +835,12 @@ let schemaReady = false;
 // Keeps an older database in step. Safe to run on every cold start.
 async function ensureSchema(env) {
   if (schemaReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS rate_limits (
+       k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL
+     )`
+  ).run();
+
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS avatars (
        user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -1240,7 +1304,7 @@ async function signup(request, env) {
   }
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
-  if (exists) return fail("That username is taken.", 409);
+  if (exists) return fail("This username is not available.", 409);
 
   const id = crypto.randomUUID();
   const createdAt = Date.now();
@@ -1259,7 +1323,7 @@ async function signup(request, env) {
   } catch (err) {
     console.error("signup insert failed", err && err.message, err && err.cause);
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
-      return fail("That username is taken.", 409);
+      return fail("This username is not available.", 409);
     }
     return fail("Could not create the account. Try again.", 500);
   }
@@ -1286,6 +1350,9 @@ async function signin(request, env) {
   if (captcha) return fail(captcha, 400);
   const username = String(body.username || "").trim().toLowerCase();
   const password = String(body.password || "");
+
+  const limited = await rateLimitProblem(request, env, null);
+  if (limited) return fail(limited, 429);
 
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
@@ -1363,7 +1430,7 @@ async function updateMe(request, env, user) {
     const taken = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND id <> ?")
       .bind(wanted, user.id)
       .first();
-    if (taken) return fail("That username is taken.", 409);
+    if (taken) return fail("This username is not available.", 409);
     username = wanted;
     usernameChangedAt = Date.now();
   }
@@ -2638,6 +2705,13 @@ export async function onRequest(context) {
     if (path === "/signout" && method === "POST") return await signout(request, env);
 
     const user = await currentUser(request, env);
+
+    /* Rate limit. A signed-in account gets a fixed number of writes
+       in a window. Over it: 429, and nothing is written. */
+    if (user && !["GET", "HEAD"].includes(method)) {
+      const limited = await rateLimitProblem(request, env, user.id);
+      if (limited) return fail(limited, 429);
+    }
 
     /* A timed-out person can still read, but cannot write. */
     if (user && user.timedOutUntil && user.timedOutUntil > Date.now() && !["GET", "HEAD"].includes(method)) {

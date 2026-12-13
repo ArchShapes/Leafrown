@@ -1160,7 +1160,7 @@ async function submitAuth(form, isIn) {
     if (nameProblem) return fail(nameProblem);
     const userProblem = checkUsername(username, null);
     if (userProblem) return fail(userProblem);
-    if (usernameTaken(username, null)) return fail("That username is taken.");
+    if (usernameTaken(username, null)) return fail("This username is not available.");
   } else if (!username) {
     return fail("Type your username.");
   }
@@ -3733,7 +3733,7 @@ function editProfileForm(user) {
     if (username !== user.username.toLowerCase()) {
       const userProblem = checkUsername(username, self);
       if (userProblem) { toast(userProblem); return; }
-      if (usernameTaken(username, user.id)) { toast("That username is taken."); return; }
+      if (usernameTaken(username, user.id)) { toast("This username is not available."); return; }
     }
     let result;
     spin(saveButton, true);
