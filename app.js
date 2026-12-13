@@ -199,6 +199,9 @@ function colorFor(text) {
 
 function avatar(user, extraClass = "") {
   const cls = "avatar " + extraClass;
+  if (String(user.username || "").toLowerCase() === "leafrown") {
+    return el("img", { class: cls, src: "/leafrown-pfp.svg?v=1317", alt: "" });
+  }
   if (user.avatarUrl) {
     return el("img", { class: cls, src: user.avatarUrl, alt: "", loading: "lazy" });
   }
@@ -274,7 +277,7 @@ function saySendButton(input, picker, label) {
 
 /* The check badge for verified accounts: the five below, and every
    staff account. It sits to the left of the staff shield. */
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui"];
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown"];
 function isVerified(user) {
   if (!user) return false;
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
@@ -1769,10 +1772,11 @@ function reportDialog(target) {
 let pageLoadedAt = Date.now();
 
 function postCard(post, viewer, alwaysOpen = false) {
-  const brand = !!post.asBrand;
+  const authorRow = userById(post.userId);
+  const brand = !!post.asBrand || String((authorRow || {}).username || "").toLowerCase() === "leafrown";
   const author = brand
-    ? { name: "Leafrown", username: "leafrown", brand: true }
-    : userById(post.userId);
+    ? (authorRow && authorRow.username.toLowerCase() === "leafrown" ? authorRow : { id: post.userId, name: "Leafrown", username: "leafrown", brand: true, verified: true })
+    : authorRow;
   if (!author) return el("div");
   const likes = data.likes[post.id] || [];
   const liked = likes.includes(viewer.id);
@@ -1787,16 +1791,8 @@ function postCard(post, viewer, alwaysOpen = false) {
 
   const card = el("article", { class: "post" + (brand ? " post-brand" : "") + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
-  const headFace = brand
-    ? el(
-        "span",
-        { class: "brand-face", title: "Leafrown", "aria-label": "Leafrown" },
-        el("img", { class: "avatar", src: "/leafrown-pfp.svg?v=1315", alt: "" })
-      )
-    : el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author));
-  const headName = brand
-    ? el("span", { class: "who", text: "Leafrown" })
-    : el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username });
+  const headFace = el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username, title: author.username }, avatar(author));
+  const headName = el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username });
 
   card.append(
     el(
@@ -3048,7 +3044,7 @@ function profileView(viewer, username) {
   if (!user) return notFound("No account with that name.");
 
   const own = user.id === viewer.id;
-  const posts = data.posts.filter((p) => p.userId === user.id && !p.asBrand).sort((a, b) => b.createdAt - a.createdAt);
+  const posts = data.posts.filter((p) => p.userId === user.id).sort((a, b) => b.createdAt - a.createdAt);
   const joined = new Date(user.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const follow = followingInfo(user.id);
   const friendCount = (data.friends || []).filter((f) => f.status === "accepted" && (f.fromId === user.id || f.toId === user.id)).length;

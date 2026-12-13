@@ -55,9 +55,9 @@ const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
 
 // Accounts that show the Verified badge. Staff also get it, even when
 // they are not in this list.
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui"];
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown"];
 /* These accounts keep one display name. The name cannot be changed. */
-const FIXED_NAMES = { nobubble: "nobubble" };
+const FIXED_NAMES = { nobubble: "nobubble", leafrown: "Leafrown" };
 
 /* Names that belong to staff. Other people cannot use them.
    A name counts as used if it matches, or if it holds the staff name
@@ -83,6 +83,7 @@ function nameIsReserved(value, self = null) {
     if (self && isStaff({ username: self.username, name: self.name })) return false;
     return true;
   }
+  if (low === "leafrown") return !self || String(self.username || "").toLowerCase() !== "leafrown";
   return false;
 }
 
@@ -133,6 +134,7 @@ function reservedNameError(value, self = null) {
     }
   }
   for (const word of RESERVED_WORDS) {
+    if (word === "leafrown" && low === "leafrown" && self && String(self.username || "").toLowerCase() === "leafrown") continue;
     if (squishedUsesWord(squished, word)) return "That name is not allowed. Pick a different name.";
   }
   return "";
@@ -1062,7 +1064,7 @@ async function signin(request, env) {
     .bind(username)
     .first();
 
-  if (!row || !(await checkPassword(password, row.passwordHash))) {
+  if (!row || row.username === "leafrown" || !(await checkPassword(password, row.passwordHash))) {
     return fail("The username or password is not correct.", 401);
   }
   if (row.bannedAt) return fail("This account has been banned.", 403);
@@ -1097,6 +1099,9 @@ async function updateMe(request, env, user) {
 
   let name = cleanText(String(body.name ?? user.name)).trim().slice(0, 20) || user.username;
   /* @nobubble keeps the name "nobubble", whatever the form sends. */
+  if (String(user.username || "").toLowerCase() === "leafrown") {
+    return fail("This account is managed by Leafrown staff.", 403);
+  }
   const fixedName = FIXED_NAMES[String(user.username || "").toLowerCase()];
   if (fixedName) name = fixedName;
   const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
@@ -1193,6 +1198,12 @@ async function createPost(request, env, user) {
   const followersOnly = !!body.followersOnly;
   /* Only the owner of @archshapes can post as the Leafrown account. */
   const asBrand = !!body.asBrand && String(user.username || "").toLowerCase() === "archshapes";
+  /* Leafrown posts belong to the @leafrown account itself. */
+  let brandAuthor = null;
+  if (asBrand) {
+    brandAuthor = await env.DB.prepare("SELECT id FROM users WHERE username = 'leafrown'").first();
+    if (!brandAuthor) return fail("The @leafrown account is not ready yet.", 500);
+  }
 
   /* Empty, count and format checks run in the browser. Only hard size
      ceilings stay here, so a bad upload still cannot flood storage. */
@@ -1246,10 +1257,11 @@ async function createPost(request, env, user) {
          ON CONFLICT(post_id, idx) DO UPDATE SET image = excluded.image`
       ).bind(id, i, one)));
   }
+  const postAuthorId = asBrand ? brandAuthor.id : user.id;
   await env.DB.prepare(
     "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at, as_brand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, user.id, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
+    .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
@@ -1257,17 +1269,18 @@ async function createPost(request, env, user) {
     .run();
 
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
-    .bind(user.id)
+    .bind(postAuthorId)
     .all();
-  await addNotifications(env, (followers.results || []).map((r) => r.id), user.id, "post", id, null);
+  await addNotifications(env, (followers.results || []).map((r) => r.id), postAuthorId, "post", id, null);
 
   return json({ id });
 }
 
 async function deletePost(env, user, id) {
-  const post = await env.DB.prepare("SELECT user_id AS userId FROM posts WHERE id = ?").bind(id).first();
+  const post = await env.DB.prepare("SELECT user_id AS userId, COALESCE(as_brand, 0) AS asBrand FROM posts WHERE id = ?").bind(id).first();
   if (!post) return fail("This post is not here anymore.", 404);
-  if (post.userId !== user.id && !isStaff(user)) return fail("You can only delete your own post.", 403);
+  const brandDelete = !!post.asBrand && String(user.username || "").toLowerCase() === "archshapes";
+  if (post.userId !== user.id && !isStaff(user) && !brandDelete) return fail("You can only delete your own post.", 403);
 
   const commentIds = await env.DB.prepare("SELECT id FROM comments WHERE post_id = ?").bind(id).all();
   const ops = [
