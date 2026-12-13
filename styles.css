@@ -4329,3 +4329,21 @@ textarea.field {
 .edit-photo .avatar.lg { margin-top: 0; }
 .edit-photo-side { align-items: flex-start; padding-top: 2px; }
 .edit-photo-side .notice { margin-top: 2px; padding-left: 0; }
+
+/* v1352: the step text is one small gray line above the title, in every
+   step. The logo button sits beside the preview, at its own size. */
+.disc-step-info {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.discussion-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.discussion-logo-row .discussion-logo-preview { margin-bottom: 0; }

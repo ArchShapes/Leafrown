@@ -4080,7 +4080,14 @@ function createView(user, forDiscussion = null) {
     });
 
     const backToChoices = () => { createView._choice = null; createView._discStep = 1; render(); };
-    const stepInfo = el("p", { class: "notice disc-step-info", text: "Step " + discStep + " of 3." });
+    /* The step text sits above the title, in the same place in every
+       step. One line, small and gray, so it reads as a label. */
+    const stepInfo = el("p", { class: "disc-step-info", text: "Step " + discStep + " of 3" });
+    const discHead = (title, noteText) => [
+      stepInfo,
+      el("h2", { class: "section-title create-choice-title", text: title }),
+      el("p", { class: "notice", text: noteText }),
+    ];
 
     if (discStep === 1) {
       const nextNameButton = el("button", {
@@ -4095,8 +4102,7 @@ function createView(user, forDiscussion = null) {
         },
       });
       discCard.append(
-        el("h2", { class: "section-title create-choice-title", text: "Name your discussion" }),
-        el("p", { class: "notice", text: "Pick a name people will see. You can change it in the last step." }),
+        ...discHead("Name your discussion", "Pick a name people will see. You can change it in the last step."),
         el(
           "div",
           { class: "field-group" },
@@ -4110,7 +4116,6 @@ function createView(user, forDiscussion = null) {
           el("button", { class: "link-btn", type: "button", text: "Back", onclick: backToChoices }),
           nextNameButton
         ),
-        stepInfo
       );
     } else if (discStep === 2) {
       var nextLogoButton = el("button", {
@@ -4133,14 +4138,12 @@ function createView(user, forDiscussion = null) {
         },
       });
       discCard.append(
-        el("h2", { class: "section-title create-choice-title", text: "Give it a logo." }),
-        el("p", { class: "notice", text: "Add a picture, or skip and we use the first letter of your discussion name, like a profile picture with no photo." }),
+        ...discHead("Give it a logo.", "Add a picture, or skip and we use the first letter of your discussion name, like a profile picture with no photo."),
         el(
           "div",
           { class: "field-group" },
           el("label", { class: "label", text: "Logo" }),
-          dLogoPreview,
-          dLogoButton
+          el("div", { class: "discussion-logo-row" }, dLogoPreview, dLogoButton)
         ),
         dLogoInput,
         el(
@@ -4150,18 +4153,15 @@ function createView(user, forDiscussion = null) {
           skipButton,
           nextLogoButton
         ),
-        stepInfo
       );
     } else {
       discCard.append(
-        el("h2", { class: "section-title create-choice-title", text: "Discussion" }),
-        el("p", { class: "notice", text: "Here is the full form. Change anything you like, then make the discussion. The link must be free." }),
+        ...discHead("Discussion", "Here is the full form. Change anything you like, then make the discussion. The link must be free."),
         el(
           "div",
           { class: "field-group" },
           el("label", { class: "label", text: "Logo" }),
-          dLogoPreview,
-          dLogoButton
+          el("div", { class: "discussion-logo-row" }, dLogoPreview, dLogoButton)
         ),
         dLogoInput,
         el(
@@ -4195,7 +4195,6 @@ function createView(user, forDiscussion = null) {
           el("button", { class: "link-btn", type: "button", text: "Back", onclick: () => setDiscStep(2) }),
           dCreateButton
         ),
-        stepInfo
       );
     }
     wrap.append(discCard);
