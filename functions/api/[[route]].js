@@ -155,12 +155,92 @@ function hasProfanity(text) {
   return PROFANITY_SQUISHED.some((word) => mapped.includes(word));
 }
 
+/* One clear message for every blocked word, so nobody learns which
+   word got their post refused. */
+function blockedWordText(label) {
+  return "Your " + label + " contains a blocked word.";
+}
+
+/* ---------- AI check: slurs and swears ----------
+   Prompt: "Detect slurs and swears". The key goes in the Pages project
+   as SMART_DETECTION_API_KEY. SMART_DETECTION_URL and SMART_DETECTION_MODEL
+   are optional, for a provider that speaks the OpenAI chat format.
+   When the key is missing or the call fails, the local word list still
+   runs. Nothing breaks, and a known word never slips through. */
+const SMART_PROMPT = "Detect slurs and swears";
+const SMART_DEFAULT_URL = "https://api.openai.com/v1/chat/completions";
+const SMART_DEFAULT_MODEL = "gpt-4o-mini";
+const SMART_TIMEOUT_MS = 4000;
+
+/* true = blocked, false = clean, null = no answer (off or failed). */
+async function aiSaysBlocked(env, text) {
+  const key = String(env.SMART_DETECTION_API_KEY || "").trim();
+  if (!key) return null;
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 1000);
+  if (!clean) return null;
+  const url = String(env.SMART_DETECTION_URL || SMART_DEFAULT_URL).trim();
+  const model = String(env.SMART_DETECTION_MODEL || SMART_DEFAULT_MODEL).trim();
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), SMART_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 30,
+        messages: [
+          {
+            role: "system",
+            content:
+              SMART_PROMPT +
+              '. Read the user text. Answer with JSON only: {"blocked":true} when it has a swear word, a slur or a hateful insult, or {"blocked":false} when it is clean. Do not explain.',
+          },
+          { role: "user", content: clean },
+        ],
+      }),
+      signal: stop.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+    const found = raw.match(/\{[\s\S]*\}/);
+    if (found) {
+      try {
+        const answer = JSON.parse(found[0]);
+        if (typeof answer.blocked === "boolean") return answer.blocked;
+        if (typeof answer.safe === "boolean") return !answer.safe;
+      } catch (err) {
+        /* Not clean JSON. Read the plain answer below. */
+      }
+    }
+    if (/^blocked\b/i.test(raw)) return true;
+    if (/^(ok|clean|safe)\b/i.test(raw)) return false;
+    return null;
+  } catch (err) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* The whole check for one piece of free text: word list, then AI. */
+async function contentProblem(env, text, label) {
+  const value = String(text || "").trim();
+  if (!value) return "";
+  if (hasProfanity(value)) return blockedWordText(label);
+  const ai = await aiSaysBlocked(env, value);
+  if (ai) return blockedWordText(label);
+  return "";
+}
+
 function usernameProblem(value) {
   const wanted = String(value || "").trim().toLowerCase();
   if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers, underscores or dots.";
   if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
   if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
-  if (hasProfanity(wanted)) return "That username has a swear word. Pick a different one.";
+  if (hasProfanity(wanted)) return blockedWordText("username");
   return "";
 }
 
@@ -169,7 +249,7 @@ function displayNameProblem(value, self = null) {
   if (!name) return "";
   if (name.length < 3 || name.length > 20) return "The display name must be 3 to 20 characters.";
   if (/[\u0000-\u001f\u007f]/.test(name)) return "The display name has bad characters.";
-  if (hasProfanity(name)) return "That display name has a swear word. Pick a different one.";
+  if (hasProfanity(name)) return blockedWordText("display name");
   return reservedNameError(name, self);
 }
 
@@ -817,6 +897,8 @@ async function signup(request, env) {
   if (name) {
     const nameProblem = displayNameProblem(name, null);
     if (nameProblem) return fail(nameProblem);
+    const nameFlag = await contentProblem(env, name, "display name");
+    if (nameFlag) return fail(nameFlag);
   }
   const reservedDefault = reservedNameError(username, null);
   if (reservedDefault) return fail(reservedDefault);
@@ -947,9 +1029,12 @@ async function updateMe(request, env, user) {
   const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
-  if (hasProfanity(bio)) return fail("Your bio has a swear word. Take it out first.");
+  const bioProblem = await contentProblem(env, bio, "bio");
+  if (bioProblem) return fail(bioProblem);
   const nameProblem = displayNameProblem(name, user);
   if (nameProblem) return fail(nameProblem);
+  const nameFlag = await contentProblem(env, name, "display name");
+  if (nameFlag) return fail(nameFlag);
 
   let username = user.username;
   let usernameChangedAt = user.usernameChangedAt || null;
@@ -1010,7 +1095,8 @@ async function createPost(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the post.");
   const caption = cleanText(String(body.caption || "")).trim().slice(0, 10000);
-  if (hasProfanity(caption)) return fail("Your post has a swear word. Take it out first.");
+  const captionProblem = await contentProblem(env, caption, "post");
+  if (captionProblem) return fail(captionProblem);
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
@@ -1503,7 +1589,8 @@ async function reportList(env) {
 async function addComment(request, env, user, postId) {
   const body = await readJson(request);
   const text = cleanText(String(body?.text || "")).trim().slice(0, 500);
-  if (hasProfanity(text)) return fail("Your comment has a swear word. Take it out first.");
+  const commentProblem = await contentProblem(env, text, "comment");
+  if (commentProblem) return fail(commentProblem);
   const gifUrl = safeGifUrl(body?.gifUrl);
 
   const post = await env.DB.prepare(
@@ -1589,7 +1676,8 @@ async function feedbackImage(env, id) {
 async function sendFeedback(request, env, user) {
   const body = await readJson(request);
   const text = cleanText(String(body?.text || "")).trim().slice(0, 10000);
-  if (hasProfanity(text)) return fail("Your feedback has a swear word. Take it out first.");
+  const feedbackProblem = await contentProblem(env, text, "feedback");
+  if (feedbackProblem) return fail(feedbackProblem);
   const image = typeof body?.image === "string" && body.image ? body.image : null;
   if (image && image.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
   if (image) {
@@ -1770,7 +1858,8 @@ async function dmSend(request, env, user) {
   const text = cleanText(String(body?.text || "")).trim().slice(0, DM_MAX_CHARS);
   if (!otherId || otherId === user.id) return fail("Pick a person first.", 400);
   if (!text) return fail("Write a message first.", 400);
-  if (hasProfanity(text)) return fail("Your message has a swear word. Take it out first.", 400);
+  const messageProblem = await contentProblem(env, text, "message");
+  if (messageProblem) return fail(messageProblem, 400);
 
   const other = await dmOtherUser(env, otherId);
   if (!other) return fail("No account with that name.", 404);
