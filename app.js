@@ -298,6 +298,7 @@ function bannedTag(user, viewer) {
 
 function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
+  if (String(target.username || "").toLowerCase() === "leafrown") return null;
   const banned = !!target.banned;
   return el("button", {
     class: "btn icon-only primary ban-btn" + (banned ? " is-banned" : ""),

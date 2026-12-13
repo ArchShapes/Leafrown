@@ -2244,6 +2244,7 @@ async function setBan(request, env, user) {
   const target = await env.DB.prepare("SELECT id, username, name FROM users WHERE id = ?").bind(targetId).first();
   if (!target) return fail("That person is not here anymore.", 404);
   if (target.id === user.id) return fail("You cannot ban yourself.");
+  if (String(target.username || "").toLowerCase() === "leafrown") return fail("You cannot ban @leafrown.", 403);
   if (isStaff(target)) return fail("You cannot ban a Leafrown staff member.", 403);
   if (banned) {
     await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
