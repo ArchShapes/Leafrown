@@ -20,6 +20,7 @@ const EMPTY_DATA = {
 let data = { ...EMPTY_DATA };
 let authMode = "in";
 let authError = "";
+let signupStartedAt = Date.now();
 let editingProfile = false;
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
 let publishState = null; // {label, pct} while a background post uploads
@@ -795,6 +796,21 @@ function authView() {
     form.append(
       el(
         "div",
+        { class: "trap-field", "aria-hidden": "true" },
+        el("label", { for: "auth-contact-email", text: "Contact email (leave empty)" }),
+        el("input", {
+          class: "field",
+          id: "auth-contact-email",
+          name: "leafrownField",
+          type: "text",
+          tabindex: "-1",
+          autocomplete: "off",
+        })
+      )
+    );
+    form.append(
+      el(
+        "div",
         {},
         el("label", { class: "label", for: "auth-name", text: "Display name" }),
         el("input", {
@@ -828,6 +844,7 @@ function authView() {
   if (authError) form.append(el("p", { class: "err", role: "alert", text: authError }));
 
   form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
+  signupStartedAt = Date.now();
 
   return el(
     "div",
@@ -851,6 +868,7 @@ function authView() {
           onclick: () => {
             authMode = isIn ? "up" : "in";
             authError = "";
+            signupStartedAt = Date.now();
             render();
           },
         })
@@ -879,8 +897,13 @@ async function submitAuth(form, isIn) {
   }
   if (password.length < 6) return fail("Use a password with at least 6 characters.");
 
+  const body = { username, password, name };
+  if (!isIn) {
+    body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
+    body.startedMs = signupStartedAt;
+  }
   try {
-    await api(isIn ? "/signin" : "/signup", { method: "POST", body: { username, password, name } });
+    await api(isIn ? "/signin" : "/signup", { method: "POST", body });
     await refresh();
   } catch (err) {
     return fail(err.message);

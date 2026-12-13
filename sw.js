@@ -1,10 +1,10 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1266";
+const CACHE = "leafrown-shell-v1267";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=1266",
-  "/app.js?v=1266",
+  "/styles.css?v=1267",
+  "/app.js?v=1267",
   "/favicon.svg",
   "/manifest.webmanifest",
   "/icon-192.png",

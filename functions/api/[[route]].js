@@ -7,6 +7,10 @@ const MAX_IMAGE_CHARS = 900000;
 const MAX_AVATAR_CHARS = 400000;
 const USERNAME_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ACCOUNTS_PER_IP = 3;
+const SIGNUP_MIN_MS = 2500;
+const SIGNUP_MAX_MS = 2 * 60 * 60 * 1000;
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
+const SIGNUP_ATTEMPT_LIMIT = 5;
 const SVG_STRIKE_LIMIT = 3;
 const SVG_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -420,6 +424,11 @@ async function ensureSchema(env) {
        ip_hash TEXT PRIMARY KEY, account_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
      )`
   ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS signup_attempts (
+       ip_hash TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER NOT NULL
+     )`
+  ).run();
 
   const postColumns = await columnsFor("posts");
   if (!postColumns.includes("tags")) {
@@ -768,6 +777,28 @@ async function signup(request, env) {
   }
   const ip = clientIp(request);
   const ipHash = ip ? await sha256ForIp(ip) : null;
+  /* Spam bot checks. Each one fails quiet, like a normal error. */
+  if (String(body.leafrownField || "").trim()) return fail("That request was blocked.", 403);
+  const startedMs = Math.floor(Number(body.startedMs) || 0);
+  const nowForSignup = Date.now();
+  if (!startedMs || nowForSignup - startedMs < SIGNUP_MIN_MS || nowForSignup - startedMs > SIGNUP_MAX_MS) {
+    return fail("That request was blocked.", 403);
+  }
+  if (ipHash) {
+    const attempt = await env.DB.prepare("SELECT tries, first_at AS firstAt FROM signup_attempts WHERE ip_hash = ?")
+      .bind(ipHash).first();
+    if (attempt && nowForSignup - attempt.firstAt < SIGNUP_WINDOW_MS && attempt.tries >= SIGNUP_ATTEMPT_LIMIT) {
+      return fail("Too many tries. Wait a bit and try again.", 429);
+    }
+    if (!attempt || nowForSignup - attempt.firstAt >= SIGNUP_WINDOW_MS) {
+      await env.DB.prepare(
+        `INSERT INTO signup_attempts (ip_hash, tries, first_at) VALUES (?, 1, ?)
+         ON CONFLICT(ip_hash) DO UPDATE SET tries = 1, first_at = excluded.first_at`
+      ).bind(ipHash, nowForSignup).run();
+    } else {
+      await env.DB.prepare("UPDATE signup_attempts SET tries = tries + 1 WHERE ip_hash = ?").bind(ipHash).run();
+    }
+  }
   if (ipHash) {
     const ipRow = await env.DB.prepare("SELECT account_count AS n FROM signup_ips WHERE ip_hash = ?").bind(ipHash).first();
     const sameIp = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE signup_ip_hash = ?").bind(ipHash).first();

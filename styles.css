@@ -1229,6 +1229,16 @@ textarea.field {
   font-size: 13px;
 }
 
+/* Hidden trap field: no person should see it or fill it. */
+.trap-field {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
