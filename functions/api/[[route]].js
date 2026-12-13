@@ -6,7 +6,7 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_IMAGE_CHARS = 900000;
 const MAX_AVATAR_CHARS = 400000;
 const USERNAME_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_ACCOUNTS_PER_IP = 3;
+const MAX_ACCOUNTS_PER_IP = 1;
 const SIGNUP_MIN_MS = 2500;
 const SIGNUP_MAX_MS = 2 * 60 * 60 * 1000;
 const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
@@ -229,12 +229,38 @@ async function aiSaysBlocked(env, text) {
   }
 }
 
+/* Spam bots pick names that look random, like "crown1663" or "audbl3wqju".
+   Real names read like words. A name with many numbers, or with a long
+   row of consonants, is refused. A consonant row plus a number counts
+   too, because bots mix the two. */
+function longestRun(text, pattern) {
+  const runs = String(text).match(pattern) || [];
+  return runs.reduce((n, run) => Math.max(n, run.length), 0);
+}
+
+function looksRandomName(value) {
+  const plain = String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!plain) return false;
+  const digits = (plain.match(/[0-9]/g) || []).length;
+  if (digits >= 4) return true;
+  const letterRun = longestRun(plain, /[bcdfghjklmnpqrstvwxyz]+/g);
+  if (letterRun >= 5) return true;
+  /* A number in the middle of the name, plus a hard row of letters,
+     is the shape of a bot name like "auv8alpyj". Numbers at the end
+     are normal ("wordplay77"), so those do not count. */
+  const mixedRun = longestRun(plain, /[bcdfghjklmnpqrstvwxyz0-9]+/g);
+  if (mixedRun >= 5) return true;
+  if (/[a-z][0-9]+[a-z]/.test(plain) && letterRun >= 4) return true;
+  return false;
+}
+
 function usernameProblem(value) {
   const wanted = String(value || "").trim().toLowerCase();
   if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers, underscores or dots.";
   if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
   if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
   if (hasProfanity(wanted)) return blockedWordText("username");
+  if (looksRandomName(wanted)) return "Use a username that reads like a word. Do not use long rows of random letters or many numbers.";
   return "";
 }
 
@@ -934,7 +960,7 @@ async function signup(request, env) {
     const ipRow = await env.DB.prepare("SELECT account_count AS n FROM signup_ips WHERE ip_hash = ?").bind(ipHash).first();
     const sameIp = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE signup_ip_hash = ?").bind(ipHash).first();
     const total = Math.max((ipRow && ipRow.n) || 0, (sameIp && sameIp.n) || 0);
-    if (total >= MAX_ACCOUNTS_PER_IP) return fail("This network already has 3 accounts. Sign in to one of them.", 403);
+    if (total >= MAX_ACCOUNTS_PER_IP) return fail("This network already has an account. Sign in to that account.", 403);
   }
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
