@@ -728,7 +728,7 @@ const RATE_LIMITS = [
   { prefix: "/discussions/", method: "DELETE", limit: 20, windowMs: 10 * 60 * 1000 },
   { prefix: "/reports", method: "POST", limit: 60, windowMs: 60 * 60 * 1000 },
   { prefix: "/feedback", method: "POST", limit: 20, windowMs: 60 * 60 * 1000 },
-  { prefix: "/friends", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/friends", method: "POST", limit: 120, windowMs: 10 * 60 * 1000, exact: true },
   { prefix: "/friends/", method: "DELETE", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/follow", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/me", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
@@ -744,7 +744,7 @@ async function rateLimitProblem(request, env, userId) {
     if (request.method && request.method.toUpperCase() !== r.method) return false;
     const u = new URL(request.url);
     const pth = u.pathname.replace(/^\/api(?=\/|$)/, "") || "/";
-    return pth === r.prefix || pth.startsWith(r.prefix);
+    return pth === r.prefix || (!r.exact && pth.startsWith(r.prefix));
   });
   if (!rule) return "";
   let key = rule.method + " " + rule.prefix;
