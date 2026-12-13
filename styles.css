@@ -3159,8 +3159,9 @@ textarea.field {
 /* A chat page does not need the tall page padding under it. */
 body.dm-thread-open .main { padding-bottom: 10px; }
 .dm-form .dm-input { flex: 1 1 auto; min-width: 0; }
-/* Send: white icon on a black button, like the post arrow is white on orange. */
-.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }
-.dm-send .icon { color: #ffffff; }
-.dm-send:hover { background: #000000; border-color: #000000; color: #ffffff; }
-.dm-send:active { transform: none; }
+/* Send: white icon on a black button, like the post arrow is white on orange.
+   The two classes beat the orange .btn.primary rule. */
+.btn.primary.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }
+.btn.primary.dm-send .icon { color: #ffffff; }
+.btn.primary.dm-send:hover { background: #000000; border-color: #000000; color: #ffffff; }
+.btn.primary.dm-send:active { transform: none; }
