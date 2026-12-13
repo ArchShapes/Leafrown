@@ -3251,18 +3251,20 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .say-face .avatar,
 .comment-form .say-face img.avatar { width: 34px; height: 34px; font-size: 13px; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
-/* The GIF button sits just left of the Comment button, at the right. */
+/* The GIF button sits at the left edge, under the face. The Comment
+   and Reply buttons sit at the right edge. Cancel stays left too. */
 .comment-form .say-row {
   display: flex;
   grid-column: 1 / -1;
   grid-row: 2;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   margin: 0;
 }
 .comment-form .say-row .gif-button { margin: 0; }
-.comment-form .say-row .say-send { margin: 0; }
+.comment-form .say-row .say-cancel { margin: 0; }
+.comment-form .say-row .say-send { margin: 0 0 0 auto; }
 
 /* The check badge on posts from the Leafrown account. */
 .verified-badge {
