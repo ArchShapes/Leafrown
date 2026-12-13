@@ -3481,16 +3481,45 @@ function createView(user, forDiscussion = null) {
         "div",
         {},
         el("h1", { text: forDiscussion ? "New post in " + (forDiscussion.name || forDiscussion.handle) : "Create" }),
-        el("p", { class: "notice", text: forDiscussion ? "This post will go only in this discussion." : "Make a Global Post, or start a Discussion." })
+        el("p", { class: "notice page-sub", text: forDiscussion ? "This post will go only in this discussion." : "What do you want to create?" })
       )
     )
   );
 
   let draftDiscussionId = forDiscussion ? forDiscussion.id : "global";
 
-  /* Card 1: a new discussion. */
+  /* Choice step: the person picks Global Post or Discussion first. */
+  let createChoice = forDiscussion ? "post" : null;
+
+  const choiceWrap = el("div", { class: "create-choices" });
+  const choiceGlobal = el(
+    "button",
+    {
+      class: "card create-choice-option",
+      type: "button",
+      "aria-pressed": "false",
+      onclick: () => { createChoice = "post"; render(); },
+    },
+    el("span", { class: "create-choice-name", text: "Global Post" }),
+    el("span", { class: "create-choice-hint", text: "A normal post for everyone. This is what Home shows." })
+  );
+  const choiceDiscussion = el(
+    "button",
+    {
+      class: "card create-choice-option",
+      type: "button",
+      "aria-pressed": "false",
+      onclick: () => { createChoice = "discussion"; render(); },
+    },
+    el("span", { class: "create-choice-name", text: "Discussion" }),
+    el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
+  );
+  choiceWrap.append(choiceGlobal, choiceDiscussion);
+  if (!forDiscussion) wrap.append(choiceWrap);
+
+  /* Card 1: a new discussion. Shown only after the person picks it. */
   const discCard = el("div", { class: "card create-choice-card" });
-  if (!forDiscussion) {
+  if (!forDiscussion && createChoice === "discussion") {
     const dHandleInput = el("input", {
       class: "field",
       id: "discussion-handle",
@@ -3629,12 +3658,24 @@ function createView(user, forDiscussion = null) {
         el("label", { class: "label", for: "discussion-tags", text: "Tags (comma separate)" }),
         dTagsInput
       ),
-      el("div", { class: "create-choice-foot" }, dCreateButton)
+      el(
+        "div",
+        { class: "create-choice-foot" },
+        el("button", {
+          class: "link-btn",
+          type: "button",
+          text: "Back",
+          onclick: () => { createChoice = null; render(); },
+        }),
+        dCreateButton
+      )
     );
     wrap.append(discCard);
   }
 
   const card = el("div", { class: "card create-card" });
+  const showPostCard = !!forDiscussion || createChoice === "post";
+  if (showPostCard) wrap.append(card);
   const fileInput = el("input", {
     type: "file",
     accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
@@ -3648,7 +3689,7 @@ function createView(user, forDiscussion = null) {
     },
   });
 
-  card.append(el("h2", { class: "section-title create-choice-title", text: "Global Post" }));
+  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in " + (forDiscussion.name || forDiscussion.handle) : "Global Post" }));
 
   if (!forDiscussion) {
     const postInSelect = discussionSelect("global");
@@ -3792,7 +3833,14 @@ function createView(user, forDiscussion = null) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" }),
+      forDiscussion || createChoice !== "post"
+        ? el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" })
+        : el("button", {
+            class: "link-btn",
+            type: "button",
+            text: "Back",
+            onclick: () => { createChoice = null; render(); },
+          }),
       submit
     )
   );
@@ -3841,7 +3889,7 @@ function createView(user, forDiscussion = null) {
     keepAlivePublish(body);
   });
 
-  wrap.append(form);
+  if (showPostCard) wrap.append(form);
   return wrap;
 }
 
@@ -5114,7 +5162,7 @@ function render() {
       { class: "shell" },
       sidebar(user),
       el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-      recentRail(user)
+      current.name === "home" ? recentRail(user) : null
     )
   );
   if (current.name === "notifications") markAlertsSeen();
