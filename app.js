@@ -3164,7 +3164,17 @@ function discussionView(user, handle) {
 
 function discussionsView(user) {
   const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Discussions" })));
+  wrap.append(
+    el("div", { class: "page-head" },
+      el("h1", { text: "Discussions" }),
+      el("a", {
+        class: "btn primary",
+        href: "#/create",
+        title: "Make a new discussion",
+        "aria-label": "Make a new discussion",
+        onclick: () => { createView._choice = "discussion"; createView._discStep = 1; },
+      }, icon("plus"), el("span", { text: "New discussion" })))
+  );
   const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) {
     wrap.append(el("div", { class: "empty" }, el("p", { text: "No discussions yet. Make the first one." })));
@@ -3507,8 +3517,7 @@ function createView(user, forDiscussion = null) {
     el("span", { class: "create-choice-name", text: "Discussion" }),
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
-  const createPipe = el("div", { class: "create-pipe", "aria-hidden": "true" }, el("span", { class: "pipe-joint pipe-joint-a" }), el("span", { class: "pipe-joint pipe-joint-b" }));
-  choiceWrap.append(choiceGlobal, choiceDiscussion, createPipe);
+  choiceWrap.append(choiceGlobal, choiceDiscussion);
   if (!forDiscussion && !createChoice) { wrap.append(choiceWrap); wrap.append(tickerPosts()); }
 
   /* Card 1: a new discussion, made in three short steps.
