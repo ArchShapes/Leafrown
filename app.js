@@ -269,8 +269,7 @@ function banButtons(target, viewer) {
     onclick: async (event) => {
       const ok = await confirmDialog({
         title: banned ? "Unban " + target.name + "?" : "Ban " + target.name + "?",
-        body: banned ? target.name + " will be able to sign in again." : target.name + " will be signed out. They will see \u201cThis account has been banned.\u201d when they try to sign in.",
-        confirmText: banned ? "Unban" : "Ban",
+        body: banned ? target.name + " will be able to sign in again." : target.name + " will be signed out. They will see \u201cThis account has been banned.\u201d when they try to sign in. Their posts, comments and feedback will be deleted and cannot be brought back.",        confirmText: banned ? "Unban" : "Ban",
       });
       if (!ok) return;
       await withSpinner(event.currentTarget, async () => {

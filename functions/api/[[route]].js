@@ -1493,6 +1493,52 @@ async function searchAll(env, user, rawQuery) {
   });
 }
 
+/* Ban does a full clean-up of the account. Their posts, comments, feedback,
+   files and signs of life all go. The account row stays, so the ban and the
+   name stay taken, and unban only clears the ban. */
+async function wipeBannedUser(env, userId) {
+  const postIds = (await env.DB.prepare("SELECT id FROM posts WHERE user_id = ?").bind(userId).all()).results || [];
+  const commentIds = (await env.DB.prepare("SELECT id FROM comments WHERE user_id = ?").bind(userId).all()).results || [];
+  const feedbackIds = (await env.DB.prepare("SELECT id FROM feedback WHERE user_id = ?").bind(userId).all()).results || [];
+  const ops = [
+    /* Comments on their own posts, plus every comment they wrote anywhere. */
+    ...postIds.map((r) => env.DB.prepare("DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id = ?)").bind(r.id)),
+    ...postIds.map((r) => env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id = ?)").bind(r.id)),
+    env.DB.prepare("DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)").bind(userId),
+    ...commentIds.map((r) => env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ?").bind(r.id)),
+    ...commentIds.map((r) => env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(r.id)),
+    env.DB.prepare("DELETE FROM comments WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM post_likes WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?) OR user_id = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM post_dislikes WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?) OR user_id = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM posts WHERE user_id = ?").bind(userId),
+    /* Feedback they sent. */
+    ...feedbackIds.map((r) => env.DB.prepare("DELETE FROM feedback WHERE id = ?").bind(r.id)),
+    /* Reports, alerts and reactions. */
+    env.DB.prepare("DELETE FROM reports WHERE reporter_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?) OR comment_id IN (SELECT id FROM comments WHERE user_id = ?)").bind(userId, userId, userId),
+    env.DB.prepare("DELETE FROM notifications WHERE user_id = ? OR actor_id = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM notifications WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)").bind(userId),
+    env.DB.prepare("DELETE FROM comment_likes WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM comment_dislikes WHERE user_id = ?").bind(userId),
+    /* Follows, friend asks and settings. */
+    env.DB.prepare("DELETE FROM follows WHERE follower_id = ? OR followee_id = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM friendships WHERE from_id = ? OR to_id = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(userId),
+    /* Sign-in and the main photo. */
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM avatars WHERE user_id = ?").bind(userId),
+  ];
+  if (ops.length) await env.DB.batch(ops);
+  /* Files live in other stores. Clear what is there, and go on if a store is absent. */
+  for (const r of postIds) await mediaDeletePost(env, r.id).catch(() => {});
+  for (const r of postIds) await gifsDeletePost(env, r.id).catch(() => {});
+  if (env.MEDIA) {
+    await env.MEDIA.prepare("DELETE FROM avatars WHERE user_id = ?").bind(userId).run().catch(() => {});
+    for (const r of feedbackIds) {
+      await env.MEDIA.prepare("DELETE FROM feedback_images WHERE feedback_id = ?").bind(r.id).run().catch(() => {});
+    }
+  }
+}
+
 async function setBan(request, env, user) {
   if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
   const body = await readJson(request);
@@ -1505,7 +1551,7 @@ async function setBan(request, env, user) {
   if (isStaff(target)) return fail("You cannot ban a Leafrown staff member.", 403);
   if (banned) {
     await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
-    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(target.id).run();
+    await wipeBannedUser(env, target.id);
   } else {
     await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").bind(target.id).run();
   }
