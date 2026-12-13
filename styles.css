@@ -4114,3 +4114,12 @@ textarea.field {
 @media (prefers-reduced-motion: reduce) {
   .create-pipe { animation-duration: 0.01ms; }
 }
+
+/* v1335: remove the empty space below the photo in the sample posts,
+   and lower the photo height. */
+.create-ticker .ticker-post { min-height: 0; }
+.create-ticker .ticker-img { height: 180px; }
+@media (max-width: 780px) {
+  .create-ticker .ticker-post { min-height: 0; }
+  .create-ticker .ticker-img { height: 150px; }
+}
