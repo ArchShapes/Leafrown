@@ -3271,8 +3271,9 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   justify-content: center;
   height: 34px;
   min-height: 34px;
-  min-width: 68px;
-  padding: 0 14px;
+  width: 92px;
+  min-width: 92px;
+  padding: 0;
   margin: 0;
   border-radius: 10px;
   font-size: 14px;
