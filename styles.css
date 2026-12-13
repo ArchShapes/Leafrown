@@ -4296,3 +4296,29 @@ textarea.field {
   color: var(--muted);
   font-size: 14px;
 }
+
+/* v1349: the Create ticker keeps scrolling with no jump. The same row
+   of sample posts repeats back to back, so when the move resets the
+   next card is the same one you see. No end, no restart, no refresh. */
+.create-ticker { display: block; }
+.create-ticker .ticker-track-row {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 48s linear infinite;
+  will-change: transform;
+}
+.create-ticker .ticker-row { display: flex; gap: 22px; padding-right: 22px; flex: none; }
+.create-ticker .ticker-post { flex: none; width: 340px; }
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-2172px); }
+}
+@media (max-width: 780px) {
+  .create-ticker .ticker-post { width: 280px; }
+  .create-ticker .ticker-row { gap: 18px; padding-right: 18px; }
+  @keyframes ticker-scroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-1788px); }
+  }
+}
+.create-ticker:hover .ticker-track-row { animation-play-state: paused; }

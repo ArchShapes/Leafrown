@@ -5351,7 +5351,9 @@ function tickerPosts() {
     for (const item of items) g.append(card(item));
     return g;
   };
-  wrap.append(el("div", { class: "ticker-track ticker-track-row" }, group(), group()));
+  /* The same row twice, back to back. The move is one row long, so the
+     reset lands on the same card. It never ends and never jumps. */
+  wrap.append(el("div", { class: "ticker-track ticker-track-row" }, group(), group(), group(), group()));
   return wrap;
 }
 
