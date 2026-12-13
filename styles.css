@@ -4243,3 +4243,30 @@ textarea.field {
   .create-choice-card .section-title,
   .create-card .section-title { font-size: 21px; }
 }
+
+/* v1345: the comment and reply box gets its line back. A later rule took
+   the bottom border off. The delete icon sits outside the card, at the
+   same height as before, just right of it. The card needs no extra
+   padding on the right now. */
+.comment-form .field {
+  border: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 10px 14px;
+  box-shadow: none;
+}
+.comment { position: relative; }
+.comment-bubble.has-trash { padding-right: 14px; }
+.comment-trash {
+  position: static;
+  flex: none;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  opacity: 1;
+}
+@media (max-width: 560px) {
+  .comment-trash { width: 24px; height: 24px; }
+}

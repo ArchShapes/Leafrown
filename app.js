@@ -2415,25 +2415,9 @@ function commentItem(comment, post) {
 
   const bubble = el(
     "div",
-    { class: "comment-bubble" + (mayDelete ? " has-trash" : "") + (comment.pinned ? " is-pinned" : "") },
+    { class: "comment-bubble" + (comment.pinned ? " is-pinned" : "") },
     ...bubbleParts
   );
-
-  if (mayDelete) {
-    bubble.append(
-      el(
-        "button",
-        {
-          class: "comment-trash",
-          type: "button",
-          title: "Delete comment",
-          "aria-label": "Delete comment",
-          onclick: () => deleteComment(comment.id),
-        },
-        icon("trash")
-      )
-    );
-  }
 
   const gifEl = comment.gifUrl
     ? el("img", {
@@ -2453,7 +2437,20 @@ function commentItem(comment, post) {
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
     // Name (with badge, if any) and text stay in the card, even for a
     // GIF-only comment. The GIF sits free below the card.
-    el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta)
+    el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta),
+    mayDelete
+      ? el(
+          "button",
+          {
+            class: "comment-trash",
+            type: "button",
+            title: "Delete comment",
+            "aria-label": "Delete comment",
+            onclick: () => deleteComment(comment.id),
+          },
+          icon("trash")
+        )
+      : null
   );
   return commentNode;
 }
