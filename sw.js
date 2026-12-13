@@ -1,5 +1,5 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1336";
+const CACHE = "leafrown-shell-v1337";
 const SHELL = [
   "/",
   "/index.html",
@@ -8,9 +8,6 @@ const SHELL = [
   "/favicon.svg",
   "/fonts/brass-mono-regular.woff2",
   "/fonts/brass-mono-bold.woff2",
-  "/manifest.webmanifest",
-  "/icon-192.png",
-  "/icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {

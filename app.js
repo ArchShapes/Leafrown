@@ -350,22 +350,6 @@ function banButtons(target, viewer) {
   }, icon(banned ? "unban" : "ban"));
 }
 
-function installButton() {
-  if (installDone) return null;
-  return el(
-    "button",
-    {
-      class: "navlink install-btn",
-      type: "button",
-      title: "Install Leafrown as an app",
-      "aria-label": "Install Leafrown as an app",
-      onclick: installApp,
-    },
-    icon("download"),
-    el("span", { text: "Install app" })
-  );
-}
-
 function timeAgo(ts) {
   const diff = Math.max(0, Date.now() - ts);
   const mins = Math.floor(diff / 60000);
@@ -2348,18 +2332,6 @@ function commentItem(comment, post) {
     el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), verifiedBadge(commenter), staffBadge(commenter)),
   ];
   if (comment.text) bubbleParts.push(richTextEl("p", "comment-text", comment.text, comment.id));
-  if (comment.gifUrl) {
-    bubbleParts.push(
-      el("img", {
-        class: "comment-gif",
-        src: comment.gifUrl,
-        alt: "GIF",
-        loading: "eager",
-        decoding: "async",
-        onerror: (event) => event.currentTarget.remove(),
-      })
-    );
-  }
 
   const bubble = el(
     "div",
@@ -2383,12 +2355,25 @@ function commentItem(comment, post) {
     );
   }
 
+  const gifEl = comment.gifUrl
+    ? el("img", {
+        class: "comment-gif",
+        src: comment.gifUrl,
+        alt: "GIF",
+        loading: "eager",
+        decoding: "async",
+        onerror: (event) => event.currentTarget.remove(),
+      })
+    : null;
+
   const isTarget = targetCommentId && comment.id === targetCommentId;
   const commentNode = el(
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
-    el("div", { class: "comment-main" }, bubble, meta)
+    // Name and text stay in the card. The GIF sits free below it.
+    // No text means no card at all: the name stands alone like before.
+    el("div", { class: "comment-main" }, ...(comment.text ? [bubble] : []), ...(comment.gifUrl ? [gifEl] : []), meta)
   );
   return commentNode;
 }
@@ -2520,39 +2505,6 @@ function commentThread(post, comment, all, depth = 0) {
 
 let targetCommentId = null;
 
-let installPrompt = null;
-let installDone = false;
-try {
-  installDone = !!localStorage.getItem("leafrown-installed");
-  if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) installDone = true;
-} catch (err) {}
-
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  installPrompt = event;
-  render();
-});
-
-window.addEventListener("appinstalled", () => {
-  installDone = true;
-  installPrompt = null;
-  try { localStorage.setItem("leafrown-installed", "1"); } catch (err) {}
-  render();
-});
-
-async function installApp() {
-  if (!installPrompt) return;
-  installPrompt.prompt();
-  try {
-    const choice = await installPrompt.userChoice;
-    if (choice && choice.outcome === "accepted") {
-      installDone = true;
-      try { localStorage.setItem("leafrown-installed", "1"); } catch (err) {}
-    }
-  } catch (err) {}
-  installPrompt = null;
-  render();
-}
 
 let homeQuery = "";
 let profileQuery = "";
@@ -5027,7 +4979,6 @@ function sidebar(user) {
         avatar(user, "sm"),
         el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, verifiedBadge(user), staffBadge(user)), el("small", { text: "@" + user.username }))
       ),
-      installButton(),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )
   );
