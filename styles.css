@@ -3872,3 +3872,40 @@ textarea.field {
 .create-choice-card .discussion-logo-preview {
   margin-bottom: 12px;
 }
+
+/* v1328: Sidebar, then an empty gap, then posts. On Home, Recent posts
+   stays on the far side. When the sidebar is on the right, the gap and
+   the rail flip with it. Appended last, on purpose. */
+@media (min-width: 781px) {
+  .shell {
+    column-gap: 56px;
+  }
+  .shell:has(.rail) {
+    grid-template-columns: 250px 800px 300px;
+  }
+  .shell:not(:has(.rail)) {
+    grid-template-columns: 250px 880px;
+  }
+  .shell:has(.rail) .main {
+    max-width: 800px;
+    justify-self: start;
+  }
+  .shell:not(:has(.rail)) .main {
+    max-width: 880px;
+    justify-self: start;
+  }
+  html[data-nav="right"] .shell:has(.rail) {
+    grid-template-columns: 300px 800px 250px;
+  }
+  html[data-nav="right"] .shell:not(:has(.rail)) {
+    grid-template-columns: 880px 250px;
+  }
+  html[data-nav="right"] .shell:has(.rail) .main,
+  html[data-nav="right"] .shell:not(:has(.rail)) .main {
+    justify-self: end;
+  }
+  html[data-nav="top"] .shell,
+  html[data-nav="bottom"] .shell {
+    column-gap: 56px;
+  }
+}
