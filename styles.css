@@ -3909,3 +3909,48 @@ textarea.field {
     column-gap: 56px;
   }
 }
+
+/* v1329: fluid layout so the rail sits at the very right edge at 100% zoom,
+   below-Create ticker, Create opening animations. Appended last on purpose:
+   these minmax(0,1fr) columns override the fixed v1328 widths. */
+@media (min-width: 781px) {
+  .shell { column-gap: 28px; }
+  .shell:has(.rail) { grid-template-columns: 240px minmax(0, 1fr) 280px; }
+  .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
+  .shell:has(.rail) .main { max-width: 780px; justify-self: start; }
+  .shell:not(:has(.rail)) .main { max-width: 860px; justify-self: start; }
+  .rail { width: 100%; min-width: 0; padding: 48px 16px 40px 0; }
+  html[data-nav="right"] .shell:has(.rail) { grid-template-columns: 280px minmax(0, 1fr) 240px; }
+  html[data-nav="right"] .shell:not(:has(.rail)) { grid-template-columns: minmax(0, 1fr) 240px; }
+  html[data-nav="right"] .rail { padding: 48px 0 40px 16px; }
+  html[data-nav="top"] .shell, html[data-nav="bottom"] .shell { column-gap: 28px; }
+  html[data-nav="top"] .shell:has(.rail), html[data-nav="bottom"] .shell:has(.rail) { grid-template-columns: 240px minmax(0, 1fr) 280px; }
+  html[data-nav="top"] .shell:not(:has(.rail)), html[data-nav="bottom"] .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
+}
+.discussion-owner { margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.side-ticker { min-width: 0; overflow: hidden; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 2px; -webkit-mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+.ticker-track { display: flex; width: max-content; animation: ticker-left 36s linear infinite; }
+.ticker-group { display: flex; flex-direction: column; gap: 14px; padding-right: 14px; }
+.ticker-item { width: 196px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.ticker-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ticker-head .avatar { width: 26px; height: 26px; flex: none; font-size: 11px; }
+.ticker-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker-user { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker-caption { margin: 7px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes ticker-left { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.side-ticker:hover .ticker-track { animation-play-state: paused; }
+@keyframes create-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.create-choice-option { animation: create-in 0.34s ease both; }
+.create-choice-card, .create-card { animation: create-in 0.36s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+  .create-choice-option, .create-choice-card, .create-card { animation-duration: 0.01ms; }
+}
+@media (max-width: 780px) {
+  .side-ticker { display: none; }
+  /* Keep the new tabs off the phone bar; they live in-page on desktop widths
+     above 780px. On phones the bar order stays as it was. */
+  .navlink.nav-global, .navlink.nav-discussions { display: none; }
+}
+.feed-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+.feed-tab.primary { background: var(--accent); color: #fff; border-color: var(--accent); }

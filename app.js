@@ -144,6 +144,8 @@ const ICON_PATHS = {
   bell: '<path d="M18 15.5V10a6 6 0 1 0-12 0v5.5L4.5 18h15z"/><path d="M9.6 21a2.6 2.6 0 0 0 4.8 0"/>',
   users:
     '<circle cx="9" cy="9" r="3.1"/><path d="M3.6 20a5.4 5.4 0 0 1 10.8 0"/><path d="M16 6.6a3.1 3.1 0 0 1 0 6.2"/><path d="M17.6 20a5.6 5.6 0 0 0-2-4.3"/>',
+  globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.4 2.5 3.6 5.2 3.6 8.2s-1.2 5.7-3.6 8.2c-2.4-2.5-3.6-5.2-3.6-8.2S9.6 6.3 12 3.8z"/>',
+  hash: '<path d="M9.2 4 7.6 20M16.4 4 14.8 20M4.6 9.2h15.8M3.6 15h15.8"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
   check: '<path d="M5 12.4l4.6 4.6L19 7.6"/>',
   send: '<path d="M4.5 12h13.5"/><path d="M12.5 6.5 18.5 12l-6 5.5"/>',
@@ -895,6 +897,7 @@ function route() {
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   if (name === "discussion" && rest) return { name: "discussion", handle: decodeURIComponent(rest) };
   if (name === "discussions") return { name: "discussions" };
+  if (name === "global") return { name: "global" };
   return { name: "home" };
 }
 
@@ -3051,16 +3054,23 @@ function notificationNudge(user) {
   );
 }
 
-function homeView(user) {
+function feedTabs(active) {
+  const tab = (href, label, name) =>
+    el("a", { class: "btn feed-tab" + (active === name ? " primary" : ""), href, title: label, "aria-label": label, "aria-current": active === name ? "page" : null }, el("span", { text: label }));
+  return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/home", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
+}
+
+function homeView(user, globalOnly = false) {
   const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Home" })));
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
   if (nudge) wrap.append(nudge);
+  wrap.append(feedTabs(globalOnly ? "global" : "home"));
 
   const feed = el("div");
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
-    const posts = rankPosts(data.posts.filter((p) => !p.discussionId), user).filter((post) => matchesQuery(post, query));
+    const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user).filter((post) => matchesQuery(post, query));
     feed.replaceChildren(postFeed(user, posts, query));
   };
 
@@ -3131,6 +3141,9 @@ function discussionView(user, handle) {
           ? el("div", { class: "post-tags discussion-tags" }, ...disc.tags.map((tag) => el("span", { class: "post-tag", text: "#" + tag })))
           : null,
         el("div", { class: "profile-stats", text: stats }),
+        owner
+          ? el("p", { class: "discussion-owner" }, "Made by ", el("a", { class: "name-line-link", href: "#/u/" + encodeURIComponent(owner.username), text: "@" + owner.username }))
+          : null,
         el(
           "div",
           { class: "profile-actions" },
@@ -3144,14 +3157,6 @@ function discussionView(user, handle) {
       )
     )
   );
-  if (owner) {
-    wrap.append(
-      el("p", { class: "notice discussion-owner" },
-        "Made by ",
-        el("a", { class: "name-line-link", href: "#/u/" + encodeURIComponent(owner.username), text: "@" + owner.username }))
-    );
-  }
-
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   wrap.append(postFeed(user, posts, ""));
   return wrap;
@@ -3166,6 +3171,7 @@ function discussionsView(user) {
       el("a", { class: "name-line-link", href: "#/create", text: "Make one in Create" }),
       ".")
   );
+  wrap.append(feedTabs("discussions"));
   const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) {
     wrap.append(el("div", { class: "empty" }, el("p", { text: "No discussions yet. Make the first one." })));
@@ -4920,11 +4926,49 @@ function notFound(message) {
 
 /* ---------- sidebar ---------- */
 
+const TICKER_SAMPLES = [
+  { name: "Moss", username: "moss", caption: "New leaf, who dis?" },
+  { name: "Pebble", username: "pebble", caption: "Show me your weekend walk." },
+  { name: "Fern", username: "fern", caption: "Made this today. Thoughts?" },
+  { name: "Juniper", username: "juniper", caption: "First post here. Hello everyone." },
+];
+
+function tickerPosts() {
+  const wrap = el("div", { class: "side-ticker", "aria-hidden": "true", title: "Recent posts" });
+  const real = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 6);
+  const items = [];
+  for (const post of real) {
+    const author = userById(post.userId);
+    if (!author) continue;
+    items.push({ user: author, caption: (post.caption || "").trim() || "Photo post" });
+  }
+  for (const sample of TICKER_SAMPLES) {
+    if (items.length >= 6) break;
+    items.push({ user: sample, caption: sample.caption });
+  }
+  if (!items.length) return wrap;
+  const group = () => {
+    const g = el("div", { class: "ticker-group" });
+    for (const item of items) {
+      g.append(
+        el("div", { class: "ticker-item" },
+          el("div", { class: "ticker-head" }, avatar(item.user, "sm"), el("span", { class: "ticker-name", text: item.user.name || item.user.username }), el("span", { class: "ticker-user", text: "@" + item.user.username })),
+          el("p", { class: "ticker-caption", text: item.caption }))
+      );
+    }
+    return g;
+  };
+  wrap.append(el("div", { class: "ticker-track" }, group(), group()));
+  return wrap;
+}
+
 function sidebar(user) {
   const current = route();
   const items = [
     { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
     { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
+    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
+    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
     { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
     {
       href: "#/notifications",
@@ -4981,6 +5025,7 @@ function sidebar(user) {
     { class: "side" + (user.staff ? " side-staff" : "") },
     el("a", { class: "brand", href: "#/home", text: "Leafrown" }),
     nav,
+    tickerPosts(),
     el(
       "div",
       { class: "side-foot" },
@@ -5142,6 +5187,7 @@ function viewFor(user) {
   if (current.name === "profile") return profileView(user, current.username);
   if (current.name === "discussion") return discussionView(user, current.handle);
   if (current.name === "discussions") return discussionsView(user);
+  if (current.name === "global") return homeView(user, true);
   return homeView(user);
 }
 
@@ -5190,7 +5236,7 @@ function bootView() {
 /* Recent posts rail (desktop). In the grid it sits on the far side
    from the sidebar, so it flips with the sidebar setting. */
 function recentRail(user) {
-  const rail = el("aside", { class: "rail", "aria-label": "Recent posts" });
+  const rail = el("aside", { class: "rail", "aria-label": "Recent posts and discussions" });
   const box = el("div", { class: "rail-card" });
   box.append(el("h2", { class: "rail-title", text: "Recent posts" }));
   const recent = (data.posts || [])
@@ -5219,9 +5265,11 @@ function recentRail(user) {
       );
     }
   }
-  const discs = (data.discussions || []).slice(0, 5);
-  if (discs.length) {
-    box.append(el("h2", { class: "rail-title rail-title-disc", text: "Discussions" }));
+  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
+  box.append(el("h2", { class: "rail-title rail-title-disc", text: "Recent discussions" }));
+  if (!discs.length) {
+    box.append(el("p", { class: "rail-empty", text: "No discussions yet." }));
+  } else {
     for (const d of discs) {
       box.append(
         el(
@@ -5265,7 +5313,7 @@ function render() {
       { class: "shell" },
       sidebar(user),
       el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-      current.name === "home" ? recentRail(user) : null
+      current.name === "home" || current.name === "global" || current.name === "discussions" ? recentRail(user) : null
     )
   );
   if (current.name === "notifications") markAlertsSeen();
