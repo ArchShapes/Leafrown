@@ -3245,7 +3245,9 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   align-items: center;
 }
 .comment-form .say-main { display: contents; }
-.comment-form .say-face { grid-column: 1; grid-row: 1; align-self: center; margin: 0; }
+.comment-form .say-face { grid-column: 1; grid-row: 1; justify-self: center; align-self: center; margin: 0; }
+.comment-form .say-face .avatar,
+.comment-form .say-face img.avatar { width: 34px; height: 34px; font-size: 13px; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
 /* The GIF button sits right under the face. The send button sits at the right. */
 .comment-form .say-row { display: contents; }
