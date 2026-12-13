@@ -915,7 +915,7 @@ function authView() {
     )
   );
 
-  if (authError) form.append(el("p", { class: "err", role: "alert", text: authError }));
+  form.append(el("p", { class: "err", role: "alert", text: authError || "", hidden: !authError }));
 
   form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
   signupStartedAt = Date.now();
@@ -955,9 +955,18 @@ async function submitAuth(form, isIn) {
   const username = form.elements.username.value.trim().toLowerCase();
   const password = form.elements.password.value;
   const name = isIn ? "" : form.elements.name.value.trim();
+  /* Show the problem under the fields and keep what you typed. */
   const fail = (message) => {
     authError = message;
-    render();
+    const box = form.querySelector(".err");
+    if (!box) {
+      render();
+      return;
+    }
+    box.textContent = message;
+    box.hidden = !message;
+    const input = form.querySelector("input");
+    if (input) input.focus({ preventScroll: true });
   };
 
   if (!isIn) {
