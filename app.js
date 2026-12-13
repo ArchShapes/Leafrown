@@ -1504,7 +1504,7 @@ async function deletePost(postId) {
 }
 
 function postLink(postId) {
-  return location.origin + "/post/" + encodeURIComponent(postId);
+  return location.origin + "/post/" + encodeURIComponent(postId) + "/?source=link";
 }
 
 /* Link to a post page, with where you came from. The post page reads it
