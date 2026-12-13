@@ -1791,7 +1791,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     ? el(
         "span",
         { class: "brand-face", title: "Leafrown", "aria-label": "Leafrown" },
-        el("img", { class: "avatar", src: "/leafrown-pfp.svg?v=1313", alt: "" })
+        el("img", { class: "avatar", src: "/leafrown-pfp.svg", alt: "" })
       )
     : el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username }, avatar(author));
   const headName = brand
