@@ -24,12 +24,13 @@
   --halo: rgba(201, 100, 66, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
-  --radius: 14px;
-  --radius-md: 10px;
-  --radius-sm: 7px;
-  --radius-pill: 999px;
-  --shadow: 0 1px 3px rgba(60, 45, 30, 0.04), 0 6px 20px rgba(60, 45, 30, 0.05);
-  --shadow-hover: 0 2px 6px rgba(60, 45, 30, 0.05), 0 10px 28px rgba(60, 45, 30, 0.08);
+  --radius: 8px;
+  --radius-md: 6px;
+  --radius-sm: 4px;
+  --radius-pill: 6px;
+  /* Flat by default. Only floating panels (modals, menus) get a shadow. */
+  --shadow: none;
+  --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -56,8 +57,8 @@ html[data-theme="dark"] {
   --toast-text: #1e1d1b;
   --halo: rgba(217, 119, 87, 0.2);
   --tile-filter: brightness(1.08);
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 6px 20px rgba(0, 0, 0, 0.22);
-  --shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.3);
+  --shadow: none;
+  --shadow-hover: none;
 }
 
 * {
@@ -428,10 +429,10 @@ img.avatar {
 /* Cards and posts */
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .composer {
@@ -439,12 +440,13 @@ img.avatar {
   align-items: center;
   gap: 14px;
   margin-bottom: 24px;
-  padding: 16px 20px;
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--border);
 }
 
 .composer:hover {
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-hover);
+  box-shadow: none;
 }
 
 .composer-hint {
@@ -455,10 +457,11 @@ img.avatar {
 /* Posts sit on the page, not in a card. A line separates the feed items. */
 .post {
   margin: 0 0 12px;
-  padding: 18px 20px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 18px 0 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   box-shadow: none;
 }
 
@@ -548,15 +551,8 @@ img.avatar {
   padding: 0 12px;
   line-height: 1;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-soft);
-  color: var(--muted);
-  font: inherit;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.act-count {
+  border-radius: var(--radius-md);
+  background: none;
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -718,9 +714,7 @@ img.avatar {
 /* Comments box */
 
 .comments-back {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  background: rgba(24, 22, 20, 0.5);
+  background: rgba(24, 22, 20, 0.55);
 }
 
 .modal.comments-modal {
@@ -750,7 +744,7 @@ img.avatar {
 .sort-chip {
   padding: 6px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: none;
   color: var(--text);
   font: inherit;
@@ -870,7 +864,7 @@ img.avatar {
   padding-right: 16px;
   padding-bottom: 11px;
   padding-left: 42px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -905,10 +899,11 @@ img.avatar {
   align-items: center;
   gap: 12px;
   margin-bottom: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
 }
 
 .person-main {
@@ -1076,7 +1071,7 @@ img.avatar {
   width: 42px;
   height: 42px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--muted);
   cursor: pointer;
@@ -1102,7 +1097,9 @@ img.avatar {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.18);
 }
 
 .follow-menu[hidden] {
@@ -1142,9 +1139,10 @@ img.avatar {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
 }
 
 .alert:hover {
@@ -1152,7 +1150,8 @@ img.avatar {
 }
 
 .alert.unread {
-  background: var(--halo);
+  background: none;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .alert.unread:hover {
@@ -1260,13 +1259,13 @@ textarea.field {
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 500;
-  box-shadow: 0 4px 14px var(--halo);
+  box-shadow: none;
 }
 
 .btn.primary:hover {
   background: var(--accent-dark);
   border-color: var(--accent-dark);
-  box-shadow: 0 6px 18px var(--halo);
+  box-shadow: none;
 }
 
 .btn.block {
@@ -1343,8 +1342,8 @@ textarea.field {
   padding: 38px 34px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 26px;
-  box-shadow: var(--shadow);
+  border-radius: var(--radius-md);
+  box-shadow: none;
 }
 
 .auth-brand {
@@ -1560,9 +1559,8 @@ textarea.field {
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: 999px;
-  background: rgba(28, 25, 23, 0.5);
-  backdrop-filter: blur(6px);
+  border-radius: var(--radius-md);
+  background: rgba(28, 25, 23, 0.72);
   color: #fff;
   font-size: 16px;
   line-height: 1;
@@ -1623,8 +1621,7 @@ textarea.field {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(24, 22, 20, 0.42);
-  backdrop-filter: blur(3px);
+  background: rgba(24, 22, 20, 0.5);
   animation: fade 0.16s ease-out both;
 }
 
@@ -1634,8 +1631,8 @@ textarea.field {
   padding: 22px 22px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-hover);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.18);
   animation: rise 0.2s var(--ease) both;
 }
 
@@ -1667,12 +1664,12 @@ textarea.field {
   z-index: 1000;
   max-width: calc(100vw - 32px);
   padding: 12px 22px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: #ffffff;
   font-size: 14px;
   font-weight: 500;
-  box-shadow: var(--shadow-hover);
+  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.25);
   transform: translateX(-50%);
   animation: toast-in 0.3s var(--ease) both;
 }
@@ -1771,7 +1768,6 @@ textarea.field {
     border-top: 1px solid var(--border);
     border-right: 0;
     background: var(--nav-bg);
-    backdrop-filter: blur(14px);
   }
 
   .side .brand,
@@ -2399,17 +2395,20 @@ textarea.field {
 
 .sk {
   border-radius: var(--radius-sm);
-  background: linear-gradient(100deg, var(--image-bg) 40%, var(--hover) 50%, var(--image-bg) 60%);
-  background-size: 200% 100%;
-  animation: sk-shimmer 1.6s linear infinite;
+  background: var(--image-bg);
+  animation: sk-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sk-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 
 .sk-post {
   margin: 0 0 14px;
-  padding: 20px 22px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 20px 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
 }
 
 .sk-head {
@@ -2561,7 +2560,7 @@ textarea.field {
   color: #ffffff;
   background: var(--accent);
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 2px 10px;
 }
 .post-options {
@@ -2592,7 +2591,7 @@ textarea.field {
   font-weight: 600;
   color: var(--danger, #b3261e);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 2px 10px;
 }
 .report-main {
@@ -2819,29 +2818,29 @@ textarea.field {
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s var(--ease), background-color 0.25s var(--ease);
 }
 .card:hover, .post:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+  transform: none;
+  box-shadow: none;
 }
 [data-theme="dark"] .card:hover, [data-theme="dark"] .post:hover {
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: none;
 }
 
 .post-img, .post-gif, .comment-gif, .preview-wrap img {
   transition: transform 0.5s var(--ease);
 }
 .post-img-wrap:hover .post-img, .post-gif-wrap:hover .post-gif {
-  transform: scale(1.015);
+  transform: none;
 }
 
 .btn, .act, .navlink, .link-btn, .chip-btn, .comment-act {
   transition: transform 0.18s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 .btn:hover, .link-btn:hover, .chip-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.10);
+  transform: none;
+  box-shadow: none;
 }
 .btn.primary:hover {
-  box-shadow: 0 8px 20px var(--halo);
+  box-shadow: none;
 }
 .btn:active, .act:active, .navlink:active, .link-btn:active, .chip-btn:active, .comment-act:active {
   transform: scale(0.97) translateY(1px);
@@ -2861,7 +2860,7 @@ textarea.field {
   animation: target-pulse 0.9s var(--ease) 2;
 }
 .drop:hover {
-  transform: translateY(-1px);
+  transform: none;
   border-color: var(--accent);
 }
 .field:focus {
@@ -2955,9 +2954,9 @@ textarea.field {
 .btn .icon, .act .icon, .navlink .icon, .icon-btn .icon, .link-btn .icon {
   transition: transform 0.2s var(--ease);
 }
-.btn:hover .icon, .link-btn:hover .icon { transform: translateY(-1px); }
-.act:hover .icon { transform: scale(1.12); }
-.navlink:hover .icon { transform: translateY(-1px); }
+.btn:hover .icon, .link-btn:hover .icon { transform: none; }
+.act:hover .icon { transform: none; }
+.navlink:hover .icon { transform: none; }
 
 /* Liked states pop once, then breathe very gently. */
 .act.liked .icon, .act.disliked .icon { animation: like-pop 0.3s var(--ease); }
@@ -2973,7 +2972,7 @@ textarea.field {
 .post.new-post-in { animation: rise-in 0.4s var(--ease) both; }
 
 /* The floating create button lifts a touch on hover. */
-.fab:hover { transform: translateY(-2px); }
+.fab:hover { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .main.enter, .cards > *, .people-list > *, .toast, .post.new-post-in,
@@ -2996,6 +2995,65 @@ textarea.field {
 @media (prefers-reduced-motion: reduce) {
   .act-count.count-bump { animation: none; }
 }
+
+/* Remove shadows and lifts.
+   The edit, create, settings and feedback forms have no box.
+   Spacing and a line do the work now. */
+.edit-form {
+  padding: 0 0 28px;
+  border-bottom: 1px solid var(--border);
+}
+.create-card {
+  padding: 0;
+}
+.set-card {
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.set-card + .set-card {
+  margin-top: 20px;
+  padding-top: 20px;
+}
+.nudge {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.publish-card {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.auth-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+.empty {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  text-align: left;
+  padding-left: 0;
+  padding-right: 0;
+}
+.report-row {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.post { padding: 22px 0 14px; }
+.person { padding-left: 2px; padding-right: 2px; }
+.alert { padding-left: 2px; padding-right: 2px; }
+.set-opt.on { border-color: transparent; }
+.gif-panel { box-shadow: none; }
+.sidebar-skeleton, .side-skeleton { box-shadow: none; }
+.sk-pill { border-radius: var(--radius-md); }
+.tag, .badge, .nav-badge { border-radius: var(--radius-sm); }
 
 /* Ban and unban: orange button, white icon, like the follow button. */
 .ban-btn { color: #ffffff; }
