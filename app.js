@@ -395,8 +395,8 @@ function censoredTextEl(tag, cls, text) {
 
 /* Client-side checks. These answer at once in the browser. The server keeps
    only proof checks it must do: sign-in, bans, ownership and username waits. */
-const USERNAME_OK = /^[a-z0-9_]{3,20}$/;
-const STAFF_NAME_WORDS = ["archshapes", "zolgomoth"];
+const USERNAME_OK = /^[a-z0-9._]{3,20}$/;
+const STAFF_NAME_WORDS = ["archshapes", "zolgomoth", "nobubble"];
 function squishNameClient(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -426,8 +426,10 @@ function nameLooksBlocked(value) {
 }
 function checkUsername(value, self) {
   const wanted = String(value || "").trim().toLowerCase();
-  if (!USERNAME_OK.test(wanted)) return "Use 3 to 20 letters, numbers or underscores for the username.";
-  if (nameLooksBlocked(wanted) && wanted !== "archshapes") return "That username is not allowed.";
+  if (!USERNAME_OK.test(wanted)) return "Use 3 to 20 characters for the username: letters, numbers, underscores or dots.";
+  if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
+  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
+  if (nameLooksBlocked(wanted) && !STAFF_NAME_WORDS.includes(wanted)) return "That username is not allowed.";
   if (nameIsStaffWord(wanted, self) && !(self && String(self.username || "").toLowerCase() === wanted)) {
     return "That username is for Leafrown staff. Pick a different one.";
   }

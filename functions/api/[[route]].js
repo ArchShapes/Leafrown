@@ -14,7 +14,7 @@ const SIGNUP_ATTEMPT_LIMIT = 5;
 const SVG_STRIKE_LIMIT = 3;
 const SVG_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const USERNAME_OK_SERVER = /^[a-z0-9_]{3,20}$/;
+const USERNAME_OK_SERVER = /^[a-z0-9._]{3,20}$/;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 // Cloudflare Workers rejects PBKDF2 above 100000 rounds.
 const PBKDF2_ROUNDS = 100000;
@@ -45,7 +45,7 @@ const RESERVED_WORDS = [
 ];
 
 // Accounts that show the Staff badge.
-const STAFF_NAMES = ["archshapes", "zolgomoth"];
+const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
 
 /* Names that belong to staff. Other people cannot use them.
    A name counts as used if it matches, or if it holds the staff name
@@ -140,7 +140,9 @@ function hasProfanity(text) {
 
 function usernameProblem(value) {
   const wanted = String(value || "").trim().toLowerCase();
-  if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers or underscores.";
+  if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers, underscores or dots.";
+  if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
+  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
   if (hasProfanity(wanted)) return "That username has a swear word. Pick a different one.";
   return "";
 }
@@ -798,10 +800,9 @@ async function signup(request, env) {
   if (name) {
     const nameProblem = displayNameProblem(name, null);
     if (nameProblem) return fail(nameProblem);
-  } else {
-    const reservedDefault = reservedNameError(username, null);
-    if (reservedDefault) return fail(reservedDefault);
   }
+  const reservedDefault = reservedNameError(username, null);
+  if (reservedDefault) return fail(reservedDefault);
   const ip = clientIp(request);
   const ipHash = ip ? await sha256ForIp(ip) : null;
   /* Spam bot checks. Each one fails quiet, like a normal error. */
