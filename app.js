@@ -853,8 +853,6 @@ function route() {
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
-  if (name === "dms") return { name: "dms" };
-  if (name === "dm" && rest) return { name: "dm", userId: decodeURIComponent(rest) };
   if (name === "search") return { name: "search" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
@@ -3734,12 +3732,6 @@ function settingsView() {
       ),
       toggleRow("Hide me from search", "Your name stays out of search lists", settings.hideFromSearch, (on) =>
         saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search.")
-      ),
-      toggleRow(
-        "Allow direct messages from non-friends",
-        "People who are not your friends can send you a message",
-        settings.dmNonFriends,
-        (on) => saveSettings({ dmNonFriends: on }, on ? "Anyone can message you." : "Only friends can message you.")
       )
     )
   );
@@ -4384,13 +4376,6 @@ function sidebar(user) {
 
   if (user.staff) {
     items.push({
-      href: "#/dms",
-      label: "Direct Messages",
-      name: "mail",
-      active: current.name === "dms" || current.name === "dm",
-      badge: dmUnreadCache || 0,
-    });
-    items.push({
       href: "#/feedback",
       label: "Feedback",
       name: "comment",
@@ -4578,8 +4563,6 @@ function viewFor(user) {
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
-  if (current.name === "dms") return user.staff ? dmView(user) : notFound("Direct Messages are for the team right now.");
-  if (current.name === "dm") return user.staff ? dmThreadView(user, current.userId) : notFound("Direct Messages are for the team right now.");
   if (current.name === "search") return searchView(user);
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
@@ -4609,7 +4592,6 @@ function render() {
     return;
   }
   if (current.name !== "profile") editingProfile = false;
-  document.body.classList.toggle("dm-thread-open", current.name === "dm");
   const key = current.name + ":" + (current.id || current.username || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
@@ -4783,10 +4765,8 @@ async function boot() {
   }
   render();
   rememberNotifications();
-  pollDms();
   setInterval(() => {
     pollNotifications();
-    pollDms();
   }, 45000);
 }
 

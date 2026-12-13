@@ -2469,22 +2469,6 @@ export async function onRequest(context) {
       return await searchAll(env, user, new URL(request.url).searchParams.get("q"));
     }
 
-    if (path === "/dms" && method === "GET") {
-      if (!user) return fail("Sign in first.", 401);
-      return await dmList(env, user);
-    }
-
-    const dmThreadMatch = /^\/dms\/([^/]+)$/.exec(path);
-    if (dmThreadMatch && method === "GET") {
-      if (!user) return fail("Sign in first.", 401);
-      return await dmThread(env, user, decodeURIComponent(dmThreadMatch[1]));
-    }
-
-    if (path === "/dms" && method === "POST") {
-      if (!user) return fail("Sign in first.", 401);
-      return await dmSend(request, env, user);
-    }
-
     if (path === "/notifications" && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
       return await notificationsList(env, user);
