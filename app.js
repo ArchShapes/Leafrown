@@ -3763,6 +3763,15 @@ function dmSnippet(item, viewer) {
   return who + ": " + short;
 }
 
+/* A loading circle for the chat pages. */
+function dmLoading(label) {
+  return el(
+    "div",
+    { class: "empty dm-loading", role: "status", "aria-label": label, title: label },
+    el("span", { class: "spinner", "aria-hidden": "true" })
+  );
+}
+
 function dmView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Direct Messages" })));
@@ -3771,6 +3780,7 @@ function dmView(user) {
      search, so the two lists never mix. */
   const peopleBox = el("div", { class: "dm-people" });
   const list = el("div", { class: "people-list dm-list" });
+  list.append(dmLoading("Loading chats"));
   wrap.append(peopleBox, list);
 
   const messageButton = (person) =>
@@ -3796,7 +3806,7 @@ function dmView(user) {
       peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Type at least 2 letters." })));
       return;
     }
-    peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Searching…" })));
+    peopleBox.append(dmLoading("Searching people"));
     let people = [];
     try {
       const result = await api("/search?q=" + encodeURIComponent(query));
@@ -3881,7 +3891,7 @@ function dmThreadView(user, otherId) {
   wrap.append(el("a", { class: "back", href: "#/dms", text: "← All chats" }));
   const box = el("div", { class: "dm-thread" });
   wrap.append(box);
-  box.append(el("p", { class: "notice", text: "Loading..." }));
+  box.append(dmLoading("Loading chat"));
 
   let listEl = null;
 

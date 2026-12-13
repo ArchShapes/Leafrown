@@ -70,7 +70,7 @@ html[data-theme="dark"] {
   --placeholder: #6f6a62;
   --accent: #d97757;
   --accent-dark: #e08a6c;
-  --accent-ink: #1e1d1b;
+  --accent-ink: #ffffff;
   --danger: #f0938a;
   --hover: #302e2a;
   --active: #35322d;
@@ -3196,8 +3196,18 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   padding: 12px 18px;
   box-shadow: var(--input-shadow);
 }
-.dm-compose { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
-.dm-compose .gif-panel { max-height: 300px; overflow-y: auto; }
+.dm-compose { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.dm-compose .gif-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  max-height: 320px;
+  overflow-y: auto;
+  box-shadow: var(--input-shadow);
+}
+.dm-loading { display: flex; justify-content: center; align-items: center; padding: 24px 0; color: var(--muted); }
 .dm-form .gif-button { flex: none; border-radius: 999px; }
 /* Send: white icon on a black button, like the post arrow is white on orange.
    The two classes beat the orange .btn.primary rule. */
