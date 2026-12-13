@@ -737,6 +737,7 @@ const RATE_LIMITS = [
   { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/signin", method: "POST", limit: 20, windowMs: 10 * 60 * 1000 },
+  { prefix: "/posts/page", method: "GET", limit: 300, windowMs: 10 * 60 * 1000, exact: true },
 ];
 
 async function rateLimitProblem(request, env, userId) {
@@ -769,6 +770,90 @@ async function rateLimitProblem(request, env, userId) {
   if (row.n >= rule.limit) return "Too many tries. Wait a bit and try again.";
   await env.DB.prepare("UPDATE rate_limits SET n = n + 1 WHERE k = ?").bind(key).run().catch(() => {});
   return "";
+}
+
+/* Paging for the feeds. The home page asks for older posts as you scroll.
+   A page is 40 posts. `before` is a created_at time in ms; posts older
+   than it come next. The last post of the page carries the next cursor. */
+const POST_PAGE_SIZE = 40;
+
+async function postsPage(env, user, before, globalOnly) {
+  const clause = globalOnly ? "WHERE discussion_id IS NULL" : "";
+  const rows = await env.DB.prepare(
+    `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
+            allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
+            COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
+            created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
+       FROM posts ${clause}${before ? ` AND created_at < ?` : ""}
+       ORDER BY created_at DESC LIMIT ?`
+  ).bind(...(before ? [before, POST_PAGE_SIZE + 1] : [POST_PAGE_SIZE + 1])).all();
+  const found = rows.results || [];
+  const page = found.slice(0, POST_PAGE_SIZE);
+  const postIds = page.map((r) => r.id);
+  const [comments, likes, dislikes, commentLikes, commentDislikes, users] = await Promise.all([
+    postIds.length
+      ? env.DB.prepare(`SELECT id, post_id AS postId, user_id AS userId, parent_id AS parentId, text, gif_url AS gifUrl, COALESCE(pinned, 0) AS pinned, created_at AS createdAt
+            FROM comments WHERE post_id IN (${postIds.map(() => "?").join(",")}) ORDER BY created_at`)
+          .bind(...postIds).all()
+      : { results: [] },
+    postIds.length
+      ? env.DB.prepare(`SELECT post_id AS postId, user_id AS userId FROM post_likes WHERE post_id IN (${postIds.map(() => "?").join(",")})`)
+          .bind(...postIds).all()
+      : { results: [] },
+    postIds.length
+      ? env.DB.prepare(`SELECT post_id AS postId, user_id AS userId FROM post_dislikes WHERE post_id IN (${postIds.map(() => "?").join(",")})`)
+          .bind(...postIds).all()
+      : { results: [] },
+    postIds.length
+      ? env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${postIds.map(() => "?").join(",")}))`)
+          .bind(...postIds).all()
+      : { results: [] },
+    postIds.length
+      ? env.DB.prepare(`SELECT comment_id AS commentId, user_id AS userId FROM comment_dislikes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${postIds.map(() => "?").join(",")}))`)
+          .bind(...postIds).all()
+      : { results: [] },
+    env.DB.prepare(
+      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
+              COALESCE(s.allow_comments, 1) AS allowComments, COALESCE(s.hide_comments, 0) AS hideComments, COALESCE(s.hide_from_search, 0) AS hideFromSearch
+         FROM users u
+         LEFT JOIN avatars a ON a.user_id = u.id
+         LEFT JOIN user_settings s ON s.user_id = u.id
+        ORDER BY u.created_at`
+    ).all(),
+  ]);
+  const bannedIds = new Set((users.results || []).filter((u) => u.bannedAt).map((u) => u.id));
+  const staffViewer = isStaff(user);
+  const visible = page.filter((r) => staffViewer || !bannedIds.has(r.userId));
+  const norm = (r) => ({
+    id: r.id,
+    userId: r.userId,
+    caption: r.caption,
+    tags: r.tags ? String(r.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
+    allowComments: r.allowComments === null || r.allowComments === undefined ? true : !!r.allowComments,
+    allowGifs: r.allowGifs === null || r.allowGifs === undefined ? true : !!r.allowGifs,
+    followersOnly: !!r.followersOnly,
+    createdAt: r.createdAt,
+    imageUrl: r.hasImage || (r.imagesJson && r.imagesJson !== "[]" && r.imagesJson !== "") || r.gifUrl ? "/api/posts/" + encodeURIComponent(r.id) + "/image" : null,
+    imageUrls: postImageUrls(r),
+    gifUrl: r.gifUrl || null,
+    isGif: !!r.gifUrl,
+    asBrand: !!r.asBrand,
+    discussionId: r.discussionId || null,
+  });
+  const posts = visible.map(norm);
+  const commentMap = {};
+  for (const c of comments.results || []) (commentMap[c.postId] = commentMap[c.postId] || []).push({
+    id: c.id, postId: c.postId, userId: c.userId, parentId: c.parentId || null,
+    text: c.text || "", gifUrl: c.gifUrl || "", pinned: !!c.pinned, createdAt: c.createdAt,
+  });
+  const likeMap = {}, dislikeMap = {}, clMap = {}, cdMap = {};
+  for (const r of likes.results || []) (likeMap[r.postId] = likeMap[r.postId] || []).push(r.userId);
+  for (const r of dislikes.results || []) (dislikeMap[r.postId] = dislikeMap[r.postId] || []).push(r.userId);
+  for (const r of commentLikes.results || []) (clMap[r.commentId] = clMap[r.commentId] || []).push(r.userId);
+  for (const r of commentDislikes.results || []) (cdMap[r.commentId] = cdMap[r.commentId] || []).push(r.userId);
+  const nextCursor = found.length > POST_PAGE_SIZE && page.length ? page[page.length - 1].createdAt : null;
+  return { posts, comments: commentMap, likes: likeMap, dislikes: dislikeMap, commentLikes: clMap, commentDislikes: cdMap, nextCursor };
 }
 
 async function startSession(request, env, userId) {
@@ -2716,6 +2801,15 @@ export async function onRequest(context) {
     /* A timed-out person can still read, but cannot write. */
     if (user && user.timedOutUntil && user.timedOutUntil > Date.now() && !["GET", "HEAD"].includes(method)) {
       if (path !== "/signout") return timedOutFail(user);
+    }
+
+    if (path === "/posts/page" && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      const locked = await rateLimitProblem(request, env, user.id);
+      if (locked) return fail(locked, 429);
+      const beforeRaw = Number(new URL(request.url).searchParams.get("before") || 0);
+      const globalOnly = new URL(request.url).searchParams.get("global") === "1";
+      return json(await postsPage(env, user, beforeRaw > 0 ? beforeRaw : null, globalOnly));
     }
 
     if (path === "/state" && method === "GET") {

@@ -4286,3 +4286,13 @@ textarea.field {
   color: var(--danger);
   border-color: var(--danger);
 }
+
+/* v1348: doomscrolling. The sentinel is invisible and 1px tall. The
+   end note is quiet, at the end of the feed. */
+.feed-sentinel { height: 1px; }
+.end-note {
+  margin: 28px 0 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}

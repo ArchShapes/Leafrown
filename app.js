@@ -3037,6 +3037,129 @@ function postFeed(user, posts, query, source = "") {
   return feed;
 }
 
+
+/* Doomscrolling. The first page paints at once. As you near the end the
+   app asks the server for older posts and adds them below. It stops at
+   the last post, so it never asks for the same page twice. */
+const FEED_PAGE = 15;
+let feedState = null;
+
+function endOfFeed() {
+  return el("p", { class: "end-note", text: "You have seen it all." });
+}
+
+function feedHas(posts, id) {
+  return (posts || []).some((p) => p.id === id);
+}
+
+function sentinelFeed(user, posts, query, source, globalOnly) {
+  const feed = el("div", { class: "feed" });
+  if (!posts.length) {
+    feed.append(el("div", { class: "empty" }, el("p", { text: query ? "No post matches \u201c" + query + "\u201d." : "No posts yet." })));
+    return feed;
+  }
+
+  const st = {
+    user, source, globalOnly: !!globalOnly, query: query || "",
+    shown: [], cursor: null, more: true, busy: false,
+  };
+  feedState = st;
+
+  const paintFirst = () => {
+    const first = posts.slice(0, FEED_PAGE);
+    st.shown = [...first];
+    st.cursor = first.length ? first[first.length - 1].createdAt : null;
+    st.more = posts.length > FEED_PAGE;
+    feed.replaceChildren(...first.map((post) => postCard(post, user, false, source)));
+    if (!st.more) feed.append(endOfFeed());
+    else feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
+  };
+
+  const loadMore = async () => {
+    if (st.busy || !st.more) return;
+    st.busy = true;
+    try {
+      const qs = "before=" + encodeURIComponent(st.cursor || "") + (st.globalOnly ? "&global=1" : "");
+      const page = await api("/posts/page?" + qs);
+      if (feedState !== st) return;
+      const cursorBefore = st.cursor;
+      const fresh = (page.posts || []).filter((post) => !feedHas(st.shown, post.id));
+      if (page.comments) {
+        for (const [postId, list] of Object.entries(page.comments)) {
+          for (const c of list) if (!feedHas(data.comments, c.id)) data.comments.push(c);
+        }
+      }
+      if (page.likes) for (const [id, list] of Object.entries(page.likes)) data.likes[id] = list;
+      if (page.dislikes) for (const [id, list] of Object.entries(page.dislikes)) data.dislikes[id] = list;
+      if (page.commentLikes) { data.commentLikes = data.commentLikes || {}; for (const [id, list] of Object.entries(page.commentLikes)) data.commentLikes[id] = list; }
+      if (page.commentDislikes) { data.commentDislikes = data.commentDislikes || {}; for (const [id, list] of Object.entries(page.commentDislikes)) data.commentDislikes[id] = list; }
+      const sentinel = feed.querySelector(".feed-sentinel");
+      data.posts = data.posts || [];
+      for (const post of fresh) {
+        st.shown.push(post);
+        if (!feedHas(data.posts, post.id)) data.posts.push(post);
+        feed.insertBefore(postCard(post, user, false, source), sentinel);
+      }
+      if (page.nextCursor !== null && page.nextCursor !== undefined) st.cursor = page.nextCursor;
+      st.more = !!(page.nextCursor !== null && page.nextCursor !== undefined) || fresh.length > 0;
+      if (cursorBefore === st.cursor && fresh.length === 0) st.more = false;
+      if (!st.more && sentinel) sentinel.replaceWith(endOfFeed());
+    } catch (err) {
+      if (feedState === st) toast(err.message);
+    } finally {
+      st.busy = false;
+    }
+  };
+
+  paintFirst();
+
+  const io = ("IntersectionObserver" in window)
+    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: "600px 0px" })
+    : null;
+  const sentinel = feed.querySelector(".feed-sentinel");
+  const stop = () => { if (io) io.disconnect(); document.removeEventListener("scroll", onGone); };
+  const onGone = () => { if (!document.contains(feed)) stop(); };
+  if (io && sentinel) io.observe(sentinel);
+  document.addEventListener("scroll", onGone, { passive: true });
+
+  return feed;
+}
+
+
+function feedPage(user, posts, source) {
+  const feed = el("div", { class: "feed" });
+  if (!posts.length) {
+    feed.append(el("div", { class: "empty" }, el("p", { text: "No posts yet." })));
+    return feed;
+  }
+  let shown = 0;
+  const addBatch = () => {
+    const batch = posts.slice(shown, shown + FEED_PAGE);
+    shown += batch.length;
+    const sentinel = feed.querySelector(".feed-sentinel");
+    for (const post of batch) {
+      const card = postCard(post, user, false, source);
+      if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
+    }
+    if (shown >= posts.length) {
+      if (sentinel) sentinel.replaceWith(endOfFeed());
+    }
+  };
+  addBatch();
+  if (shown < posts.length) {
+    feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
+    const io = ("IntersectionObserver" in window)
+      ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) addBatch(); }, { rootMargin: "600px 0px" })
+      : null;
+    const sentinel = feed.querySelector(".feed-sentinel");
+    const stop = () => { if (io) io.disconnect(); document.removeEventListener("scroll", onGone); };
+    const onGone = () => { if (!document.contains(feed)) stop(); };
+    if (io && sentinel) io.observe(sentinel);
+    document.addEventListener("scroll", onGone, { passive: true });
+  }
+  return feed;
+}
+
 /* Asks for the browser permission while the person is on the home page. */
 function notificationNudge(user) {
   if (!("Notification" in window)) return null;
@@ -3100,7 +3223,7 @@ function homeView(user, globalOnly = false) {
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
     const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user).filter((post) => matchesQuery(post, query));
-    feed.replaceChildren(postFeed(user, posts, query, globalOnly ? "global" : "home"));
+    feed.replaceChildren(sentinelFeed(user, posts, query, globalOnly ? "global" : "home", globalOnly));
   };
 
   wrap.append(
@@ -3266,7 +3389,7 @@ function discussionView(user, handle) {
   if (mayEdit && editingDiscussion === disc.id) wrap.append(editDiscussionForm(disc));
 
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
-  wrap.append(postFeed(user, posts, "", "discussion"));
+  wrap.append(feedPage(user, posts, "discussion"));
   return wrap;
 }
 
