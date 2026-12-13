@@ -3405,9 +3405,167 @@ function editProfileForm(user) {
   return form;
 }
 
-function createView(user) {
+function createView(user, forDiscussion = null) {
   const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "New post" })));
+  wrap.append(
+    el(
+      "div",
+      { class: "page-head" },
+      el(
+        "div",
+        {},
+        el("h1", { text: forDiscussion ? "New post in " + (forDiscussion.name || forDiscussion.handle) : "Create" }),
+        el("p", { class: "notice", text: forDiscussion ? "This post will go only in this discussion." : "Make a Global Post, or start a Discussion." })
+      )
+    )
+  );
+
+  let draftDiscussionId = forDiscussion ? forDiscussion.id : "global";
+
+  /* Card 1: a new discussion. */
+  const discCard = el("div", { class: "card create-choice-card" });
+  if (!forDiscussion) {
+    const dHandleInput = el("input", {
+      class: "field",
+      id: "discussion-handle",
+      maxlength: "30",
+      placeholder: "mlg-era",
+      "aria-label": "Discussion link",
+      autocomplete: "off",
+    });
+    const dNameInput = el("input", {
+      class: "field",
+      id: "discussion-name",
+      maxlength: "60",
+      placeholder: "MLG Era",
+      "aria-label": "Discussion name",
+    });
+    const dDescInput = el("textarea", {
+      class: "field",
+      id: "discussion-description",
+      maxlength: "280",
+      rows: "3",
+      placeholder: "What is this discussion about?",
+      "aria-label": "Discussion description",
+    });
+    const dTagsInput = el("input", {
+      class: "field",
+      id: "discussion-tags",
+      maxlength: "120",
+      placeholder: "gaming, retro",
+      "aria-label": "Discussion tags",
+    });
+    const dLogoInput = el("input", {
+      type: "file",
+      accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+      class: "hidden-input",
+      "aria-label": "Choose a discussion logo",
+    });
+    let logoData = null;
+    const dLogoPreview = el("div", { class: "discussion-logo-preview" });
+    const paintLogo = () => {
+      dLogoPreview.replaceChildren(
+        logoData
+          ? el("img", { src: logoData, alt: "Discussion logo preview" })
+          : el("span", { class: "avatar lg", "aria-hidden": "true" }, "?")
+      );
+    };
+    paintLogo();
+    const dLogoButton = el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        title: "Choose a logo",
+        "aria-label": "Choose a discussion logo",
+        onclick: () => dLogoInput.click(),
+      },
+      icon("image"),
+      el("span", { text: "Choose logo" })
+    );
+    dLogoInput.addEventListener("change", async () => {
+      const file = dLogoInput.files?.[0];
+      dLogoInput.value = "";
+      if (!file) return;
+      try {
+        logoData = await imageToDataUrl(file, 512);
+      } catch (err) {
+        toast(err.message);
+        return;
+      }
+      paintLogo();
+    });
+
+    const dCreateButton = el("button", {
+      class: "btn primary",
+      type: "button",
+      text: "Create discussion",
+      onclick: async () => {
+        const handle = dHandleInput.value.trim().toLowerCase();
+        const name = dNameInput.value.trim();
+        if (!handle) { toast("Give the discussion a link. For example mlg-era."); dHandleInput.focus(); return; }
+        if (!name) { toast("Give the discussion a name."); dNameInput.focus(); return; }
+        const taken = discussionByHandle(handle);
+        if (taken) { toast("That link is taken. Pick a different one."); dHandleInput.focus(); return; }
+        await withSpinner(dCreateButton, async () => {
+          let result;
+          try {
+            result = await api("/discussions", {
+              method: "POST",
+              body: {
+                handle,
+                name,
+                description: dDescInput.value.trim(),
+                tags: dTagsInput.value,
+                logo: logoData,
+              },
+            });
+          } catch (err) {
+            toast(err.message || "Could not make the discussion.");
+            return;
+          }
+          toast("Discussion made.");
+          await reload();
+          go(discussionHref({ handle: result.handle || handle }));
+        });
+      },
+    });
+
+    discCard.append(
+      el("h2", { class: "section-title create-choice-title", text: "Discussion" }),
+      el("p", { class: "notice", text: "A place like a profile. People post inside it. The link must be free." }),
+      dLogoPreview,
+      dLogoButton,
+      dLogoInput,
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", for: "discussion-name", text: "Name" }),
+        dNameInput
+      ),
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", for: "discussion-handle", text: "Link (handle)" }),
+        dHandleInput,
+        el("p", { class: "notice", text: "leafrown.pages.dev/discussion/" + (dHandleInput.value.trim().toLowerCase() || "mlg-era") })
+      ),
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", for: "discussion-description", text: "Description" }),
+        dDescInput
+      ),
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", for: "discussion-tags", text: "Tags (comma separate)" }),
+        dTagsInput
+      ),
+      el("div", { class: "create-choice-foot" }, dCreateButton)
+    );
+    wrap.append(discCard);
+  }
 
   const card = el("div", { class: "card create-card" });
   const fileInput = el("input", {
@@ -3422,6 +3580,21 @@ function createView(user) {
       for (const file of files) await takeImage(file);
     },
   });
+
+  card.append(el("h2", { class: "section-title create-choice-title", text: "Global Post" }));
+
+  if (!forDiscussion) {
+    const postInSelect = discussionSelect("global");
+    postInSelect.addEventListener("change", () => { draftDiscussionId = postInSelect.value; });
+    card.append(
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", text: "Post in" }),
+        postInSelect
+      )
+    );
+  }
 
   card.append(
     el(
