@@ -3165,7 +3165,6 @@ function discussionView(user, handle) {
 function discussionsView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Discussions" })));
-  wrap.append(feedTabs("discussions"));
   const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) {
     wrap.append(el("div", { class: "empty" }, el("p", { text: "No discussions yet. Make the first one." })));
@@ -3508,7 +3507,8 @@ function createView(user, forDiscussion = null) {
     el("span", { class: "create-choice-name", text: "Discussion" }),
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
-  choiceWrap.append(choiceGlobal, choiceDiscussion);
+  const createPipe = el("div", { class: "create-pipe", "aria-hidden": "true" }, el("span", { class: "pipe-joint pipe-joint-a" }), el("span", { class: "pipe-joint pipe-joint-b" }));
+  choiceWrap.append(choiceGlobal, choiceDiscussion, createPipe);
   if (!forDiscussion && !createChoice) { wrap.append(choiceWrap); wrap.append(tickerPosts()); }
 
   /* Card 1: a new discussion, made in three short steps.
@@ -5303,7 +5303,7 @@ function render() {
       { class: "shell" },
       sidebar(user),
       el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-      current.name === "home" || current.name === "global" || current.name === "discussions" ? recentRail(user, current.name) : null
+      current.name === "home" ? recentRail(user, "home") : null
     )
   );
   if (current.name === "notifications") markAlertsSeen();

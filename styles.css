@@ -4052,3 +4052,65 @@ textarea.field {
   .create-ticker .ticker-post { min-height: 440px; }
   .create-ticker .ticker-img { height: 190px; }
 }
+
+/* v1334: rail on Home only, name over handle on two lines, orange pipe
+   between the two Create choices. */
+.person-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.person-main .name-line { display: inline-flex; }
+.person-sub { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.discussion-sub { margin-top: 2px; }
+.profile-user { display: block; margin-top: 2px; }
+.create-choices { position: relative; }
+.create-pipe {
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: 50%;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--accent);
+  border-radius: 999px;
+  pointer-events: none;
+  transform-origin: left center;
+  animation: pipe-in 0.55s ease both;
+  z-index: 2;
+}
+.create-pipe .pipe-joint {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--surface);
+  box-sizing: border-box;
+}
+.create-pipe .pipe-joint-a { left: -12px; }
+.create-pipe .pipe-joint-b { right: -12px; }
+@keyframes pipe-in {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@media (max-width: 640px) {
+  .create-pipe {
+    left: 50%;
+    right: auto;
+    top: 25%;
+    height: 50%;
+    width: 12px;
+    margin-top: 0;
+    margin-left: -6px;
+    transform-origin: center top;
+    animation-name: pipe-in-v;
+  }
+  .create-pipe .pipe-joint-a { left: 50%; top: -12px; margin: 0 0 0 -12px; }
+  .create-pipe .pipe-joint-b { left: 50%; top: auto; bottom: -12px; margin: 0 0 0 -12px; }
+  @keyframes pipe-in-v {
+    from { transform: scaleY(0); opacity: 0; }
+    to { transform: scaleY(1); opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .create-pipe { animation-duration: 0.01ms; }
+}
