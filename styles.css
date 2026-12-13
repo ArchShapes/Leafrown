@@ -3219,3 +3219,22 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   box-shadow: none;
   border-bottom-color: var(--accent);
 }
+
+
+/* The follow heart is white on the orange button. */
+.follow-btn.primary,
+.follow-btn.primary .icon { color: #ffffff; fill: currentColor; }
+
+/* Comment box: face and the typing line on top, then a row.
+   The GIF sits at the left edge, under the face. */
+.comment-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 8px;
+  align-items: center;
+}
+.comment-form .say-main { display: contents; }
+.comment-form .say-face { grid-column: 1; grid-row: 1; align-self: center; margin: 0; }
+.comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
+.comment-form .say-row { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }

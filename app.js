@@ -2891,7 +2891,7 @@ function profileView(viewer, username) {
         "div",
         { class: "profile-actions" },
         el("button", {
-          class: "btn icon-only" + (follow ? " followed" : " primary"),
+          class: "btn icon-only follow-btn" + (follow ? " followed" : " primary"),
           type: "button",
           title: follow ? "Following" : "Follow",
           "aria-label": follow ? "You follow " + user.name : "Follow " + user.name,
