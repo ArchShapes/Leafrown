@@ -3472,6 +3472,7 @@ function editProfileForm(user) {
 }
 
 function createView(user, forDiscussion = null) {
+  if (createView._choice === undefined) createView._choice = null;
   const wrap = el("div");
   wrap.append(
     el(
@@ -3489,7 +3490,7 @@ function createView(user, forDiscussion = null) {
   let draftDiscussionId = forDiscussion ? forDiscussion.id : "global";
 
   /* Choice step: the person picks Global Post or Discussion first. */
-  let createChoice = forDiscussion ? "post" : null;
+  let createChoice = forDiscussion ? "post" : (createView._choice || null);
 
   const choiceWrap = el("div", { class: "create-choices" });
   const choiceGlobal = el(
@@ -3498,7 +3499,7 @@ function createView(user, forDiscussion = null) {
       class: "card create-choice-option",
       type: "button",
       "aria-pressed": "false",
-      onclick: () => { createChoice = "post"; render(); },
+      onclick: () => { createView._choice = "post"; render(); },
     },
     el("span", { class: "create-choice-name", text: "Global Post" }),
     el("span", { class: "create-choice-hint", text: "A normal post for everyone. This is what Home shows." })
@@ -3509,7 +3510,7 @@ function createView(user, forDiscussion = null) {
       class: "card create-choice-option",
       type: "button",
       "aria-pressed": "false",
-      onclick: () => { createChoice = "discussion"; render(); },
+      onclick: () => { createView._choice = "discussion"; render(); },
     },
     el("span", { class: "create-choice-name", text: "Discussion" }),
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
@@ -3665,7 +3666,7 @@ function createView(user, forDiscussion = null) {
           class: "link-btn",
           type: "button",
           text: "Back",
-          onclick: () => { createChoice = null; render(); },
+          onclick: () => { createView._choice = null; render(); },
         }),
         dCreateButton
       )
@@ -3839,7 +3840,7 @@ function createView(user, forDiscussion = null) {
             class: "link-btn",
             type: "button",
             text: "Back",
-            onclick: () => { createChoice = null; render(); },
+            onclick: () => { createView._choice = null; render(); },
           }),
       submit
     )
