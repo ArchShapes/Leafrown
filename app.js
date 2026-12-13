@@ -5217,55 +5217,62 @@ function bootView() {
 
 /* Recent posts rail (desktop). In the grid it sits on the far side
    from the sidebar, so it flips with the sidebar setting. */
-function recentRail(user) {
-  const rail = el("aside", { class: "rail", "aria-label": "Recent posts and discussions" });
-  const box = el("div", { class: "rail-card" });
-  box.append(el("h2", { class: "rail-title", text: "Recent posts" }));
-  const recent = (data.posts || [])
-    .slice()
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 8);
-  if (!recent.length) {
-    box.append(el("p", { class: "rail-empty", text: "No posts yet." }));
-  } else {
-    for (const post of recent) {
-      const author = userById(post.userId);
-      const text = (post.caption || "").trim().replace(/\s+/g, " ");
-      const label = text ? (text.length > 90 ? text.slice(0, 90) + "\u2026" : text) : "Photo post";
-      box.append(
-        el(
-          "a",
-          { class: "rail-item", href: "#/post/" + encodeURIComponent(post.id) },
-          author ? avatar(author, "sm") : null,
+function recentRail(user, mode = "home") {
+  const showPosts = mode === "home" || mode === "global";
+  const showDiscs = mode === "home" || mode === "discussions";
+  const rail = el("aside", { class: "rail rail-mode-" + mode, "aria-label": "Recent posts and discussions" });
+  const box = el("div", { class: "rail-card rail-in" });
+  if (showPosts) {
+    box.append(el("h2", { class: "rail-title rail-in", text: "Recent posts" }));
+    const recentAll = (data.posts || []).slice();
+    const recent = (mode === "global" ? recentAll.filter((p) => !p.discussionId) : recentAll)
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 8);
+    if (!recent.length) {
+      box.append(el("p", { class: "rail-empty rail-in", text: "No posts yet." }));
+    } else {
+      for (const post of recent) {
+        const author = userById(post.userId);
+        const text = (post.caption || "").trim().replace(/\s+/g, " ");
+        const label = text ? (text.length > 90 ? text.slice(0, 90) + "\u2026" : text) : "Photo post";
+        box.append(
           el(
-            "div",
-            { class: "rail-item-main" },
-            el("span", { class: "rail-item-text", text: label }),
-            el("span", { class: "rail-item-sub", text: (author ? "@" + author.username + " · " : "") + timeAgo(post.createdAt) })
+            "a",
+            { class: "rail-item rail-in", href: "#/post/" + encodeURIComponent(post.id) },
+            author ? avatar(author, "sm") : null,
+            el(
+              "div",
+              { class: "rail-item-main" },
+              el("span", { class: "rail-item-text", text: label }),
+              el("span", { class: "rail-item-sub", text: (author ? "@" + author.username + " \u00b7 " : "") + timeAgo(post.createdAt) })
+            )
           )
-        )
-      );
+        );
+      }
     }
   }
-  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
-  box.append(el("h2", { class: "rail-title rail-title-disc", text: "Recent discussions" }));
-  if (!discs.length) {
-    box.append(el("p", { class: "rail-empty", text: "No discussions yet." }));
-  } else {
-    for (const d of discs) {
-      box.append(
-        el(
-          "a",
-          { class: "rail-item", href: discussionHref(d) },
-          discussionLogo(d, "sm"),
+  if (showDiscs) {
+    const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
+    box.append(el("h2", { class: "rail-title rail-title-disc rail-in", text: "Recent discussions" }));
+    if (!discs.length) {
+      box.append(el("p", { class: "rail-empty rail-in", text: "No discussions yet." }));
+    } else {
+      for (const d of discs) {
+        box.append(
           el(
-            "div",
-            { class: "rail-item-main" },
-            el("span", { class: "rail-item-text", text: d.name || d.handle }),
-            el("span", { class: "rail-item-sub", text: "@" + d.handle })
+            "a",
+            { class: "rail-item rail-in", href: discussionHref(d) },
+            discussionLogo(d, "sm"),
+            el(
+              "div",
+              { class: "rail-item-main" },
+              el("span", { class: "rail-item-text", text: d.name || d.handle }),
+              el("span", { class: "rail-item-sub", text: "@" + d.handle })
+            )
           )
-        )
-      );
+        );
+      }
     }
   }
   rail.append(box);
@@ -5295,7 +5302,7 @@ function render() {
       { class: "shell" },
       sidebar(user),
       el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-      current.name === "home" || current.name === "global" || current.name === "discussions" ? recentRail(user) : null
+      current.name === "home" || current.name === "global" || current.name === "discussions" ? recentRail(user, current.name) : null
     )
   );
   if (current.name === "notifications") markAlertsSeen();

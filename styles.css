@@ -4007,3 +4007,30 @@ textarea.field {
   .create-ticker .ticker-post { width: 280px; min-height: 280px; padding: 20px 22px 16px; }
   .create-ticker .ticker-caption { font-size: 16px; }
 }
+
+/* v1332: center the main column. Rail stays on the far side.
+   Left sidebar: sidebar | main (centred) | rail (right).
+   Right sidebar: rail (left) | main (centred) | sidebar. */
+@keyframes rail-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rail-in { animation: rail-in 0.38s ease both; }
+.rail-card.rail-in { animation-duration: 0.42s; }
+.rail-title.rail-in { animation-delay: 0.04s; }
+.rail-item.rail-in { animation-delay: 0.08s; }
+.rail-item.rail-in:nth-of-type(2) { animation-delay: 0.12s; }
+.rail-item.rail-in:nth-of-type(3) { animation-delay: 0.16s; }
+@media (prefers-reduced-motion: reduce) {
+  .rail-in { animation-duration: 0.01ms; animation-delay: 0s; }
+}
+@media (min-width: 781px) {
+  .shell:has(.rail) .main,
+  .shell:not(:has(.rail)) .main { justify-self: center; }
+  html[data-nav="right"] .shell:has(.rail) .main,
+  html[data-nav="right"] .shell:not(:has(.rail)) .main { justify-self: center; }
+  html[data-nav="top"] .shell:has(.rail) .main,
+  html[data-nav="bottom"] .shell:has(.rail) .main,
+  html[data-nav="top"] .shell:not(:has(.rail)) .main,
+  html[data-nav="bottom"] .shell:not(:has(.rail)) .main { justify-self: center; }
+}
