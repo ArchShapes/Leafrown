@@ -37,6 +37,7 @@
   --nav-bg: rgba(250, 249, 245, 0.95);
   --toast-bg: #2c2a26;
   --toast-text: #faf9f5;
+  --gray-btn: #d9d5cd;
   --halo: rgba(201, 100, 66, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
@@ -78,6 +79,7 @@ html[data-theme="dark"] {
   --nav-bg: rgba(30, 29, 27, 0.94);
   --toast-bg: #eceae4;
   --toast-text: #1e1d1b;
+  --gray-btn: #48453f;
   --halo: rgba(217, 119, 87, 0.2);
   --tile-filter: brightness(1.08);
   --shadow: none;
@@ -3297,8 +3299,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 /* The Comment and Reply buttons are grey while the box is empty. */
 .btn.primary.say-send:disabled,
 .btn.primary.say-send:disabled:hover {
-  background: var(--surface-soft);
-  border-color: var(--border);
+  background: var(--gray-btn);
+  border-color: var(--gray-btn);
   color: var(--muted);
   opacity: 1;
 }
