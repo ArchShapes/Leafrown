@@ -779,7 +779,7 @@ async function buildState(env, user) {
       allowFriends: !!settings.allowFriends,
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
-      font: ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "lexend",
+      font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "lexend",
     },
   };
 }
@@ -1903,9 +1903,9 @@ async function updateSettings(request, env, user) {
     hideFromSearch: body.hideFromSearch === undefined ? !!current.hideFromSearch : !!body.hideFromSearch,
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
-    font: ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(body.font)
+    font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
       ? body.font
-      : ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"].includes(current.font)
+      : ["lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
         ? current.font
         : "lexend",
   };

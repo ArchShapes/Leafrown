@@ -753,17 +753,15 @@ function setNavPref(pref) {
 
 /* "lexend" is the default. The value lives in Settings and on this device. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["lexend", "sanfrancisco", "dmsans", "dmmono", "brassmono"];
+const FONT_PREFS = ["lexend", "dmsans", "dmmono", "brassmono"];
 const FONT_NAMES = {
   lexend: "Lexend",
-  sanfrancisco: "Sans Francisco",
   dmsans: "DM Sans",
   dmmono: "DM Mono",
   brassmono: "Brass Mono",
 };
 const FONT_CSS = {
   lexend: '"Lexend"',
-  sanfrancisco: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif",
   dmsans: '"DM Sans"',
   dmmono: '"DM Mono"',
   brassmono: '"Brass Mono"',
