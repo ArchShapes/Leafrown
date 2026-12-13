@@ -1139,10 +1139,9 @@ img.avatar {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 2px;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-soft);
 }
 
 .alert:hover {
@@ -1150,8 +1149,7 @@ img.avatar {
 }
 
 .alert.unread {
-  background: none;
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--halo);
 }
 
 .alert.unread:hover {
@@ -3048,7 +3046,6 @@ textarea.field {
 }
 .post { padding: 22px 0 14px; }
 .person { padding-left: 2px; padding-right: 2px; }
-.alert { padding-left: 2px; padding-right: 2px; }
 .set-opt.on { border-color: transparent; }
 .gif-panel { box-shadow: none; }
 .sidebar-skeleton, .side-skeleton { box-shadow: none; }
