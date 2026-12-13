@@ -1895,23 +1895,22 @@ textarea.field {
     order: 7;
   }
 
-  /* Mobile: the + icon sits on a small orange card, icon in white. */
-  .navlink.nav-create .icon {
-    width: 36px;
-    height: 36px;
-    padding: 7px;
-    border-radius: 11px;
-    background: var(--accent);
-    color: #ffffff;
+  .navlink[href="#/dms"] {
+    order: 8;
   }
 
-  .navlink.nav-create.active,
-  .navlink.nav-create:hover {
+  /* Mobile: the + button looks like the other buttons. No card behind it. */
+  .navlink.nav-create .icon {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
     background: none;
+    color: inherit;
   }
 
   .navlink.nav-create.active .icon {
-    background: var(--accent-dark);
+    border-radius: var(--radius-md);
+    background: var(--active);
   }
 
   /* Almost no side gutters on a phone. */
@@ -3102,3 +3101,15 @@ textarea.field {
   color: #a8261d;
   font-weight: 600;
 }
+
+/* Direct Messages (staff only for now). Flat rows, like People. */
+.dm-note { margin: 0 0 14px; }
+.dm-row .person-name { font-weight: 500; }
+.dm-row.unread { background: var(--surface-soft); border-radius: var(--radius-md); }
+.dm-thread .dm-head { align-items: center; }
+.dm-messages { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; }
+.dm-msg { max-width: 78%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.dm-msg.mine { align-self: flex-end; background: var(--active); }
+.dm-msg-text { margin: 0; }
+.dm-form { display: flex; gap: 10px; align-items: center; }
+.dm-input { flex: 1; }

@@ -141,6 +141,7 @@ const ICON_PATHS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
   check: '<path d="M5 12.4l4.6 4.6L19 7.6"/>',
   send: '<path d="M4.5 12h13.5"/><path d="M12.5 6.5 18.5 12l-6 5.5"/>',
+  mail: '<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="m4 8 7 5 9-5"/>',
   trash: '<path d="M4.5 7h15"/><path d="M9.6 7V5.1h4.8V7"/><path d="M6.6 7l.8 12.2a1.4 1.4 0 0 0 1.4 1.3h6.4a1.4 1.4 0 0 0 1.4-1.3L17.4 7"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   camera: '<path d="M4 8.6h3.2L8.6 6.4h6.8l1.4 2.2H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/>',
@@ -807,6 +808,8 @@ function route() {
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
+  if (name === "dms") return { name: "dms" };
+  if (name === "dm" && rest) return { name: "dm", userId: decodeURIComponent(rest) };
   if (name === "search") return { name: "search" };
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
@@ -3656,6 +3659,197 @@ function feedbackView(user) {
   return wrap;
 }
 
+
+/* ---------- direct messages (staff only for now) ----------
+   Message words are stored hashed on the server, one-way. The app only
+   ever shows a short tag for a message: its length in letters, so a sent
+   message reads like "Message sent · 12 letters". Nobody can read the
+   words back from the database. */
+
+let dmListCache = null;
+let dmListAt = 0;
+let dmUnreadCache = 0;
+
+async function dmConversations(force) {
+  if (!force && dmListCache && Date.now() - dmListAt < 8000) return dmListCache;
+  const payload = await api("/dms");
+  dmListCache = payload.conversations || [];
+  dmListAt = Date.now();
+  dmUnreadCache = Number(payload.unread || 0);
+  return dmListCache;
+}
+
+function dmSnippet(item, viewer) {
+  if (!item.lastHash) return "Say hello.";
+  const mine = item.lastSenderId === viewer.id;
+  const who = mine ? "You" : (item.otherName || "They");
+  return who + " sent a message (" + item.lastLen + " letters)";
+}
+
+function dmView(user) {
+  const wrap = el("div");
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Direct Messages" })));
+  const list = el("div", { class: "people-list dm-list" });
+  wrap.append(el("p", { class: "notice dm-note", text: "Staff only for now. Message words are stored hashed, so they cannot be read back." }));
+  wrap.append(list);
+
+  const paintPeople = (query) => {
+    const found = (data.users || [])
+      .filter((u) => u.id !== user.id && !u.hidden && !u.banned)
+      .filter((u) => !query || (u.name + " " + u.username).toLowerCase().includes(query))
+      .slice(0, 12);
+    if (!found.length) {
+      list.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+      return;
+    }
+    list.append(el("h2", { class: "section-title", text: query ? "Search results" : "Start a chat" }));
+    for (const person of found) {
+      list.append(personRow(person, [
+        el("a", {
+          class: "btn small icon-only",
+          href: "#/dm/" + encodeURIComponent(person.id),
+          title: "Message " + person.name,
+          "aria-label": "Message " + person.name,
+        }, icon("mail")),
+      ]));
+    }
+  };
+
+  const paint = async () => {
+    try {
+      const conversations = await dmConversations(true);
+      list.replaceChildren();
+      if (!conversations.length) {
+        list.append(el("div", { class: "empty" }, el("p", { text: "No chats yet. Pick a person below to start one." })));
+      } else {
+        list.append(el("h2", { class: "section-title", text: "Chats" }));
+        for (const item of conversations) {
+          const other = userById(item.otherId);
+          const name = other ? other.name : (item.otherName || "Someone");
+          const sub = other ? "@" + other.username : "";
+          list.append(
+            el(
+              "div",
+              { class: "person dm-row" + (item.unread ? " unread" : "") },
+              other ? avatar(other, "sm") : null,
+              el(
+                "div",
+                { class: "person-main" },
+                el("span", { class: "name-line" }, el("a", { class: "person-name", href: "#/dm/" + encodeURIComponent(item.otherId), text: name }), item.unread ? el("span", { class: "tag", text: item.unread + " new" }) : null),
+                el("div", { class: "sub", text: dmSnippet(item, user) }),
+                el("div", { class: "sub", text: (sub ? sub + " · " : "") + timeAgo(item.lastAt) })
+              ),
+              el("a", {
+                class: "btn small icon-only",
+                href: "#/dm/" + encodeURIComponent(item.otherId),
+                title: "Open chat with " + name,
+                "aria-label": "Open chat with " + name,
+              }, icon("mail"))
+            )
+          );
+        }
+      }
+      paintPeople("");
+    } catch (err) {
+      list.replaceChildren();
+      list.append(el("div", { class: "empty" }, el("p", { text: err.message || "Could not load chats." })));
+    }
+  };
+
+  wrap.append(searchField("Search people by name or @username", "", (event) => {
+    const query = event.currentTarget.value.trim().toLowerCase();
+    const keep = list.querySelectorAll(".dm-row, .section-title, .empty");
+    keep.forEach((node) => node.remove());
+    paintPeople(query);
+  }));
+  paint();
+  return wrap;
+}
+
+function dmThreadView(user, otherId) {
+  const wrap = el("div");
+  wrap.append(el("a", { class: "back", href: "#/dms", text: "← All chats" }));
+  const box = el("div", { class: "dm-thread" });
+  wrap.append(box);
+  box.append(el("p", { class: "notice", text: "Loading..." }));
+
+  const paint = async () => {
+    let payload;
+    try {
+      payload = await api("/dms/" + encodeURIComponent(otherId));
+    } catch (err) {
+      box.replaceChildren(el("div", { class: "empty" }, el("p", { text: err.message || "Could not load this chat." })));
+      return;
+    }
+    const other = payload.other || userById(otherId);
+    const label = other ? other.name : "Someone";
+    const at = other ? "@" + other.username : "";
+    box.replaceChildren(
+      el(
+        "div",
+        { class: "page-head dm-head" },
+        other ? avatar(other, "sm") : null,
+        el("div", null, el("h1", { text: label }), at ? el("p", { class: "sub", text: at }) : null)
+      )
+    );
+
+    const messages = payload.messages || [];
+    if (!messages.length) {
+      box.append(el("div", { class: "empty" }, el("p", { text: "No messages yet. Say hello." })));
+    } else {
+      const list = el("div", { class: "dm-messages" });
+      for (const message of messages) {
+        const mine = message.senderId === user.id;
+        list.append(
+          el(
+            "div",
+            { class: "dm-msg" + (mine ? " mine" : "") },
+            el("p", { class: "dm-msg-text", text: "Message (" + message.bodyLen + " letters)" }),
+            el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
+          )
+        );
+      }
+      box.append(list);
+    }
+
+    box.append(el("p", { class: "notice dm-note", text: "Words are stored hashed. Only the length shows here." }));
+
+    const form = el("form", { class: "dm-form", novalidate: true });
+    const input = el("input", {
+      class: "field dm-input",
+      type: "text",
+      name: "text",
+      maxlength: "2000",
+      placeholder: "Write a message...",
+      autocomplete: "off",
+      "aria-label": "Write a message to " + label,
+    });
+    const button = el("button", { class: "btn primary icon-only", type: "submit", title: "Send", "aria-label": "Send message" }, icon("send"));
+    form.append(input, button);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      spin(button, true);
+      try {
+        await api("/dms", { method: "POST", body: { toId: otherId, text } });
+        input.value = "";
+        dmListCache = null;
+        paint();
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        spin(button, false);
+      }
+    });
+    box.append(form);
+    input.focus({ preventScroll: true });
+  };
+
+  paint();
+  return wrap;
+}
+
 function notificationsView(user) {
   const wrap = el("div");
   wrap.append(
@@ -3814,6 +4008,13 @@ function sidebar(user) {
   ];
 
   if (user.staff) {
+    items.push({
+      href: "#/dms",
+      label: "Direct Messages",
+      name: "mail",
+      active: current.name === "dms" || current.name === "dm",
+      badge: dmUnreadCache || 0,
+    });
     items.push({
       href: "#/feedback",
       label: "Feedback",
@@ -4002,6 +4203,8 @@ function viewFor(user) {
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
+  if (current.name === "dms") return user.staff ? dmView(user) : notFound("Direct Messages are for the team right now.");
+  if (current.name === "dm") return user.staff ? dmThreadView(user, current.userId) : notFound("Direct Messages are for the team right now.");
   if (current.name === "search") return searchView(user);
   if (current.name === "post") return postView(user, current.id);
   if (current.name === "profile") return profileView(user, current.username);
@@ -4043,6 +4246,9 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
+  if (user.staff && (current.name === "dms" || current.name === "dm")) {
+    dmConversations(true).then(() => render()).catch(() => {});
+  }
 }
 
 document.addEventListener("paste", pasteImage);

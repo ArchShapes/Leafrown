@@ -1592,6 +1592,183 @@ async function sendFeedback(request, env, user) {
   return json({ ok: true });
 }
 
+
+/* ---------- direct messages (staff only for now) ----------
+   Messages live in their own database (binding DMS). The text itself is
+   never stored: only a one-way hash of it, plus its length. So the
+   conversation list can show who wrote last and when, but nobody can
+   read the words back out of the database. */
+
+const DM_MAX_CHARS = 2000;
+let dmSchemaReady = false;
+
+
+async function dmEnsureSchema(env) {
+  if (dmSchemaReady || !env.DMS) return;
+  await env.DMS.batch([
+    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_conversations (id TEXT PRIMARY KEY, user_a TEXT NOT NULL, user_b TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (user_a, user_b))`),
+    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, body_hash TEXT NOT NULL, body_len INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`),
+    env.DMS.prepare(`CREATE TABLE IF NOT EXISTS dm_reads (conversation_id TEXT NOT NULL, user_id TEXT NOT NULL, last_read_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (conversation_id, user_id))`),
+    env.DMS.prepare(`CREATE INDEX IF NOT EXISTS dm_msg_conv ON dm_messages(conversation_id, created_at)`),
+  ]);
+  dmSchemaReady = true;
+}
+
+function dmDb(env) {
+  return env.DMS || null;
+}
+
+function dmPair(a, b) {
+  return a < b ? [a, b] : [b, a];
+}
+
+async function dmStaffOnly(env, user) {
+  if (!user) return fail("Sign in first.", 401);
+  if (!isStaff(user)) return fail("Direct Messages are for the Leafrown team right now.", 403);
+  return null;
+}
+
+async function dmOtherUser(env, userId) {
+  const row = await env.DB.prepare(
+    "SELECT id, username, name FROM users WHERE id = ?"
+  ).bind(userId).first();
+  return row || null;
+}
+
+async function dmConversationFor(env, meId, otherId) {
+  const [a, b] = dmPair(meId, otherId);
+  return env.DMS.prepare(
+    "SELECT id, user_a AS userA, user_b AS userB, created_at AS createdAt, updated_at AS updatedAt FROM dm_conversations WHERE user_a = ? AND user_b = ?"
+  ).bind(a, b).first();
+}
+
+async function dmEnsureConversation(env, meId, otherId) {
+  const [a, b] = dmPair(meId, otherId);
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  await env.DMS.prepare(
+    "INSERT OR IGNORE INTO dm_conversations (id, user_a, user_b, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(id, a, b, now, now).run();
+  const row = await dmConversationFor(env, meId, otherId);
+  return row;
+}
+
+async function dmMarkRead(env, conversationId, userId) {
+  await env.DMS.prepare(
+    `INSERT INTO dm_reads (conversation_id, user_id, last_read_at) VALUES (?, ?, ?)
+     ON CONFLICT(conversation_id, user_id) DO UPDATE SET last_read_at = excluded.last_read_at`
+  ).bind(conversationId, userId, Date.now()).run();
+}
+
+async function dmList(env, user) {
+  const blocked = await dmStaffOnly(env, user);
+  if (blocked) return blocked;
+  const dms = dmDb(env);
+  if (!dms) return json({ conversations: [], unread: 0 });
+  await dmEnsureSchema(env);
+
+  const rows = await dms.prepare(
+    `SELECT c.id, c.user_a AS userA, c.user_b AS userB, c.updated_at AS updatedAt,
+            (SELECT body_hash FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastHash,
+            (SELECT body_len FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastLen,
+            (SELECT sender_id FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastSenderId,
+            (SELECT created_at FROM dm_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS lastAt,
+            (SELECT COUNT(*) FROM dm_messages m
+              LEFT JOIN dm_reads r ON r.conversation_id = c.id AND r.user_id = ?
+              WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.created_at > COALESCE(r.last_read_at, 0)) AS unreadCount
+       FROM dm_conversations c
+       WHERE c.user_a = ? OR c.user_b = ?
+       ORDER BY c.updated_at DESC
+       LIMIT 100`
+  ).bind(user.id, user.id, user.id, user.id).all();
+
+  const conversations = [];
+  let unread = 0;
+  for (const row of rows.results || []) {
+    const otherId = row.userA === user.id ? row.userB : row.userA;
+    const other = await dmOtherUser(env, otherId);
+    const count = Number(row.unreadCount || 0);
+    unread += count;
+    conversations.push({
+      id: row.id,
+      otherId,
+      otherUsername: other ? other.username : null,
+      otherName: other ? other.name : null,
+      lastHash: row.lastHash || null,
+      lastLen: row.lastLen ? Number(row.lastLen) : 0,
+      lastSenderId: row.lastSenderId || null,
+      lastAt: row.lastAt ? Number(row.lastAt) : Number(row.updatedAt || 0),
+      unread: count,
+    });
+  }
+  return json({ conversations, unread });
+}
+
+async function dmThread(env, user, otherId) {
+  const blocked = await dmStaffOnly(env, user);
+  if (blocked) return blocked;
+  if (!otherId || otherId === user.id) return fail("Pick a person first.", 400);
+  const dms = dmDb(env);
+  if (!dms) return fail("Direct Messages are not ready yet.", 503);
+  await dmEnsureSchema(env);
+  const other = await dmOtherUser(env, otherId);
+  if (!other) return fail("No account with that name.", 404);
+  if (other.bannedAt) return fail("That person is banned.", 400);
+
+  const conversation = await dmConversationFor(env, user.id, otherId);
+  if (!conversation) {
+    return json({ other: { id: other.id, username: other.username, name: other.name }, conversation: null, messages: [] });
+  }
+  const rows = await dms.prepare(
+    "SELECT id, sender_id AS senderId, body_hash AS bodyHash, body_len AS bodyLen, created_at AS createdAt FROM dm_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200"
+  ).bind(conversation.id).all();
+  await dmMarkRead(env, conversation.id, user.id);
+  return json({
+    other: { id: other.id, username: other.username, name: other.name },
+    conversation: { id: conversation.id, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt },
+    messages: (rows.results || []).map((row) => ({
+      id: row.id,
+      senderId: row.senderId,
+      bodyHash: row.bodyHash,
+      bodyLen: Number(row.bodyLen || 0),
+      createdAt: Number(row.createdAt),
+    })),
+  });
+}
+
+async function dmSend(request, env, user) {
+  const blocked = await dmStaffOnly(env, user);
+  if (blocked) return blocked;
+  const dms = dmDb(env);
+  if (!dms) return fail("Direct Messages are not ready yet.", 503);
+  await dmEnsureSchema(env);
+  const body = await readJson(request);
+  const otherId = String(body?.toId || "").trim();
+  const text = cleanText(String(body?.text || "")).trim().slice(0, DM_MAX_CHARS);
+  if (!otherId || otherId === user.id) return fail("Pick a person first.", 400);
+  if (!text) return fail("Write a message first.", 400);
+  if (hasProfanity(text)) return fail("Your message has a swear word. Take it out first.", 400);
+
+  const other = await dmOtherUser(env, otherId);
+  if (!other) return fail("No account with that name.", 404);
+  if (other.bannedAt) return fail("That person is banned.", 400);
+
+  const conversation = await dmEnsureConversation(env, user.id, otherId);
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  const bodyHash = await sha256Hex(text);
+  await dms.prepare(
+    "INSERT INTO dm_messages (id, conversation_id, sender_id, body_hash, body_len, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(id, conversation.id, user.id, bodyHash, text.length, now).run();
+  await dms.prepare("UPDATE dm_conversations SET updated_at = ? WHERE id = ?").bind(now, conversation.id).run();
+  await dmMarkRead(env, conversation.id, user.id);
+  return json({
+    ok: true,
+    conversationId: conversation.id,
+    message: { id, senderId: user.id, bodyHash, bodyLen: text.length, createdAt: now },
+  });
+}
+
 /* ---------- follows, friends and settings ---------- */
 
 async function toggleFollow(request, env, user) {
@@ -2103,6 +2280,22 @@ export async function onRequest(context) {
     if (path === "/search" && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
       return await searchAll(env, user, new URL(request.url).searchParams.get("q"));
+    }
+
+    if (path === "/dms" && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      return await dmList(env, user);
+    }
+
+    const dmThreadMatch = /^\/dms\/([^/]+)$/.exec(path);
+    if (dmThreadMatch && method === "GET") {
+      if (!user) return fail("Sign in first.", 401);
+      return await dmThread(env, user, decodeURIComponent(dmThreadMatch[1]));
+    }
+
+    if (path === "/dms" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await dmSend(request, env, user);
     }
 
     if (path === "/notifications" && method === "GET") {
