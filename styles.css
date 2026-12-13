@@ -3294,7 +3294,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   text-decoration: none;
 }
 
-/* The check badge on posts from the Leafrown account. */
+/* The check badge on verified accounts. */
 .verified-badge {
   display: inline-flex;
   align-items: center;
@@ -3344,3 +3344,18 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   width: 100%;
 }
 .captcha-box[hidden] { display: none; }
+/* Turnstile draws its own box inside this one. We cannot change the words
+   or the picture inside it, but we can make the box around it look like
+   Leafrown: white paper, a soft edge, and the same rounded corners as the
+   text boxes. The box stays full width, like the Sign in button. */
+.captcha-box {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-height: 65px;
+}
+.captcha-box iframe {
+  border-radius: var(--radius-sm);
+}

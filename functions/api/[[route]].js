@@ -52,6 +52,10 @@ const RESERVED_WORDS = [
 
 // Accounts that show the Staff badge.
 const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
+
+// Accounts that show the Verified badge. Staff also get it, even when
+// they are not in this list.
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui"];
 /* These accounts keep one display name. The name cannot be changed. */
 const FIXED_NAMES = { nobubble: "nobubble" };
 
@@ -87,6 +91,12 @@ function isStaff(fields) {
     STAFF_NAMES.includes(String(fields.username || "").toLowerCase()) ||
     STAFF_NAMES.includes(String(fields.name || "").toLowerCase())
   );
+}
+
+function isVerified(fields) {
+  if (!fields) return false;
+  if (fields.verified !== undefined && fields.verified !== null) return !!fields.verified;
+  return isStaff(fields) || VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
 }
 
 // Same squish, plus number and symbol stand-ins: 0=o, 1=i, 3=e, 4=a, 5=s, 7=t, @=a, $=s.
@@ -523,7 +533,7 @@ async function currentUser(request, env) {
       pronouns: row.pronouns || "", createdAt: row.createdAt,
       usernameChangedAt: row.usernameChangedAt || null,
       avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
-      staff: isStaff(row), banned: false, timedOutUntil: row.timedOutUntil,
+      staff: isStaff(row), verified: isVerified(row), banned: false, timedOutUntil: row.timedOutUntil,
     };
   }
   return {
@@ -535,7 +545,7 @@ async function currentUser(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
-    staff: isStaff(row),
+    staff: isStaff(row), verified: isVerified(row),
     banned: false,
     timedOutUntil: row.timedOutUntil || null,
   };
@@ -890,7 +900,7 @@ async function buildState(env, user) {
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null,
-      staff: isStaff(u),
+      staff: isStaff(u), verified: isVerified(u),
       banned: !!u.bannedAt,
       allowComments: !!u.allowComments,
       hideComments: !!u.hideComments,
@@ -1029,7 +1039,7 @@ async function signup(request, env) {
     createdAt,
     usernameChangedAt: null,
     avatarUrl: null,
-    staff: isStaff({ username, name }),
+    staff: isStaff({ username, name }), verified: isVerified({ username, name }),
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -1068,7 +1078,7 @@ async function signin(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
-    staff: isStaff(row),
+    staff: isStaff(row), verified: isVerified(row),
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -1148,7 +1158,7 @@ async function updateMe(request, env, user) {
     .run();
 
   return json({
-    user: { ...user, name, bio, pronouns, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
+    user: { ...user, verified: isVerified({ ...user, username, name }), name, bio, pronouns, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
   });
 }
 
@@ -2140,7 +2150,7 @@ async function searchAll(env, user, rawQuery) {
     return json({
       people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
         id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
-        createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u),
+        createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
       })),
       posts: wantedEmbeds.map((p) => byId[p.id]),
       comments: outComments,
@@ -2150,7 +2160,7 @@ async function searchAll(env, user, rawQuery) {
   return json({
     people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
       id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
-      createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u),
+      createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
     })),
     posts: postRows.map((p) => ({
       id: p.id, userId: p.userId, caption: p.caption,
