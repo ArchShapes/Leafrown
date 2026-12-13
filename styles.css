@@ -3125,9 +3125,7 @@ textarea.field {
   font-weight: 600;
 }
 
-/* Comment and reply boxes: a little more round than a normal field. */
-.comment-form .field,
-.reply-form .field,
+/* The message box is round; comment lines stay flat. */
 .dm-input { border-radius: 16px; }
 
 /* Direct Messages (staff only for now). Flat rows, like People. */
@@ -3207,3 +3205,17 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .btn.primary.dm-send .icon { color: #ffffff; }
 .btn.primary.dm-send:hover { background: #000000; border-color: #000000; color: #ffffff; }
 .btn.primary.dm-send:active { transform: none; }
+
+
+/* The comment and reply line stays flat, even after every other field rule. */
+.comment-form .field {
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.comment-form .field:focus {
+  box-shadow: none;
+  border-bottom-color: var(--accent);
+}
