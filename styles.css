@@ -3102,6 +3102,11 @@ textarea.field {
   font-weight: 600;
 }
 
+/* Comment and reply boxes: a little more round than a normal field. */
+.comment-form .field,
+.reply-form .field,
+.dm-input { border-radius: 16px; }
+
 /* Direct Messages (staff only for now). Flat rows, like People. */
 .dm-row { min-width: 0; }
 .dm-row .person-name { font-weight: 500; overflow-wrap: anywhere; }
@@ -3114,7 +3119,7 @@ textarea.field {
   min-width: 0;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
   background: var(--surface);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -3131,6 +3136,17 @@ textarea.field {
 .dm-msg .sub { margin: 4px 0 0; }
 .dm-msg .empty { padding: 0; }
 .dm-form { display: flex; gap: 10px; align-items: center; }
+/* The message box stays at the bottom of the screen while you read. */
+.dm-thread .dm-form {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  margin-top: 6px;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.dm-thread .dm-messages { padding-bottom: 4px; }
+.dm-people .section-title { margin-top: 0; }
 .dm-form .dm-input { flex: 1 1 auto; min-width: 0; }
 /* Send: white icon on a black button, like the post arrow is white on orange. */
 .dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }

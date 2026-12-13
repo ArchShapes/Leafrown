@@ -31,6 +31,8 @@ const PROFANITY_WORDS = new Set([
   "retard","retarded","rape","rapist","pedophile","pedo","tranny","dyke","kike","spic","chink","gook",
   "hoe","hoes",
 ]);
+// Strong words are also caught inside a made-up form, like "fuckerrr".
+const PROFANITY_STEMS = ["fuck", "shit", "bitch", "cunt", "nigg", "fagg"];
 // Long swear words hidden with spaces or symbols, like "f u c k".
 const PROFANITY_SQUISHED = ["fuck","shit","bitch","cunt","nigger","nigga","faggot","motherfucker"];
 
@@ -128,6 +130,7 @@ const LETTER_LOOKALIKES = {
   "а":"a","е":"e","о":"o","р":"p","с":"c","у":"y","х":"x","і":"i","ѕ":"s",
   "ј":"j","ԁ":"d","ɡ":"g","һ":"h","ӏ":"l","ν":"v","α":"a","ο":"o","ι":"i",
   "κ":"k","ρ":"p","τ":"t","υ":"u","ⅼ":"l","ⅰ":"i",
+  "∪":"u","μ":"u","µ":"u","ɑ":"a","ᴀ":"a","ʏ":"y","ᴜ":"u","ᴏ":"o","ᴇ":"e",
 };
 function foldLetters(text) {
   return String(text || "")
@@ -147,6 +150,7 @@ function hasProfanity(text) {
     const key = token.replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")
       .replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s");
     if (PROFANITY_WORDS.has(key)) return true;
+    if (PROFANITY_STEMS.some((stem) => key.includes(stem))) return true;
   }
   // Rebuild with numbers mapped, for words split with spaces.
   const mapped = flat.replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e")

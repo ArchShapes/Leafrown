@@ -342,6 +342,7 @@ const LETTER_LOOKALIKES = {
   "а":"a","е":"e","о":"o","р":"p","с":"c","у":"y","х":"x","і":"i","ѕ":"s",
   "ј":"j","ԁ":"d","ɡ":"g","һ":"h","ӏ":"l","ν":"v","α":"a","ο":"o","ι":"i",
   "κ":"k","ρ":"p","τ":"t","υ":"u","ⅼ":"l","ⅰ":"i",
+  "∪":"u","μ":"u","µ":"u","ɑ":"a","ᴀ":"a","ʏ":"y","ᴜ":"u","ᴏ":"o","ᴇ":"e",
 };
 function foldLetters(text) {
   return String(text || "")
@@ -354,6 +355,13 @@ function foldLetters(text) {
 function swearKey(token) {
   return foldLetters(token).replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e")
     .replace(/4/g,"a").replace(/5/g,"s").replace(/7/g,"t").replace(/@/g,"a").replace(/\$/g,"s");
+}
+/* Strong words are also caught inside a made-up form, like "fuckerrr". */
+const SWEAR_STEMS = ["fuck", "shit", "bitch", "cunt", "nigg", "fagg"];
+function isSwearWord(word) {
+  const key = swearKey(word);
+  if (SWEAR_WORDS.has(key)) return true;
+  return SWEAR_STEMS.some((stem) => key.includes(stem));
 }
 function filterOn() {
   const s = data.settings || {};
@@ -371,7 +379,7 @@ function censoredNodes(text) {
     if (!part) continue;
     // split punctuation off the word, censor the word itself
     const m = part.match(/^([^\p{L}\p{N}@$]*)([\p{L}\p{N}@$]+)([^\p{L}\p{N}@$]*)$/u);
-    if (m && SWEAR_WORDS.has(swearKey(m[2]))) {
+    if (m && isSwearWord(m[2])) {
       if (m[1]) nodes.push(document.createTextNode(m[1]));
       const word = m[2];
       if (filteredLocked()) {
@@ -2579,7 +2587,7 @@ async function pollNotifications() {
   badge.textContent = String(count);
 }
 
-function searchField(placeholder, value, onInput) {
+function searchField(placeholder, value, onInput, enterHint) {
   return el(
     "div",
     { class: "search" },
@@ -2590,6 +2598,7 @@ function searchField(placeholder, value, onInput) {
       placeholder,
       value: value || null,
       "aria-label": placeholder,
+      enterkeyhint: enterHint || null,
       oninput: onInput,
     })
   );
@@ -2764,7 +2773,7 @@ function homeView(user) {
       searchField("Search posts, people and comments", homeQuery, (event) => {
         homeQuery = event.currentTarget.value;
         paint();
-      }))
+      }, "search"))
   );
   wrap.append(
     el(
@@ -2924,7 +2933,7 @@ function profileView(viewer, username) {
       searchField("Search this profile", profileQuery, (event) => {
         profileQuery = event.currentTarget.value;
         paint();
-      }))
+      }, "search"))
   );
   wrap.append(feed);
   paint();
@@ -3715,29 +3724,52 @@ function dmSnippet(item, viewer) {
 function dmView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Direct Messages" })));
-  const list = el("div", { class: "people-list dm-list" });
-  wrap.append(list);
 
-  const paintPeople = (query) => {
-    const found = (data.users || [])
-      .filter((u) => u.id !== user.id && !u.hidden && !u.banned)
-      .filter((u) => !query || (u.name + " " + u.username).toLowerCase().includes(query))
-      .slice(0, 12);
-    if (!found.length) {
-      list.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+  /* Search results sit under the search box. The chat list hides while you
+     search, so the two lists never mix. */
+  const peopleBox = el("div", { class: "dm-people" });
+  const list = el("div", { class: "people-list dm-list" });
+  wrap.append(peopleBox, list);
+
+  const messageButton = (person) =>
+    el("a", {
+      class: "btn small icon-only",
+      href: "#/dm/" + encodeURIComponent(person.id),
+      title: "Message " + person.name,
+      "aria-label": "Message " + person.name,
+    }, icon("mail"));
+
+  const peopleTitle = () => el("h2", { class: "section-title", text: "Search results" });
+
+  let seq = 0;
+  let timer = 0;
+
+  const paintPeople = async (query) => {
+    const mine = ++seq;
+    peopleBox.replaceChildren();
+    list.hidden = !!query;
+    if (!query) return;
+    peopleBox.append(peopleTitle());
+    if (query.length < 2) {
+      peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Type at least 2 letters." })));
       return;
     }
-    list.append(el("h2", { class: "section-title", text: query ? "Search results" : "Start a chat" }));
-    for (const person of found) {
-      list.append(personRow(person, [
-        el("a", {
-          class: "btn small icon-only",
-          href: "#/dm/" + encodeURIComponent(person.id),
-          title: "Message " + person.name,
-          "aria-label": "Message " + person.name,
-        }, icon("mail")),
-      ]));
+    peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Searching…" })));
+    let people = [];
+    try {
+      const result = await api("/search?q=" + encodeURIComponent(query));
+      people = (result.people || []).filter((person) => person.id !== user.id && !person.banned);
+    } catch (err) {
+      if (mine === seq) peopleBox.replaceChildren(el("div", { class: "empty" }, el("p", { text: err.message || "Search did not work." })));
+      return;
     }
+    if (mine !== seq) return;
+    peopleBox.replaceChildren(peopleTitle());
+    if (!people.length) {
+      peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+      return;
+    }
+    for (const person of people.slice(0, 12)) peopleBox.append(personRow(person, [messageButton(person)]));
   };
 
   const paint = async () => {
@@ -3745,7 +3777,7 @@ function dmView(user) {
       const conversations = await dmConversations(true);
       list.replaceChildren();
       if (!conversations.length) {
-        list.append(el("div", { class: "empty" }, el("p", { text: "No chats yet. Pick a person below to start one." })));
+        list.append(el("div", { class: "empty" }, el("p", { text: "No chats yet. Pick a person above to start one." })));
       } else {
         list.append(el("h2", { class: "section-title", text: "Chats" }));
         for (const item of conversations) {
@@ -3774,20 +3806,17 @@ function dmView(user) {
           );
         }
       }
-      paintPeople(currentQuery);
     } catch (err) {
       list.replaceChildren();
       list.append(el("div", { class: "empty" }, el("p", { text: err.message || "Could not load chats." })));
     }
   };
 
-  let currentQuery = "";
-  wrap.insertBefore(searchField("Search people by name or @username", "", (event) => {
-    currentQuery = event.currentTarget.value.trim().toLowerCase();
-    const keep = list.querySelectorAll(".dm-row, .section-title, .empty");
-    keep.forEach((node) => node.remove());
-    paintPeople(currentQuery);
-  }), list);
+  wrap.append(searchField("Search people by name or @username", "", (event) => {
+    const query = event.currentTarget.value.trim().toLowerCase();
+    clearTimeout(timer);
+    timer = setTimeout(() => paintPeople(query), 250);
+  }, "search"));
   paint();
   return wrap;
 }
