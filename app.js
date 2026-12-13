@@ -23,6 +23,7 @@ let authMode = "in";
 let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
+let editingDiscussion = null;
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
@@ -3166,6 +3167,34 @@ function postView(user, id, source = "") {
   return wrap;
 }
 
+/* The owner, or staff, may edit or delete a discussion. */
+function canEditDiscussion(disc, viewer) {
+  return !!viewer && !!disc && (disc.ownerId === viewer.id || viewer.staff);
+}
+
+async function deleteDiscussion(disc) {
+  const sure = await confirmDialog({
+    title: "Delete this discussion?",
+    body: "The posts in it stay. They move back to Global. This cannot be undone.",
+    confirmText: "Delete",
+  });
+  if (!sure) return;
+  try {
+    await api("/discussions/" + encodeURIComponent(disc.handle), { method: "DELETE" });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  data.discussions = (data.discussions || []).filter((d) => d.id !== disc.id);
+  for (const post of data.posts || []) {
+    if (post.discussionId === disc.id) post.discussionId = null;
+  }
+  editingDiscussion = null;
+  toast("Discussion deleted.");
+  await reload();
+  go("#/discussions");
+}
+
 function discussionView(user, handle) {
   const disc = discussionByHandle(handle);
   if (!disc) return notFound("No discussion with that link.");
@@ -3178,6 +3207,8 @@ function discussionView(user, handle) {
     posts.length +
     (posts.length === 1 ? " post" : " posts") +
     (joined ? " \· made " + joined : "");
+
+  const mayEdit = canEditDiscussion(disc, user);
 
   const wrap = el("div");
   wrap.append(
@@ -3206,14 +3237,213 @@ function discussionView(user, handle) {
             href: "#/create?discussion=" + encodeURIComponent(disc.handle),
             title: "Post in this discussion",
             "aria-label": "Post in " + (disc.name || disc.handle),
-          }, icon("plus"), el("span", { text: "Post here" }))
+          }, icon("plus"), el("span", { text: "Post here" })),
+          mayEdit
+            ? el("button", {
+                class: "btn icon-only",
+                type: "button",
+                title: editingDiscussion ? "Close editor" : "Edit discussion",
+                "aria-label": editingDiscussion ? "Close editor" : "Edit discussion",
+                onclick: () => {
+                  editingDiscussion = editingDiscussion ? null : disc.id;
+                  render();
+                },
+              }, icon(editingDiscussion ? "x" : "pencil"))
+            : null,
+          mayEdit
+            ? el("button", {
+                class: "btn icon-only danger-btn",
+                type: "button",
+                title: "Delete discussion",
+                "aria-label": "Delete discussion",
+                onclick: () => deleteDiscussion(disc),
+              }, icon("trash"))
+            : null
         )
       )
     )
   );
+  if (mayEdit && editingDiscussion === disc.id) wrap.append(editDiscussionForm(disc));
+
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   wrap.append(postFeed(user, posts, "", "discussion"));
   return wrap;
+}
+
+function editDiscussionForm(disc) {
+  const form = el("form", { class: "card edit-form edit-discussion-form" });
+  let logoData = null;      /* null = keep the logo. "remove" takes it off. */
+  let logoTouched = false;
+
+  const letterLogo = (nameText) => {
+    const text = String(nameText || "").trim();
+    const node = el("span", { class: "avatar lg", "aria-hidden": "true" }, text ? text.charAt(0).toUpperCase() : "?");
+    node.style.background = colorFor(handleInput.value || text || "discussion");
+    return node;
+  };
+  const dLogoPreview = el("div", { class: "discussion-logo-preview" });
+  const paintLogo = () => {
+    if (logoTouched && logoData === "remove") dLogoPreview.replaceChildren(letterLogo(nameInput.value));
+    else if (logoTouched && logoData) dLogoPreview.replaceChildren(el("img", { src: logoData, alt: "Discussion logo preview" }));
+    else if (disc.logoUrl) dLogoPreview.replaceChildren(el("img", { src: disc.logoUrl, alt: "Discussion logo" }));
+    else dLogoPreview.replaceChildren(letterLogo(nameInput.value));
+  };
+
+  const photoInput = el("input", {
+    type: "file",
+    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+    class: "hidden-input",
+    "aria-label": "Choose a discussion logo",
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      try {
+        logoData = await imageToDataUrl(file, 320);
+        logoTouched = true;
+        paintLogo();
+        removeLogoButton.hidden = false;
+      } catch (err) {
+        toast(err.message);
+      }
+    },
+  });
+
+  const removeLogoButton = el("button", {
+    class: "link-btn",
+    type: "button",
+    text: "Remove logo",
+    hidden: disc.logoUrl ? null : true,
+    onclick: () => {
+      logoData = "remove";
+      logoTouched = true;
+      removeLogoButton.hidden = true;
+      paintLogo();
+    },
+  });
+
+  const nameInput = el("input", {
+    class: "field", id: "edit-discussion-name", name: "name", maxlength: "60",
+    value: disc.name || disc.handle, placeholder: "Name",
+    oninput: () => paintLogo(),
+  });
+  const handleInput = el("input", {
+    class: "field", id: "edit-discussion-handle", name: "handle", maxlength: "30",
+    value: disc.handle, placeholder: "your-link",
+    oninput: () => paintLogo(),
+  });
+  const handleNote = el("span", { class: "handle-note", text: "leafrown.pages.dev/discussion/" });
+  const paintHandleNote = () => {
+    handleNote.textContent = "leafrown.pages.dev/discussion/" + (handleInput.value.trim().toLowerCase() || "");
+  };
+  handleInput.addEventListener("input", paintHandleNote);
+  paintHandleNote();
+  paintLogo();
+
+  form.append(
+    el(
+      "div",
+      { class: "field-group" },
+      el("span", { class: "label", text: "Logo" }),
+      el(
+        "div",
+        { class: "edit-photo" },
+        dLogoPreview,
+        el(
+          "div",
+          { class: "edit-photo-side" },
+          el("button", {
+            class: "btn", type: "button", text: "Choose logo",
+            title: "Choose a logo", "aria-label": "Choose a discussion logo",
+            onclick: () => photoInput.click(),
+          }),
+          removeLogoButton,
+          el("p", { class: "notice small", text: "Skip it and the first letter is the logo." })
+        ),
+        photoInput
+      )
+    ),
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", for: "edit-discussion-name", text: "Name" }),
+      nameInput
+    ),
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", for: "edit-discussion-handle", text: "Link" }),
+      handleInput,
+      el("p", { class: "notice small handle-line" }, handleNote)
+    ),
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", for: "edit-discussion-description", text: "Description" }),
+      el("textarea", { class: "field", id: "edit-discussion-description", name: "description", maxlength: "280", placeholder: "What is this discussion about?" }, disc.description || "")
+    ),
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", for: "edit-discussion-tags", text: "Tags" }),
+      el("input", {
+        class: "field", id: "edit-discussion-tags", name: "tags", maxlength: "120",
+        placeholder: "nature, art", value: (disc.tags || []).join(", ") || null,
+      }),
+      el("p", { class: "notice small", text: "Up to 5 tags, split with commas." })
+    ),
+    el(
+      "div",
+      { class: "create-foot" },
+      el("button", {
+        class: "link-btn danger-link", type: "button", text: "Delete discussion",
+        title: "Delete discussion", "aria-label": "Delete discussion",
+        onclick: () => deleteDiscussion(disc),
+      }),
+      el("span", { class: "create-foot-spacer" }),
+      el("button", { class: "btn primary icon-only check-white", type: "submit", title: "Save", "aria-label": "Save discussion" }, icon("check"))
+    )
+  );
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = form.elements.name.value.trim();
+    const handle = form.elements.handle.value.trim().toLowerCase();
+    const description = form.elements.description.value.trim();
+    const tags = form.elements.tags.value.trim();
+    if (!name) { toast("Give the discussion a name."); return; }
+    if (!handle) { toast("Give the discussion a link."); return; }
+    if (handle !== disc.handle) {
+      const taken = (data.discussions || []).find(
+        (d) => d.id !== disc.id && String(d.handle || "").toLowerCase() === handle
+      );
+      if (taken) { toast("That link is taken. Pick a different one."); return; }
+    }
+    const body = { name, handle, description, tags };
+    if (logoTouched) body.logo = logoData === "remove" ? null : logoData;
+    const saveButton = form.querySelector('button[type="submit"]');
+    spin(saveButton, true);
+    let result;
+    try {
+      result = await api("/discussions/" + encodeURIComponent(disc.handle), { method: "PATCH", body });
+    } catch (err) {
+      spin(saveButton, false);
+      toast(err.message);
+      return;
+    }
+    spin(saveButton, false);
+    const fresh = result && result.discussion;
+    if (fresh) {
+      const i = (data.discussions || []).findIndex((d) => d.id === disc.id);
+      if (i >= 0) data.discussions[i] = fresh; else data.discussions.push(fresh);
+    }
+    editingDiscussion = null;
+    toast("Discussion saved.");
+    await reload();
+    if (fresh && fresh.handle !== disc.handle) go(discussionHref(fresh));
+  });
+
+  return form;
 }
 
 function discussionsView(user) {
@@ -5349,6 +5579,7 @@ function render() {
     return;
   }
   if (current.name !== "profile") editingProfile = false;
+  if (current.name !== "discussion") editingDiscussion = null;
   const key = current.name + ":" + (current.id || current.username || current.handle || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;

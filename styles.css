@@ -4270,3 +4270,19 @@ textarea.field {
 @media (max-width: 560px) {
   .comment-trash { width: 24px; height: 24px; }
 }
+
+/* v1346: discussion edit form. A boxed card, like the create forms.
+   It also has a quiet red delete link at the bottom left. */
+.edit-discussion-form {
+  margin: 0 0 18px;
+  padding: 24px 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.create-foot .create-foot-spacer { flex: 1 1 auto; }
+.link-btn.danger-link { color: var(--danger); }
+.btn.icon-only.danger-btn:hover, .btn.icon-only.danger-btn:focus-visible {
+  color: var(--danger);
+  border-color: var(--danger);
+}

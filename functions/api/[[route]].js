@@ -210,6 +210,97 @@ async function createDiscussion(request, env, user) {
   return json({ id, handle }, 201);
 }
 
+function cleanDiscussionTags(raw) {
+  const cleanTag = (rawTag) =>
+    String(rawTag || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^#+/, "")
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 30);
+  return [...new Set((Array.isArray(raw) ? raw.join(",") : String(raw || "")).split(",").map(cleanTag).filter(Boolean))].slice(0, 5);
+}
+
+async function canEditDiscussion(env, user, disc) {
+  return disc.owner_id === user.id || isStaff(user);
+}
+
+async function updateDiscussion(request, env, user, key) {
+  const disc = await env.DB.prepare("SELECT * FROM discussions WHERE handle = ? OR id = ?")
+    .bind(key.toLowerCase(), key)
+    .first();
+  if (!disc) return fail("That discussion is not here anymore.", 404);
+  if (!(await canEditDiscussion(env, user, disc))) return fail("Only the discussion owner or staff can edit it.", 403);
+  const body = await readJson(request);
+  if (!body) return fail("Send the discussion details.");
+
+  const handle = String(body.handle === undefined ? disc.handle : body.handle).trim().toLowerCase();
+  const handleProblem = discussionHandleProblem(handle);
+  if (handleProblem) return fail(handleProblem);
+  if (reservedNameError(handle, null)) return fail("That link is not allowed. Pick a different one.");
+  if (handle.toLowerCase() !== String(disc.handle || "").toLowerCase() && reservedNameError(handle, user)) return fail("That link is for Leafrown staff. Pick a different one.");
+  if (handle !== disc.handle) {
+    const taken = await env.DB.prepare("SELECT id FROM discussions WHERE handle = ?").bind(handle).first();
+    if (taken) return fail("That link is taken. Pick a different one.", 409);
+  }
+
+  const name = cleanText(String(body.name === undefined ? disc.name : body.name)).trim().slice(0, 60) || handle;
+  if (await aiSaysBlocked(env, name)) return fail(blockedWordText("name"));
+  if (await aiSaysBlocked(env, handle)) return fail(blockedWordText("link"));
+  const description = cleanText(String(body.description === undefined ? disc.description : body.description)).trim().slice(0, 280);
+  if (await aiSaysBlocked(env, description)) return fail(blockedWordText("description"));
+  const tags = body.tags === undefined ? String(disc.tags || "").split(",").map((t) => t.trim()).filter(Boolean) : cleanDiscussionTags(body.tags);
+  for (const tag of tags) {
+    if (await aiSaysBlocked(env, tag)) return fail(blockedWordText("tag"));
+  }
+
+  let logoAction = "keep";
+  let logo = null;
+  if (body.logo !== undefined) {
+    if (body.logo === null || body.logo === "") {
+      logoAction = "remove";
+    } else {
+      logoAction = "set";
+      logo = String(body.logo);
+      if (logo.length > MAX_AVATAR_CHARS) return fail("That logo is too large. Use a smaller one.", 413);
+      const imgProblem = imageDataProblem(logo);
+      if (imgProblem === "svg") return await svgReject(env, user);
+      if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF logo.", 400);
+    }
+  }
+
+  try {
+    await env.DB.prepare(
+      "UPDATE discussions SET handle = ?, name = ?, description = ?, tags = ? WHERE id = ?"
+    ).bind(handle, name, description, tags.join(","), disc.id).run();
+    if (logoAction === "set") await discussionLogoPut(env, disc.id, logo);
+    if (logoAction === "remove") {
+      await env.DB.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+      if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+    }
+  } catch (err) {
+    if (/UNIQUE/i.test(String((err && err.message) || ""))) return fail("That link is taken. Pick a different one.", 409);
+    throw err;
+  }
+  const row = await env.DB.prepare(DISCUSSION_SELECT + " WHERE d.id = ?").bind(disc.id).first();
+  return json({ discussion: discussionRowToJson(row) });
+}
+
+async function deleteDiscussion(env, user, key) {
+  const disc = await env.DB.prepare("SELECT id, handle, owner_id AS ownerId FROM discussions WHERE handle = ? OR id = ?")
+    .bind(key.toLowerCase(), key)
+    .first();
+  if (!disc) return fail("That discussion is not here anymore.", 404);
+  if (disc.ownerId !== user.id && !isStaff(user)) return fail("Only the discussion owner or staff can delete it.", 403);
+
+  /* Posts stay. They move back to Global. */
+  await env.DB.prepare("UPDATE posts SET discussion_id = NULL WHERE discussion_id = ?").bind(disc.id).run();
+  await env.DB.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+  if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+  await env.DB.prepare("DELETE FROM discussions WHERE id = ?").bind(disc.id).run();
+  return json({ ok: true, handle: disc.handle });
+}
+
 async function discussionLogo(request, env, id, method) {
   const disc = await env.DB.prepare("SELECT id FROM discussions WHERE id = ?").bind(id).first();
   if (!disc) return new Response("Not found", { status: 404 });
@@ -2647,6 +2738,14 @@ export async function onRequest(context) {
     }
 
     const discHandMatch = /^\/discussions\/([^/]+)$/.exec(path);
+    if (discHandMatch && method === "PATCH") {
+      if (!user) return fail("Sign in first.", 401);
+      return await updateDiscussion(request, env, user, decodeURIComponent(discHandMatch[1]));
+    }
+    if (discHandMatch && method === "DELETE") {
+      if (!user) return fail("Sign in first.", 401);
+      return await deleteDiscussion(env, user, decodeURIComponent(discHandMatch[1]));
+    }
     if (discHandMatch && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
       const row = await env.DB.prepare(
