@@ -151,6 +151,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   filter_words          INTEGER NOT NULL DEFAULT 1,
   hide_filtered_words   INTEGER NOT NULL DEFAULT 0,
   desktop_notifications INTEGER NOT NULL DEFAULT 1,
+  dm_non_friends        INTEGER NOT NULL DEFAULT 1,
   font                  TEXT NOT NULL DEFAULT 'lexend'
 );
 
