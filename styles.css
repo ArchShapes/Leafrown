@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Mono:wght@300;400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Lexend:wght@300;400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
 @font-face {
@@ -54,9 +54,9 @@
 }
 
 html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-html[data-font="dmsans"] { --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif; }
-html[data-font="dmmono"] { --font-body: "DM Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-html[data-font="brassmono"] { --font-body: "Brass Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+
+
 
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -280,7 +280,7 @@ img {
 
 .brand {
   padding: 0 14px;
-  font-family: "Caveat", "Lexend", cursive;
+  font-family: "Lexend", ui-sans-serif, system-ui, sans-serif;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.1;
@@ -1408,7 +1408,7 @@ textarea.field {
 
 .auth-brand {
   margin: 0 0 8px;
-  font-family: "Caveat", "Lexend", cursive;
+  font-family: "Lexend", ui-sans-serif, system-ui, sans-serif;
   font-size: 38px;
   font-weight: 700;
   line-height: 1.1;
@@ -4192,3 +4192,54 @@ textarea.field {
 .back-link .icon { width: 18px; height: 18px; }
 .post-time-link { color: inherit; text-decoration: none; }
 .post-time-link:hover { text-decoration: underline; }
+
+/* v1343: Create is bigger. The choice cards, the form titles, the fields
+   and the buttons all grow a step. The Back button in the Global Post
+   form sits at the top left, by the title, not at the far end. */
+.create-choices { gap: 22px; }
+.create-choice-option { padding: 36px 30px; gap: 12px; }
+.create-choice-name { font-size: 24px; font-weight: 700; }
+.create-choice-hint { font-size: 16px; line-height: 1.6; }
+.create-choice-card, .create-card { padding: 34px 30px 26px; }
+.create-choice-card .section-title,
+.create-card .section-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 16px;
+}
+.create-choice-card .label,
+.create-card .label { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.create-choice-card .field,
+.create-card .field { font-size: 17px; padding: 15px 18px; }
+.create-choice-card .notice { font-size: 15.5px; }
+.create-choice-foot .btn,
+.create-foot .btn { font-size: 16px; padding: 12px 22px; min-height: 46px; }
+.create-choice-foot .link-btn,
+.create-foot .link-btn { font-size: 16px; padding: 12px 18px; min-height: 46px; }
+.create-back-row {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0 0 14px;
+}
+.create-back-row .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+.create-back-row .link-btn:hover { border-color: var(--accent); }
+.create-back-row .icon { width: 18px; height: 18px; }
+@media (max-width: 780px) {
+  .create-choice-card, .create-card { padding: 26px 20px 20px; }
+  .create-choice-option { padding: 28px 22px; }
+  .create-choice-name { font-size: 21px; }
+  .create-choice-card .section-title,
+  .create-card .section-title { font-size: 21px; }
+}

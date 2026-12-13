@@ -822,21 +822,11 @@ function setNavPref(pref) {
 
 /* ---------- font ---------- */
 
-/* "lexend" is the default. The value lives in Settings and on this device. */
+/* Leafrown uses Lexend. This is kept so old saved settings still load. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["lexend", "dmsans", "dmmono", "brassmono"];
-const FONT_NAMES = {
-  lexend: "Lexend",
-  dmsans: "DM Sans",
-  dmmono: "DM Mono",
-  brassmono: "Brass Mono",
-};
-const FONT_CSS = {
-  lexend: '"Lexend"',
-  dmsans: '"DM Sans"',
-  dmmono: '"DM Mono"',
-  brassmono: '"Brass Mono"',
-};
+const FONT_PREFS = ["lexend"];
+const FONT_NAMES = { lexend: "Lexend" };
+const FONT_CSS = { lexend: '"Lexend"' };
 
 function fontPref() {
   const fromServer = data.settings && FONT_PREFS.includes(data.settings.font) ? data.settings.font : null;
@@ -3865,23 +3855,23 @@ function createView(user, forDiscussion = null) {
     },
   });
 
-  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in " + (forDiscussion.name || forDiscussion.handle) : "Global Post" }));
-
   if (!forDiscussion) {
     card.append(
       el(
         "div",
-        { class: "create-choice-foot" },
+        { class: "create-back-row" },
         el("button", {
           class: "link-btn",
           type: "button",
-          text: "Back",
           "aria-label": "Back to what to create",
+          title: "Back to what to create",
           onclick: () => { createView._choice = null; render(); },
-        })
+        }, icon("arrowLeft"), el("span", { text: "Back" }))
       )
     );
   }
+
+  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in " + (forDiscussion.name || forDiscussion.handle) : "Global Post" }));
 
   card.append(
     el(
@@ -4012,14 +4002,7 @@ function createView(user, forDiscussion = null) {
     el(
       "div",
       { class: "create-foot" },
-      forDiscussion || createChoice !== "post"
-        ? el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" })
-        : el("button", {
-            class: "link-btn",
-            type: "button",
-            text: "Back",
-            onclick: () => { createView._choice = null; render(); },
-          }),
+      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" }),
       submit
     )
   );
@@ -5488,7 +5471,7 @@ function showFeedSkeleton() {
 async function waitForFonts() {
   if (!document.fonts || !document.fonts.load) return;
   const wanted = [
-    document.fonts.load('700 34px "Caveat"'),
+    document.fonts.load('700 34px "Lexend"'),
     document.fonts.load('400 15px "Lexend"'),
     document.fonts.load('600 15px "Lexend"'),
     document.fonts.load('400 15px ' + FONT_CSS[fontPref()]),
