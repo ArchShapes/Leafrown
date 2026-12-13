@@ -3149,11 +3149,11 @@ textarea.field {
   align-self: flex-end;
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--accent-ink);
+  color: #ffffff;
 }
 .dm-msg.mine .dm-msg-text,
 .dm-msg.mine .sub,
-.dm-msg.mine .text-link { color: var(--accent-ink); }
+.dm-msg.mine .text-link { color: #ffffff; }
 .dm-msg .sub { font-size: 11px; opacity: 0.7; }
 .dm-gif { display: block; max-width: 100%; border-radius: 12px; margin-bottom: 6px; }
 .dm-msg.sending { opacity: 0.6; }
