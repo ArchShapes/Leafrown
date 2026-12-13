@@ -4921,12 +4921,12 @@ function notFound(message) {
 /* ---------- sidebar ---------- */
 
 const TICKER_SAMPLES = [
-  { name: "Moss", username: "moss", caption: "New leaf, who dis?" },
-  { name: "Pebble", username: "pebble", caption: "Show me your weekend walk." },
-  { name: "Fern", username: "fern", caption: "Made this today. Thoughts?" },
-  { name: "Juniper", username: "juniper", caption: "First post here. Hello everyone." },
-  { name: "Cedar", username: "cedar", caption: "Small wins count too." },
-  { name: "Rowan", username: "rowan", caption: "What are you making this week?" },
+  { name: "Moss", username: "moss", caption: "New leaf, who dis?", img: "/sample-posts/moss.jpg" },
+  { name: "Pebble", username: "pebble", caption: "Show me your weekend walk.", img: "/sample-posts/pebble.jpg" },
+  { name: "Fern", username: "fern", caption: "Made this today. Thoughts?", img: "/sample-posts/fern.jpg" },
+  { name: "Juniper", username: "juniper", caption: "First post here. Hello everyone.", img: "/sample-posts/juniper.jpg" },
+  { name: "Cedar", username: "cedar", caption: "Small wins count too.", img: "/sample-posts/cedar.jpg" },
+  { name: "Rowan", username: "rowan", caption: "What are you making this week?", img: "/sample-posts/rowan.jpg" },
 ];
 
 function tickerPosts() {
@@ -4935,7 +4935,8 @@ function tickerPosts() {
   const card = (item) =>
     el("div", { class: "ticker-post" },
       el("div", { class: "ticker-head" }, avatar(item, "sm"), el("span", { class: "ticker-name", text: item.name }), el("span", { class: "ticker-user", text: "@" + item.username })),
-      el("p", { class: "ticker-caption", text: item.caption }));
+      el("p", { class: "ticker-caption", text: item.caption }),
+      el("img", { class: "ticker-img", src: item.img + "?v=1333", alt: "", loading: "lazy" }));
   const group = () => {
     const g = el("div", { class: "ticker-row" });
     for (const item of items) g.append(card(item));

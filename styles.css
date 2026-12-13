@@ -4034,3 +4034,21 @@ textarea.field {
   html[data-nav="top"] .shell:not(:has(.rail)) .main,
   html[data-nav="bottom"] .shell:not(:has(.rail)) .main { justify-self: center; }
 }
+
+/* v1333: photos in the sample posts on Create, and move them down. */
+.create-ticker { margin-top: 72px; }
+.create-ticker .ticker-post { min-height: 520px; }
+.create-ticker .ticker-img {
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-top: 18px;
+  display: block;
+  background: var(--surface-soft);
+}
+@media (max-width: 780px) {
+  .create-ticker { margin-top: 48px; }
+  .create-ticker .ticker-post { min-height: 440px; }
+  .create-ticker .ticker-img { height: 190px; }
+}
