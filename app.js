@@ -30,6 +30,27 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let bootChecked = false; // false until the first login check ends
+let pendingSignup = null; // same-tab signup waiting for email verification. The password stays only in this tab.
+let verifyTimer = 0;
+/* EmailJS browser config. Paste your public values here.
+   The browser test can set window.LEAFROWN_EMAILJS_* before app.js loads. */
+const EMAILJS_PUBLIC_KEY = window.LEAFROWN_EMAILJS_PUBLIC_KEY || window.__LEAFROWN_EMAILJS_PUBLIC_KEY__ || "";
+const EMAILJS_SERVICE_ID = window.LEAFROWN_EMAILJS_SERVICE_ID || window.__LEAFROWN_EMAILJS_SERVICE_ID__ || "";
+const EMAILJS_TEMPLATE_ID = window.LEAFROWN_EMAILJS_TEMPLATE_ID || window.__LEAFROWN_EMAILJS_TEMPLATE_ID__ || "";
+function emailjsPublicKey() { return window.LEAFROWN_EMAILJS_PUBLIC_KEY || window.__LEAFROWN_EMAILJS_PUBLIC_KEY__ || EMAILJS_PUBLIC_KEY; }
+function emailjsServiceId() { return window.LEAFROWN_EMAILJS_SERVICE_ID || window.__LEAFROWN_EMAILJS_SERVICE_ID__ || EMAILJS_SERVICE_ID; }
+function emailjsTemplateId() { return window.LEAFROWN_EMAILJS_TEMPLATE_ID || window.__LEAFROWN_EMAILJS_TEMPLATE_ID__ || EMAILJS_TEMPLATE_ID; }
+const VERIFY_KEY = "leafrown-pending-verification";
+const VERIFIED_KEY = "leafrown-verified-email";
+const VERIFY_MINUTES = 30;
+const RESEND_SECONDS = 60;
+let emailjsReady = false;
+let sendingVerify = false;
+let resendEndsAt = 0;
+let authNotice = "";
+let verifiedPrefill = "";
+let verifyCacheKey = "";
+let verifyResult = null;
 
 /* ---------- API ---------- */
 
@@ -753,6 +774,7 @@ function route() {
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
   targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
+  if (name === "verify") return { name: "verify", params: new URLSearchParams(restPart || "") };
   if (name === "create") return { name: "create" };
   if (name === "settings") return { name: "settings" };
   if (name === "friends") return { name: "friends" };
@@ -762,6 +784,213 @@ function route() {
   if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   return { name: "home" };
+}
+
+/* ---------- email verification (browser only, EmailJS) ---------- */
+
+function validEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || "");
+}
+
+function makeToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function loadStoredPending() {
+  try {
+    const raw = localStorage.getItem(VERIFY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.email || !parsed.token || !parsed.expiresAt) return null;
+    return parsed;
+  } catch (err) {
+    return null;
+  }
+}
+
+function saveStoredPending(pending) {
+  try { localStorage.setItem(VERIFY_KEY, JSON.stringify(pending)); } catch (err) {}
+}
+
+function clearStoredPending() {
+  try { localStorage.removeItem(VERIFY_KEY); } catch (err) {}
+}
+
+function createStoredPending(email) {
+  const pending = { email, token: makeToken(), expiresAt: Date.now() + VERIFY_MINUTES * 60 * 1000, lastSentAt: Date.now() };
+  saveStoredPending(pending);
+  return pending;
+}
+
+function verifiedEmail() {
+  try { return localStorage.getItem(VERIFIED_KEY) || ""; } catch (err) { return ""; }
+}
+
+function markVerified(email) {
+  try { localStorage.setItem(VERIFIED_KEY, email.toLowerCase()); } catch (err) {}
+  verifiedPrefill = email;
+}
+
+function emailjsConfigured() {
+  return !!(emailjsPublicKey() && emailjsServiceId() && emailjsTemplateId());
+}
+
+function initEmailJS() {
+  try {
+    if (!emailjsReady && window.emailjs && emailjsPublicKey()) {
+      emailjs.init({ publicKey: emailjsPublicKey() });
+      emailjsReady = true;
+    }
+  } catch (err) {}
+}
+
+async function sendVerificationEmail(email, token) {
+  if (!window.emailjs) throw new Error("EmailJS is not loaded. Check your connection, then try again.");
+  if (!emailjsConfigured()) throw new Error("Email verification is not set up yet. Add your EmailJS public key, service ID, and template ID at the top of app.js.");
+  if (!emailjsReady) {
+    emailjs.init({ publicKey: emailjsPublicKey() });
+    emailjsReady = true;
+  }
+  const base = location.origin && location.origin !== "null" ? location.origin : "https://leafrown.pages.dev";
+  const verification_link = base + "/#/verify?email=" + encodeURIComponent(email) + "&token=" + encodeURIComponent(token);
+  await emailjs.send(emailjsServiceId(), emailjsTemplateId(), {
+    to_email: email,
+    verification_link: verification_link,
+    expiry_minutes: VERIFY_MINUTES,
+  });
+}
+
+function updateResendButtons() {
+  const remain = Math.max(0, Math.ceil((resendEndsAt - Date.now()) / 1000));
+  document.querySelectorAll("[data-resend-count]").forEach((node) => {
+    node.textContent = remain > 0 ? "Resend in " + remain + "s" : "Resend email";
+    const btn = node.closest("button");
+    if (btn) btn.disabled = remain > 0 || sendingVerify;
+  });
+  if (remain <= 0) {
+    clearInterval(verifyTimer);
+    verifyTimer = 0;
+  }
+}
+
+function startResendCountdown(seconds) {
+  resendEndsAt = Date.now() + (seconds || RESEND_SECONDS) * 1000;
+  clearInterval(verifyTimer);
+  verifyTimer = setInterval(updateResendButtons, 1000);
+  updateResendButtons();
+}
+
+async function resendVerification(button, emailValue) {
+  if (sendingVerify) return;
+  if (Date.now() < resendEndsAt) return;
+  const stored = loadStoredPending();
+  const email = (emailValue || (pendingSignup && pendingSignup.email) || (stored && stored.email) || "").trim().toLowerCase();
+  if (!validEmail(email)) {
+    toast("Type your email first.");
+    return;
+  }
+  if (pendingSignup) pendingSignup.email = email;
+  const pending = createStoredPending(email);
+  sendingVerify = true;
+  updateResendButtons();
+  spin(button, true);
+  try {
+    await sendVerificationEmail(email, pending.token);
+  } catch (err) {
+    sendingVerify = false;
+    spin(button, false);
+    toast(err.message);
+    updateResendButtons();
+    return;
+  }
+  sendingVerify = false;
+  spin(button, false);
+  startResendCountdown(RESEND_SECONDS);
+  toast("We sent a new verification link to " + email + ".");
+}
+
+function checkVerification(email, token) {
+  if (!email || !token) return { ok: false, message: "This link is missing the email or token. Open the link from your email." };
+  const stored = loadStoredPending();
+  if (!stored) return { ok: false, message: "No pending verification was found in this browser. Start sign up again, then open the new link in this browser." };
+  if (stored.expiresAt < Date.now()) {
+    clearStoredPending();
+    return { ok: false, email: email, message: "This link has expired. Send a new one below." };
+  }
+  if (stored.email.toLowerCase() !== email.toLowerCase() || stored.token !== token) {
+    return { ok: false, email: email, message: "This link does not match. Open the latest link from your email, in this browser." };
+  }
+  markVerified(email);
+  clearStoredPending();
+  return { ok: true, email: email, message: "Your email is verified. Now finish your account." };
+}
+
+function verifyView(params) {
+  const email = (params.get("email") || "").trim();
+  const token = params.get("token") || "";
+  const key = email + "|" + token;
+  if (verifyCacheKey !== key) {
+    verifyCacheKey = key;
+    verifyResult = checkVerification(email, token);
+  }
+  const result = verifyResult;
+  const prefill = result.email || email || (pendingSignup && pendingSignup.email) || (loadStoredPending() || {}).email || "";
+  const children = [
+    el("h1", { class: "auth-brand", text: "Leafrown" }),
+    el("p", { class: "auth-sub", text: result.ok ? "Email verified" : "Check your email" }),
+    el(result.ok ? "p" : "p", { class: result.ok ? "notice" : "err", role: result.ok ? "status" : "alert", text: result.message }),
+  ];
+  if (result.ok) {
+    children.push(
+      el("div", { class: "verify-box" },
+        el("button", {
+          class: "btn primary block",
+          type: "button",
+          text: pendingSignup && pendingSignup.password ? "Finish creating account" : "Continue to sign up",
+          onclick: () => {
+            authMode = "up";
+            authError = "";
+            authNotice = "Your email is verified. Type your password, then create your account.";
+            go("#/home");
+            render();
+          },
+        })
+      )
+    );
+  } else {
+    const emailInput = el("input", {
+      class: "field",
+      id: "verify-email",
+      name: "email",
+      type: "email",
+      autocomplete: "email",
+      autocapitalize: "none",
+      spellcheck: "false",
+      placeholder: "you@example.com",
+      value: prefill,
+    });
+    const resendBtn = el("button", {
+      class: "btn primary block",
+      type: "button",
+      disabled: Date.now() < resendEndsAt || sendingVerify ? true : null,
+      onclick: () => resendVerification(resendBtn, emailInput.value),
+    }, el("span", { "data-resend-count": "", text: Date.now() < resendEndsAt ? "Resend in " + Math.ceil((resendEndsAt - Date.now()) / 1000) + "s" : "Resend email" }));
+    children.push(
+      el("div", { class: "verify-box" },
+        el("div", {}, el("label", { class: "label", for: "verify-email", text: "Email" }), emailInput),
+        resendBtn,
+        el("button", {
+          class: "btn block",
+          type: "button",
+          text: "Back to sign in",
+          onclick: () => { authMode = "in"; authError = ""; authNotice = ""; go("#/home"); render(); },
+        })
+      )
+    );
+  }
+  return el("div", { class: "auth" }, el("div", { class: "auth-card" }, ...children));
 }
 
 /* ---------- auth ---------- */
@@ -788,9 +1017,31 @@ function authView() {
         spellcheck: "false",
         placeholder: "yourname",
         maxlength: "20",
+        value: !isIn && pendingSignup ? pendingSignup.username || "" : "",
       })
     )
   );
+
+  if (!isIn) {
+    form.append(
+      el(
+        "div",
+        {},
+        el("label", { class: "label", for: "auth-email", text: "Email" }),
+        el("input", {
+          class: "field",
+          id: "auth-email",
+          name: "email",
+          type: "email",
+          autocomplete: "email",
+          autocapitalize: "none",
+          spellcheck: "false",
+          placeholder: "you@example.com",
+          value: pendingSignup ? pendingSignup.email || "" : verifiedPrefill || "",
+        })
+      )
+    );
+  }
 
   if (!isIn) {
     form.append(
@@ -841,9 +1092,32 @@ function authView() {
     )
   );
 
+  if (authNotice) form.append(el("p", { class: "notice", role: "status", text: authNotice }));
   if (authError) form.append(el("p", { class: "err", role: "alert", text: authError }));
 
-  form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
+  {
+    const submit = el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : pendingSignup && verifiedEmail() && pendingSignup.email.toLowerCase() === verifiedEmail().toLowerCase() ? "Create account" : "Send verification email" });
+    if (!isIn && pendingSignup && !(verifiedEmail() && pendingSignup.email.toLowerCase() === verifiedEmail().toLowerCase())) {
+      const box = el(
+        "div",
+        { class: "verify-box" },
+        el("p", { class: "notice", text: "Check your inbox, then open the link in this browser." }),
+        el("button", {
+          class: "btn block",
+          type: "button",
+          disabled: Date.now() < resendEndsAt || sendingVerify ? true : null,
+          onclick: () => {
+            const emailNode = form.elements.email;
+            resendVerification(null, emailNode ? emailNode.value : "");
+          },
+        }, el("span", { "data-resend-count": "", text: Date.now() < resendEndsAt ? "Resend in " + Math.ceil((resendEndsAt - Date.now()) / 1000) + "s" : "Resend email" }))
+      );
+      form.append(submit);
+      form.append(box);
+    } else {
+      form.append(submit);
+    }
+  }
   signupStartedAt = Date.now();
 
   return el(
@@ -881,6 +1155,7 @@ async function submitAuth(form, isIn) {
   const username = form.elements.username.value.trim().toLowerCase();
   const password = form.elements.password.value;
   const name = isIn ? "" : form.elements.name.value.trim();
+  const email = isIn ? "" : form.elements.email.value.trim().toLowerCase();
   const fail = (message) => {
     authError = message;
     render();
@@ -892,6 +1167,33 @@ async function submitAuth(form, isIn) {
     const userProblem = checkUsername(username, null);
     if (userProblem) return fail(userProblem);
     if (usernameTaken(username, null)) return fail("That username is taken.");
+    if (!validEmail(email)) return fail("Type a correct email.");
+    if (password.length < 6) return fail("Use a password with at least 6 characters.");
+    if (verifiedEmail() !== email) {
+      if (Date.now() < resendEndsAt && pendingSignup && pendingSignup.email === email) {
+        return fail("Wait a moment, then resend. Check your inbox first.");
+      }
+      pendingSignup = { username, name, email, password, startedMs: signupStartedAt, leafrownField: form.elements.leafrownField ? form.elements.leafrownField.value : "" };
+      const pending = createStoredPending(email);
+      sendingVerify = true;
+      authError = "";
+      authNotice = "We sent a verification link to " + email + ". It lasts 30 minutes.";
+      render();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      try {
+        await sendVerificationEmail(email, pending.token);
+      } catch (err) {
+        authError = err.message;
+        authNotice = "";
+        sendingVerify = false;
+        render();
+        return;
+      }
+      sendingVerify = false;
+      startResendCountdown(RESEND_SECONDS);
+      render();
+      return;
+    }
   } else if (!username) {
     return fail("Type your username.");
   }
@@ -899,8 +1201,8 @@ async function submitAuth(form, isIn) {
 
   const body = { username, password, name };
   if (!isIn) {
-    body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
-    body.startedMs = signupStartedAt;
+    body.leafrownField = pendingSignup ? pendingSignup.leafrownField : form.elements.leafrownField ? form.elements.leafrownField.value : "";
+    body.startedMs = pendingSignup ? pendingSignup.startedMs : signupStartedAt;
   }
   try {
     await api(isIn ? "/signin" : "/signup", { method: "POST", body });
@@ -910,7 +1212,9 @@ async function submitAuth(form, isIn) {
   }
 
   authError = "";
+  authNotice = "";
   if (!isIn) {
+    pendingSignup = null;
     draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false };
     toast("Account created.");
   }
@@ -3905,6 +4209,7 @@ const app = document.getElementById("app");
 
 function viewFor(user) {
   const current = route();
+  if (current.name === "verify") return verifyView(current.params);
   if (current.name === "create") return createView(user);
   if (current.name === "settings") return settingsView();
   if (current.name === "friends") return friendsView(user);
@@ -3932,12 +4237,17 @@ function render() {
     return;
   }
   const user = me();
+  const current = route();
+  if (!user && current.name === "verify") {
+    lastRouteKey = "";
+    app.append(verifyView(current.params));
+    return;
+  }
   if (!user) {
     lastRouteKey = "";
     app.append(authView());
     return;
   }
-  const current = route();
   if (current.name !== "profile") editingProfile = false;
   const key = current.name + ":" + (current.id || current.username || "");
   const enter = key !== lastRouteKey;
@@ -4066,8 +4376,17 @@ async function waitForFonts() {
 }
 
 async function boot() {
+  initEmailJS();
   applyTheme();
   applyNav();
+  const stored = loadStoredPending();
+  if (stored && stored.expiresAt >= Date.now()) {
+    if (!pendingSignup) pendingSignup = { email: stored.email };
+    const remain = Math.ceil((stored.lastSentAt ? stored.lastSentAt + RESEND_SECONDS * 1000 - Date.now() : 0) / 1000);
+    if (remain > 0) startResendCountdown(remain);
+  } else if (stored) {
+    clearStoredPending();
+  }
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }

@@ -3,8 +3,8 @@ const CACHE = "leafrown-shell-v1267";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=1267",
-  "/app.js?v=1267",
+  "/styles.css?v=1268",
+  "/app.js?v=1268",
   "/favicon.svg",
   "/manifest.webmanifest",
   "/icon-192.png",

@@ -1395,6 +1395,13 @@ textarea.field {
   text-decoration: underline;
 }
 
+.verify-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
 /* Profile */
 
 .profile-head {
