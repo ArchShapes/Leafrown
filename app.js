@@ -211,6 +211,29 @@ function avatar(user, extraClass = "") {
   return node;
 }
 
+function discussionByHandle(handle) {
+  const want = String(handle || "").toLowerCase();
+  return (data.discussions || []).find((d) => String(d.handle || "").toLowerCase() === want) || null;
+}
+
+function discussionById(id) {
+  return (data.discussions || []).find((d) => d.id === id) || null;
+}
+
+function discussionLogo(disc, extraClass = "") {
+  const cls = "avatar " + extraClass;
+  if (disc && disc.logoUrl) return el("img", { class: cls, src: disc.logoUrl, alt: "" });
+  const text = (disc && (disc.name || disc.handle)) || "?";
+  const node = el("span", { class: cls, "aria-hidden": "true" }, text.trim().charAt(0).toUpperCase());
+  node.style.background = colorFor(disc ? disc.handle : "discussion");
+  return node;
+}
+
+function discussionHref(discOrHandle) {
+  const handle = typeof discOrHandle === "string" ? discOrHandle : (discOrHandle && discOrHandle.handle) || "";
+  return "#/discussion/" + encodeURIComponent(handle.toLowerCase());
+}
+
 /* In-app question box. Replaces the browser popup. */
 function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = "Cancel", danger = true }) {
   return new Promise((resolve) => {
@@ -2537,6 +2560,38 @@ function matchesQuery(post, query) {
   const commentText = (data.comments || []).filter((c) => c.postId === post.id).map((c) => c.text || "").join(" ");
   const hay = [post.caption, author?.name, author?.username, author?.bio, author?.pronouns, ...(post.tags || []), commentText].filter(Boolean).join(" ").toLowerCase();
   return query.split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+function discussionRow(disc) {
+  const count = disc.postCount || 0;
+  return el(
+    "a",
+    { class: "person discussion-row", href: discussionHref(disc) },
+    discussionLogo(disc, "lg"),
+    el(
+      "div",
+      { class: "person-main" },
+      el("span", { class: "name-line" }, el("span", { class: "person-name", text: disc.name || disc.handle })),
+      el("span", { class: "person-sub", text: "@" + disc.handle }),
+      disc.description ? el("span", { class: "person-sub discussion-sub", text: disc.description.slice(0, 90) }) : null
+    ),
+    el("span", { class: "person-meta", text: count + (count === 1 ? " post" : " posts") })
+  );
+}
+
+/* A select that lists Global Post plus every discussion. Used when
+   the person writes a post. The value is "global" or a discussion id. */
+function discussionSelect(currentId) {
+  const select = el("select", { class: "field discussion-select", "aria-label": "Post in" });
+  select.append(el("option", { value: "global", text: "Global Post (everyone)" }));
+  for (const d of data.discussions || []) {
+    select.append(el("option", {
+      value: d.id,
+      selected: d.id === currentId ? true : null,
+      text: (d.name || d.handle) + " (@" + d.handle + ")",
+    }));
+  }
+  return select;
 }
 
 function searchView(user) {
