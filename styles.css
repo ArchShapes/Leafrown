@@ -4175,3 +4175,20 @@ textarea.field {
 .pinned-label .icon { width: 14px; height: 14px; }
 .comment-act.pinned-on { color: var(--accent); }
 .comment-act.pinned-on .icon { fill: currentColor; }
+
+/* v1340: Back link at the top of the post page, and the time link on a
+   post card opens the post page. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.back-link:hover { border-color: var(--accent); }
+.back-link .icon { width: 18px; height: 18px; }
+.post-time-link { color: inherit; text-decoration: none; }
+.post-time-link:hover { text-decoration: underline; }

@@ -163,6 +163,7 @@ const ICON_PATHS = {
   pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14.5 5.5l4 4"/>',
   logout: '<path d="M10.5 5H6v14h4.5"/><path d="M10.5 12H20"/><path d="M16.5 8.5 20 12l-3.5 3.5"/>',
   reply: '<path d="M9.5 7.5 5 12l4.5 4.5"/><path d="M5 12h9.2a4.8 4.8 0 0 1 4.8 4.8v1.2"/>',
+  arrowLeft: '<path d="M10 5 4 12l6 7"/><path d="M4 12h15.5"/>',
   share: '<path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
@@ -878,7 +879,10 @@ function route() {
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
   if (name === "search") return { name: "search" };
-  if (name === "post" && rest) return { name: "post", id: decodeURIComponent(rest) };
+  if (name === "post" && rest) {
+    const source = restPart ? (new URLSearchParams(restPart).get("source") || "") : "";
+    return { name: "post", id: decodeURIComponent(rest), source };
+  }
   if (name === "u" && rest) return { name: "profile", username: decodeURIComponent(rest) };
   if (name === "discussion" && rest) return { name: "discussion", handle: decodeURIComponent(rest) };
   if (name === "discussions") return { name: "discussions" };
@@ -1321,7 +1325,7 @@ function repaintPost(postId) {
   const viewer = me();
   const post = postById(postId);
   if (!node || !viewer || !post) return false;
-  node.replaceWith(postCard(post, viewer, route().name === "post"));
+  node.replaceWith(postCard(post, viewer, false));
   return true;
 }
 
@@ -1511,6 +1515,35 @@ async function deletePost(postId) {
 
 function postLink(postId) {
   return location.origin + "/post/" + encodeURIComponent(postId);
+}
+
+/* Link to a post page, with where you came from. The post page reads it
+   and shows the right Back link. */
+function postHref(postId, source, extra = "") {
+  const base = "#/post/" + encodeURIComponent(postId);
+  const params = [];
+  if (source) params.push("source=" + encodeURIComponent(source));
+  if (extra) params.push(extra);
+  return params.length ? base + "?" + params.join("&") : base;
+}
+
+/* Where "source" points, and the words for it. "link" and anything not
+   known go back to Home. */
+function postSourceInfo(source) {
+  const known = {
+    home: { label: "Back to Home", href: "#/home" },
+    global: { label: "Back to Global posts", href: "#/global" },
+    discussions: { label: "Back to Discussions", href: "#/discussions" },
+    discussion: null,
+    profile: null,
+    create: { label: "Back to Create", href: "#/create" },
+    notifications: { label: "Back to Notifications", href: "#/notifications" },
+    search: { label: "Back to Search", href: "#/search" },
+    link: { label: "Back to Home", href: "#/home" },
+  };
+  if (source === "discussions") return known.discussions;
+  if (known[source]) return known[source];
+  return known.home;
 }
 
 function copyText(text) {
@@ -1800,7 +1833,7 @@ function reportDialog(target) {
 
 let pageLoadedAt = Date.now();
 
-function postCard(post, viewer, alwaysOpen = false) {
+function postCard(post, viewer, alwaysOpen = false, source = "") {
   const authorRow = userById(post.userId);
   const brand = !!post.asBrand || String((authorRow || {}).username || "").toLowerCase() === "leafrown";
   const author = brand
@@ -1816,7 +1849,7 @@ function postCard(post, viewer, alwaysOpen = false) {
     .sort((a, b) => a.createdAt - b.createdAt);
   /* The number on the comment button counts comments only, not replies. */
   const commentCount = comments.filter((c) => !c.parentId).length;
-  const showComments = alwaysOpen; // elsewhere comments open in a box
+  const showComments = false; // comments always open in the box, even on the post page
 
   const postDiscussion = post.discussionId ? discussionById(post.discussionId) : null;
 
@@ -1837,7 +1870,13 @@ function postCard(post, viewer, alwaysOpen = false) {
         el(
           "div",
           { class: "sub", title: fullDate(post.createdAt) },
-          "@" + author.username + " · " + timeAgo(post.createdAt),
+          "@" + author.username + " · ",
+          el("a", {
+            class: "post-time-link",
+            href: postHref(post.id, source || currentSource()),
+            title: "Open post",
+            "aria-label": "Open post",
+          }, timeAgo(post.createdAt)),
           postDiscussion
             ? el("a", { class: "post-discussion", href: discussionHref(postDiscussion), title: "Discussion: " + (postDiscussion.name || postDiscussion.handle), text: " · in " + (postDiscussion.name || postDiscussion.handle) })
             : null
@@ -2676,7 +2715,7 @@ function searchView(user) {
         const post = { id: comment.postId, userId: comment.userId };
         const node = commentItem(comment, post);
         box.append(el("div", { class: "search-comment" }, node,
-          el("a", { class: "link-btn", href: "#/post/" + encodeURIComponent(comment.postId), text: "Open post" })));
+          el("a", { class: "link-btn", href: postHref(comment.postId, "search"), text: "Open post" })));
       }
       data.comments = savedComments;
       data.commentLikes = savedLikes;
@@ -2807,8 +2846,7 @@ function notificationText(n) {
 
 function notificationHref(n) {
   if (n.postId) {
-    const base = "#/post/" + encodeURIComponent(n.postId);
-    return n.commentId ? base + "?c=" + encodeURIComponent(n.commentId) : base;
+    return postHref(n.postId, "notifications", n.commentId ? "c=" + encodeURIComponent(n.commentId) : "");
   }
   const actor = userById(n.actorId);
   return actor ? "#/u/" + encodeURIComponent(actor.username) : "#/notifications";
@@ -2982,7 +3020,7 @@ function rankPosts(posts, viewer) {
   return [...posts].sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
 }
 
-function postFeed(user, posts, query) {
+function postFeed(user, posts, query, source = "") {
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
     feed.append(
@@ -2994,7 +3032,7 @@ function postFeed(user, posts, query) {
     );
     return feed;
   }
-  for (const post of posts) feed.append(postCard(post, user));
+  for (const post of posts) feed.append(postCard(post, user, false, source));
   return feed;
 }
 
@@ -3061,7 +3099,7 @@ function homeView(user, globalOnly = false) {
   const paint = () => {
     const query = homeQuery.trim().toLowerCase();
     const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user).filter((post) => matchesQuery(post, query));
-    feed.replaceChildren(postFeed(user, posts, query));
+    feed.replaceChildren(postFeed(user, posts, query, globalOnly ? "global" : "home"));
   };
 
   wrap.append(
@@ -3084,15 +3122,41 @@ function homeView(user, globalOnly = false) {
   return wrap;
 }
 
-function postView(user, id) {
+/* The Back link at the top of the post page. It follows ?source=. */
+function backToSource(post, source) {
+  let info = postSourceInfo(source);
+  if (source === "discussion" && post.discussionId) {
+    const disc = discussionById(post.discussionId);
+    if (disc) info = { label: "Back to " + (disc.name || disc.handle), href: discussionHref(disc) };
+  }
+  if (source === "profile") {
+    const author = userById(post.userId);
+    if (author) info = { label: "Back to " + (author.name || author.username), href: "#/u/" + encodeURIComponent(author.username) };
+  }
+  if (!info) info = { label: "Back to Home", href: "#/home" };
+  return el(
+    "a",
+    {
+      class: "btn back-link",
+      href: info.href,
+      title: info.label,
+      "aria-label": info.label,
+    },
+    icon("arrowLeft"),
+    el("span", { text: info.label })
+  );
+}
+
+function postView(user, id, source = "") {
   const post = postById(id);
   if (!post) {
     setTimeout(() => { if (route().name === "post") reload(); }, 0);
     return notFound("This post is not here anymore.");
   }
   const wrap = el("div");
+  wrap.append(backToSource(post, source));
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Post" })));
-  wrap.append(postCard(post, user, true));
+  wrap.append(postCard(post, user, false));
   if (targetCommentId) {
     setTimeout(() => {
       const node = document.getElementById("comment-" + targetCommentId);
@@ -3148,7 +3212,7 @@ function discussionView(user, handle) {
     )
   );
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
-  wrap.append(postFeed(user, posts, ""));
+  wrap.append(postFeed(user, posts, "", "discussion"));
   return wrap;
 }
 
@@ -3293,7 +3357,7 @@ function profileView(viewer, username) {
   const paint = () => {
     const query = profileQuery.trim().toLowerCase();
     const shown = posts.filter((post) => matchesQuery(post, query));
-    feed.replaceChildren(postFeed(viewer, shown, query));
+    feed.replaceChildren(postFeed(viewer, shown, query, "profile"));
   };
 
   wrap.append(
@@ -4320,7 +4384,7 @@ function settingsView() {
         const targetText = report.kind === "post"
           ? (report.postCaption ? "\u201c" + report.postCaption + "\u201d" : "a post with no text")
           : (report.commentText ? "\u201c" + report.commentText + "\u201d" : report.commentGifUrl ? "a GIF comment" : "a comment");
-        const openHref = report.kind === "post" && report.postId ? "#/post/" + encodeURIComponent(report.postId) : null;
+        const openHref = report.kind === "post" && report.postId ? postHref(report.postId, "home") : null;
         list.append(
           el(
             "div",
@@ -5164,7 +5228,7 @@ function viewFor(user) {
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
   if (current.name === "search") return searchView(user);
-  if (current.name === "post") return postView(user, current.id);
+  if (current.name === "post") return postView(user, current.id, current.source || "");
   if (current.name === "profile") return profileView(user, current.username);
   if (current.name === "discussion") return discussionView(user, current.handle);
   if (current.name === "discussions") return discussionsView(user);
@@ -5238,7 +5302,7 @@ function recentRail(user, mode = "home") {
         box.append(
           el(
             "a",
-            { class: "rail-item rail-in", href: "#/post/" + encodeURIComponent(post.id) },
+            { class: "rail-item rail-in", href: postHref(post.id, "home") },
             author ? avatar(author, "sm") : null,
             el(
               "div",
