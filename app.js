@@ -3918,12 +3918,22 @@ function dmThreadView(user, otherId) {
     const words = body
       ? richTextEl("p", "dm-msg-text", body, message.senderId)
       : (message.gifUrl ? null : el("p", { class: "dm-msg-text", text: "This message cannot be shown." }));
+    const time = el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) });
+    /* A GIF alone looks like a comment GIF: just the picture and the time. */
+    if (message.gifUrl && !body.trim()) {
+      return el(
+        "div",
+        { class: "dm-msg dm-media" + (mine ? " mine" : "") },
+        el("img", { class: "dm-gif", src: message.gifUrl, alt: "GIF", loading: "lazy" }),
+        time
+      );
+    }
     return el(
       "div",
       { class: "dm-msg" + (mine ? " mine" : "") },
       message.gifUrl ? el("img", { class: "dm-gif", src: message.gifUrl, alt: "GIF", loading: "lazy" }) : null,
       words,
-      el("p", { class: "sub", title: fullDate(message.createdAt), text: timeAgo(message.createdAt) })
+      time
     );
   };
 
