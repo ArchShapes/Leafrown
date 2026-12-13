@@ -288,9 +288,10 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "15");
-  svg.setAttribute("height", "15");
-  return el("span", { class: "badge-icon", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "currentColor");
+  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
@@ -315,8 +316,8 @@ function isVerified(user) {
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
   const svg = icon("check");
-  svg.setAttribute("width", "15");
-  svg.setAttribute("height", "15");
+  svg.setAttribute("width", "10");
+  svg.setAttribute("height", "10");
   return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, svg);
 }
 
@@ -3113,9 +3114,17 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
         feed.insertBefore(postCard(post, user, false, source), sentinel);
       }
       if (page.nextCursor !== null && page.nextCursor !== undefined) st.cursor = page.nextCursor;
-      st.more = !!(page.nextCursor !== null && page.nextCursor !== undefined) || fresh.length > 0;
-      if (cursorBefore === st.cursor && fresh.length === 0) st.more = false;
-      if (!st.more && sentinel) sentinel.replaceWith(endOfFeed());
+      /* Keep going: if the server says there are more, or new posts
+         came in, stay ready. When nothing new comes, loop back to the
+         start so the feed never ends. */
+      st.more = true;
+      if (fresh.length === 0 && page.nextCursor === null) {
+        // restart from the top
+        st.cursor = st.shown.length ? st.shown[st.shown.length - 1].createdAt : null;
+      }
+      if (sentinel && !document.contains(sentinel)) {
+        feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
+      }
     } catch (err) {
       if (feedState === st) toast(err.message);
     } finally {
@@ -5892,7 +5901,7 @@ async function boot() {
   rememberNotifications();
   setInterval(() => {
     pollNotifications();
-  }, 45000);
+  }, 15000);
 }
 
 boot();

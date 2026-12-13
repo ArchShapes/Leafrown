@@ -2815,14 +2815,14 @@ textarea.field {
   min-width: 0;
   vertical-align: middle;
 }
-.badge-icon {
+.staff-badge {
   display: inline-flex;
   align-items: center;
   flex: none;
   color: var(--accent);
   line-height: 1;
 }
-.badge-icon .icon { width: 15px; height: 15px; flex: none; }
+.staff-badge .icon { width: 12px; height: 12px; flex: none; }
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-preview img { max-height: 240px; object-fit: contain; }
 .gif-row { display: flex; flex-direction: column; gap: 8px; }
@@ -3311,16 +3311,20 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   text-decoration: none;
 }
 
-/* The check badge on verified accounts. Same style as the staff shield:
-   no filled box, just an orange check. */
+/* The check badge on verified accounts: white check on orange. */
 .verified-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
-  color: var(--accent);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
   line-height: 1;
 }
-.verified-badge .icon { width: 15px; height: 15px; flex: none; stroke-width: 2.4; }
+.verified-badge .icon { width: 10px; height: 10px; flex: none; stroke-width: 2.6; }
 .brand-face { display: inline-flex; flex: none; }
 .brand-face .avatar { display: block; object-fit: cover; }
 

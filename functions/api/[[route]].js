@@ -784,7 +784,7 @@ async function postsPage(env, user, before, globalOnly) {
             allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
             COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
             created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
-       FROM posts ${clause}${before ? ` AND created_at < ?` : ""}
+       FROM posts ${clause}${before && !globalOnly ? " WHERE created_at < ?" : ""}${before && globalOnly ? " AND created_at < ?" : ""}
        ORDER BY created_at DESC LIMIT ?`
   ).bind(...(before ? [before, POST_PAGE_SIZE + 1] : [POST_PAGE_SIZE + 1])).all();
   const found = rows.results || [];
