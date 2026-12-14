@@ -1356,22 +1356,56 @@ async function signOut() {
 
 /* ---------- posts ---------- */
 
+/* A reaction paints at once. The server answer comes later.
+   This set stops a second tap while the first one is on its way. */
+const reactionPending = new Set();
+
+/* Writes a post reaction into the local data and repaints the buttons. */
+function applyPostReaction(postId, userId, liked, disliked, pop) {
+  data.likes = data.likes || {};
+  data.dislikes = data.dislikes || {};
+  setReaction(data.likes, postId, userId, liked);
+  setReaction(data.dislikes, postId, userId, disliked);
+  updatePostButtons(postId, !!pop);
+}
+
+/* The same for a comment. */
+function applyCommentReaction(commentId, userId, liked, disliked, pop) {
+  data.commentLikes = data.commentLikes || {};
+  data.commentDislikes = data.commentDislikes || {};
+  setCommentReaction(data.commentLikes, commentId, userId, liked);
+  setCommentReaction(data.commentDislikes, commentId, userId, disliked);
+  updateCommentButtons(commentId, pop);
+  if (activeComments) activeComments.paint();
+}
+
 async function toggleLike(postId) {
   const user = me();
   if (!user) return;
+  const key = "post:" + postId;
+  if (reactionPending.has(key)) return;
+  const likedBefore = ((data.likes || {})[postId] || []).includes(user.id);
+  const dislikedBefore = ((data.dislikes || {})[postId] || []).includes(user.id);
+  applyPostReaction(postId, user.id, !likedBefore, false, !likedBefore);
+  if (!likedBefore) {
+    popPostId = postId;
+    setTimeout(() => {
+      popPostId = null;
+      document.querySelectorAll(".post .act.pop").forEach((b) => b.classList.remove("pop"));
+    }, 420);
+  }
+  reactionPending.add(key);
   try {
     const result = await api("/posts/" + encodeURIComponent(postId) + "/like", { method: "POST" });
-    setReaction(data.likes, postId, user.id, !!result.on);
-    if (result.on) setReaction((data.dislikes = data.dislikes || {}), postId, user.id, false);
+    /* Use the server answer in case the guess was wrong. */
+    applyPostReaction(postId, user.id, !!result.on, false, false);
   } catch (err) {
+    /* Put the old state back. */
+    applyPostReaction(postId, user.id, likedBefore, dislikedBefore, false);
     toast(err.message);
-    return;
+  } finally {
+    reactionPending.delete(key);
   }
-  updatePostButtons(postId, true);
-  setTimeout(() => {
-    popPostId = null;
-    document.querySelectorAll(".post .act.pop").forEach((b) => b.classList.remove("pop"));
-  }, 420);
 }
 
 /* Like YouTube: only the number and the heart change. The post stays. */
@@ -1478,16 +1512,21 @@ function setReaction(map, postId, userId, on) {
 async function toggleDislike(postId) {
   const user = me();
   if (!user) return;
+  const key = "post:" + postId;
+  if (reactionPending.has(key)) return;
+  const likedBefore = ((data.likes || {})[postId] || []).includes(user.id);
+  const dislikedBefore = ((data.dislikes || {})[postId] || []).includes(user.id);
+  applyPostReaction(postId, user.id, false, !dislikedBefore, false);
+  reactionPending.add(key);
   try {
     const result = await api("/posts/" + encodeURIComponent(postId) + "/dislike", { method: "POST" });
-    data.dislikes = data.dislikes || {};
-    setReaction(data.dislikes, postId, user.id, !!result.on);
-    if (result.on) setReaction(data.likes, postId, user.id, false);
+    applyPostReaction(postId, user.id, false, !!result.on, false);
   } catch (err) {
+    applyPostReaction(postId, user.id, likedBefore, dislikedBefore, false);
     toast(err.message);
-    return;
+  } finally {
+    reactionPending.delete(key);
   }
-  updatePostButtons(postId, false);
 }
 
 /* Keeps one comment reaction list in line with the server answer. */
@@ -1502,48 +1541,55 @@ function setCommentReaction(map, commentId, userId, on) {
 async function toggleCommentLike(commentId) {
   const user = me();
   if (!user) return;
-  try {
-    const result = await api("/comments/" + encodeURIComponent(commentId) + "/like", { method: "POST" });
-    data.commentLikes = data.commentLikes || {};
-    data.commentDislikes = data.commentDislikes || {};
-    setCommentReaction(data.commentLikes, commentId, user.id, !!result.on);
-    if (result.on) setCommentReaction(data.commentDislikes, commentId, user.id, false);
-  } catch (err) {
-    toast(err.message);
-    return;
-  }
-  if (result && result.on) {
+  const key = "comment:" + commentId;
+  if (reactionPending.has(key)) return;
+  const likedBefore = ((data.commentLikes || {})[commentId] || []).includes(user.id);
+  const dislikedBefore = ((data.commentDislikes || {})[commentId] || []).includes(user.id);
+  applyCommentReaction(commentId, user.id, !likedBefore, false, !likedBefore);
+  if (!likedBefore) {
     popCommentId = commentId;
     setTimeout(() => {
       popCommentId = null;
     }, 420);
   }
-  updateCommentButtons(commentId, !!(result && result.on));
-  if (activeComments) activeComments.paint();
-  const gone2 = (data.comments || []).find((c) => c.id === commentId);
-  if (gone2 && route().name === "post") {
-    updateCommentButtons(commentId, !!(result && result.on));
-    updatePostButtons(gone2.postId, false);
+  reactionPending.add(key);
+  let on = !likedBefore;
+  try {
+    const result = await api("/comments/" + encodeURIComponent(commentId) + "/like", { method: "POST" });
+    on = !!result.on;
+    applyCommentReaction(commentId, user.id, on, false, false);
+  } catch (err) {
+    applyCommentReaction(commentId, user.id, likedBefore, dislikedBefore, false);
+    toast(err.message);
+    return;
+  } finally {
+    reactionPending.delete(key);
   }
+  const target = (data.comments || []).find((c) => c.id === commentId);
+  if (target && route().name === "post") updatePostButtons(target.postId, false);
 }
 
 async function toggleCommentDislike(commentId) {
   const user = me();
   if (!user) return;
+  const key = "comment:" + commentId;
+  if (reactionPending.has(key)) return;
+  const likedBefore = ((data.commentLikes || {})[commentId] || []).includes(user.id);
+  const dislikedBefore = ((data.commentDislikes || {})[commentId] || []).includes(user.id);
+  applyCommentReaction(commentId, user.id, false, !dislikedBefore, false);
+  reactionPending.add(key);
   try {
     const result = await api("/comments/" + encodeURIComponent(commentId) + "/dislike", { method: "POST" });
-    data.commentLikes = data.commentLikes || {};
-    data.commentDislikes = data.commentDislikes || {};
-    setCommentReaction(data.commentDislikes, commentId, user.id, !!result.on);
-    if (result.on) setCommentReaction(data.commentLikes, commentId, user.id, false);
+    applyCommentReaction(commentId, user.id, false, !!result.on, false);
   } catch (err) {
+    applyCommentReaction(commentId, user.id, likedBefore, dislikedBefore, false);
     toast(err.message);
     return;
+  } finally {
+    reactionPending.delete(key);
   }
-  updateCommentButtons(commentId, false);
-  if (activeComments) activeComments.paint();
-  const gone = (data.comments || []).find((c) => c.id === commentId);
-  if (gone && route().name === "post") updatePostButtons(gone.postId, false);
+  const target = (data.comments || []).find((c) => c.id === commentId);
+  if (target && route().name === "post") updatePostButtons(target.postId, false);
 }
 
 async function togglePinComment(commentId) {
