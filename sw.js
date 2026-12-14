@@ -1,5 +1,5 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1407";
+const CACHE = "leafrown-shell-v1408";
 const SHELL = [
   "/",
   "/index.html",
@@ -53,6 +53,21 @@ self.addEventListener("fetch", (event) => {
           return res;
         });
       })
+    );
+    return;
+  }
+
+  const APP_PATHS = ["/", "/global", "/discussions", "/home", "/create", "/feedback", "/settings", "/notifications", "/search", "/friends", "/reset-password", "/dms"];
+  const isAppPath = APP_PATHS.includes(url.pathname) || url.pathname.startsWith("/dm/") || url.pathname.startsWith("/u/") || url.pathname.startsWith("/discussion/");
+  if (isAppPath && request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
+          return res;
+        })
+        .catch(() => caches.match("/index.html"))
     );
     return;
   }

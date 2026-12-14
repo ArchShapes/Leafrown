@@ -249,7 +249,7 @@ function discussionLogo(disc, extraClass = "") {
 
 function discussionHref(discOrHandle) {
   const handle = typeof discOrHandle === "string" ? discOrHandle : (discOrHandle && discOrHandle.handle) || "";
-  return "#/discussion/" + encodeURIComponent(handle.toLowerCase());
+  return "/discussion/" + encodeURIComponent(handle.toLowerCase());
 }
 
 /* Click an image to zoom it in. Double-click zooms in and out smoothly.
@@ -886,7 +886,7 @@ function setPublishProgress(pct) {
         finishPublishProgress(false);
         toast(err.message || "That post could not be sent.");
       });
-    go("#/u/" + encodeURIComponent((data.user || {}).username || ""));
+    go("/u/" + encodeURIComponent((data.user || {}).username || ""));
   }
 
   function publishBar() {
@@ -904,8 +904,33 @@ function setPublishProgress(pct) {
   }
 
   function go(href) {
-  if (location.hash === href) render();
-  else location.hash = href;
+  if (location.pathname + location.search === href) render();
+  else {
+    history.pushState(null, "", href);
+    onPathChange();
+  }
+}
+
+function currentPath() {
+  return location.pathname + location.search;
+}
+
+/* Old #/ links still work: they open the clean page. */
+function pathFromHash() {
+  if (!location.hash || location.hash === "#") return "";
+  const raw = location.hash.replace(/^#\/?/, "");
+  return raw ? "/" + raw : "";
+}
+
+function onPathChange() {
+  if (me()) editingProfile = false;
+  render();
+  const current = route();
+  if (current.name === "post") {
+    reload();
+    return;
+  }
+  window.scrollTo({ top: 0 });
 }
 
 /* Shows a loading circle inside a button while its work runs. */
@@ -1074,7 +1099,8 @@ function setFontPref(pref) {
 /* ---------- routing ---------- */
 
 function route() {
-  const raw = location.hash.replace(/^#\/?/, "");
+  const clean = location.pathname.replace(/^\//, "");
+  const raw = clean && !["index.html", "200.html"].includes(clean) ? clean + location.search : location.hash.replace(/^#\/?/, "");
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
   targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
@@ -1340,7 +1366,7 @@ function authView() {
             el("button", {
               type: "button",
               text: "Forgot your password?",
-              onclick: () => { go("#/reset-password"); render(); },
+              onclick: () => { go("/reset-password"); render(); },
             })
           )
         : null,
@@ -1409,7 +1435,7 @@ function resetPasswordView() {
     } catch (e) { resetCaptcha(); return fail(e.message); }
     authError = "";
     toast("Password changed. You are signed in.");
-    go("#/home");
+    go("/");
     render();
   });
   return el("div", { class: "auth" },
@@ -1418,7 +1444,7 @@ function resetPasswordView() {
       el("p", { class: "auth-sub", text: "Restore your password." }),
       msg, form,
       el("p", { class: "switch" }, "Remembered it? ",
-        el("button", { type: "button", text: "Sign in", onclick: () => { authMode = "in"; go("#/home"); render(); } }))));
+        el("button", { type: "button", text: "Sign in", onclick: () => { authMode = "in"; go("/"); render(); } }))));
 }
 
 async function submitAuth(form, isIn) {
@@ -1473,7 +1499,7 @@ async function submitAuth(form, isIn) {
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
-  go(isIn && location.hash.startsWith("#/post/") ? location.hash : "#/home");
+  go(isIn && (location.pathname.startsWith("/post/") || location.hash.startsWith("#/post/")) ? currentPath() || pathFromHash() : "/home");
   render();
 }
 
@@ -1488,7 +1514,7 @@ async function signOut() {
   authError = "";
   editingProfile = false;
   if (activeComments) activeComments.close();
-  go("#/home");
+  go("/");
   render();
 }
 
@@ -1858,7 +1884,7 @@ async function startEditPost(post) {
   if (!canEditPost(post, user)) return;
   editLoadKey = "";
   editLoadError = "";
-  go("#/create?edit=" + encodeURIComponent(post.id));
+  go("/create?edit=" + encodeURIComponent(post.id));
 }
 
 async function deletePost(postId) {
@@ -1881,7 +1907,7 @@ async function deletePost(postId) {
   toast("Post deleted.");
 
   if (route().name === "post") {
-    go("#/home");
+    go("/");
     await reload();
     return;
   }
@@ -1921,7 +1947,7 @@ function currentSource() {
 }
 
 function postHref(postId, source, extra = "") {
-  const base = "#/post/" + encodeURIComponent(postId);
+  const base = "/post/" + encodeURIComponent(postId);
   const params = [];
   if (source) params.push("source=" + encodeURIComponent(source));
   if (extra) params.push(extra);
@@ -1932,15 +1958,15 @@ function postHref(postId, source, extra = "") {
    known go back to Home. */
 function postSourceInfo(source) {
   const known = {
-    home: { label: "Back to Home", href: "#/home" },
-    global: { label: "Back to Global posts", href: "#/global" },
-    discussions: { label: "Back to Discussions", href: "#/discussions" },
+    home: { label: "Back to Home", href: "/" },
+    global: { label: "Back to Global posts", href: "/global" },
+    discussions: { label: "Back to Discussions", href: "/discussions" },
     discussion: null,
     profile: null,
-    create: { label: "Back to Create", href: "#/create" },
-    notifications: { label: "Back to Notifications", href: "#/notifications" },
-    search: { label: "Back to Search", href: "#/search" },
-    link: { label: "Back to Home", href: "#/home" },
+    create: { label: "Back to Create", href: "/create" },
+    notifications: { label: "Back to Notifications", href: "/notifications" },
+    search: { label: "Back to Search", href: "/search" },
+    link: { label: "Back to Home", href: "/" },
   };
   if (source === "discussions") return known.discussions;
   if (known[source]) return known[source];
@@ -2261,8 +2287,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
 
   const card = el("article", { class: "post" + (brand ? " post-brand" : "") + (post.createdAt && post.createdAt >= pageLoadedAt - 2000 ? " new-post-in" : ""), "data-post-id": post.id });
 
-  const headFace = el("a", { href: "#/u/" + encodeURIComponent(author.username), "aria-label": author.username, title: author.username }, avatar(author));
-  const headName = el("a", { class: "who", href: "#/u/" + encodeURIComponent(author.username), text: author.name || author.username });
+  const headFace = el("a", { href: "/u/" + encodeURIComponent(author.username), "aria-label": author.username, title: author.username }, avatar(author));
+  const headName = el("a", { class: "who", href: "/u/" + encodeURIComponent(author.username), text: author.name || author.username });
 
   card.append(
     el(
@@ -2775,7 +2801,7 @@ function toggleLeafrownMode() {
 function commentItem(comment, post) {
   const commenter = userById(comment.userId);
   const viewer = me();
-  const href = commenter ? "#/u/" + encodeURIComponent(commenter.username) : "#/home";
+  const href = commenter ? "/u/" + encodeURIComponent(commenter.username) : "/home";
   const name = commenter ? commenter.name || commenter.username : "Someone";
   const mayDelete =
     !!viewer && (comment.userId === viewer.id || (post && post.userId === viewer.id) || viewer.staff);
@@ -3106,7 +3132,7 @@ function discussionRow(disc) {
 function searchView(user) {
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Search" })));
-  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  const params = new URLSearchParams(location.search || location.hash.split("?")[1] || "");
   let current = params.get("q") || "";
 
   const input = el("input", {
@@ -3126,7 +3152,7 @@ function searchView(user) {
     const q = input.value.trim();
     current = q;
     const urlQuery = q ? "?q=" + encodeURIComponent(q) : "";
-    if (location.hash !== "#/search" + urlQuery) history.replaceState(null, "", "#/search" + urlQuery);
+    if (currentPath() !== "/search" + urlQuery) history.replaceState(null, "", "/search" + urlQuery);
     if (q.length < 2) {
       paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
       return;
@@ -3325,7 +3351,7 @@ function notificationHref(n) {
     return postHref(n.postId, "notifications", n.commentId ? "c=" + encodeURIComponent(n.commentId) : "");
   }
   const actor = userById(n.actorId);
-  return actor ? "#/u/" + encodeURIComponent(actor.username) : "#/notifications";
+  return actor ? "/u/" + encodeURIComponent(actor.username) : "/notifications";
 }
 
 let feedbackDraft = { text: "", image: null };
@@ -3344,7 +3370,7 @@ function desktopNotification(notification) {
     });
     note.onclick = () => {
       window.focus();
-      location.hash = notificationHref(notification);
+      go(notificationHref(notification));
       note.close();
     };
   } catch (err) {
@@ -3375,7 +3401,7 @@ async function pollNotifications() {
   }
   if (!me()) return;
   checkNewNotifications();
-  const link = document.querySelector('.navlink[href="#/notifications"]');
+  const link = document.querySelector('.navlink[href="/notifications"]');
   if (!link) return;
   const count = unreadCount();
   let badge = link.querySelector(".nav-badge");
@@ -3408,7 +3434,7 @@ function searchField(placeholder, value, onInput, enterHint) {
 }
 
 function personRow(user, actions) {
-  const href = "#/u/" + encodeURIComponent(user.username);
+  const href = "/u/" + encodeURIComponent(user.username);
   const viewer = data.user;
   const ban = banButtons(user, viewer);
   const all = [...(actions || []), ...(ban ? [ban] : [])];
@@ -3759,7 +3785,7 @@ function notificationNudge(user) {
 function feedTabs(active) {
   const tab = (href, label, name) =>
     el("a", { class: "btn feed-tab" + (active === name ? " primary" : ""), href, title: label, "aria-label": label, "aria-current": active === name ? "page" : null }, el("span", { text: label }));
-  return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/home", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
+  return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("/", "Home", "home"), tab("/global", "Global posts", "global"), tab("/discussions", "Discussions", "discussions"));
 }
 
 function homeView(user, globalOnly = false) {
@@ -3777,7 +3803,7 @@ function homeView(user, globalOnly = false) {
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(homeQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("/search?q=" + encodeURIComponent(homeQuery.trim())); } },
       searchField("Search posts, people and comments", homeQuery, (event) => {
         homeQuery = event.currentTarget.value;
         paint();
@@ -3786,7 +3812,7 @@ function homeView(user, globalOnly = false) {
   wrap.append(
     el(
       "a",
-      { class: "card composer", href: "#/create" },
+      { class: "card composer", href: "/create" },
       avatar(user),
       el("span", { class: "composer-hint", text: "Share something…" })
     )
@@ -3805,9 +3831,9 @@ function backToSource(post, source) {
   }
   if (source === "profile") {
     const author = userById(post.userId);
-    if (author) info = { label: "Back to " + (author.name || author.username), href: "#/u/" + encodeURIComponent(author.username) };
+    if (author) info = { label: "Back to " + (author.name || author.username), href: "/u/" + encodeURIComponent(author.username) };
   }
-  if (!info) info = { label: "Back to Home", href: "#/home" };
+  if (!info) info = { label: "Back to Home", href: "/" };
   return el(
     "a",
     {
@@ -3870,7 +3896,7 @@ async function deleteDiscussion(disc) {
   editingDiscussion = null;
   toast("Discussion deleted.");
   await reload();
-  go("#/discussions");
+  go("/discussions");
 }
 
 function discussionView(user, handle) {
@@ -3905,14 +3931,14 @@ function discussionView(user, handle) {
           : null,
         el("div", { class: "profile-stats", text: stats }),
         owner
-          ? el("p", { class: "discussion-owner" }, "Made by ", el("a", { class: "name-line-link", href: "#/u/" + encodeURIComponent(owner.username), text: "@" + owner.username }))
+          ? el("p", { class: "discussion-owner" }, "Made by ", el("a", { class: "name-line-link", href: "/u/" + encodeURIComponent(owner.username), text: "@" + owner.username }))
           : null,
         el(
           "div",
           { class: "profile-actions" },
           el("a", {
             class: "btn primary",
-            href: "#/create?discussion=" + encodeURIComponent(disc.handle),
+            href: "/create?discussion=" + encodeURIComponent(disc.handle),
             title: "Post in this discussion",
             "aria-label": "Post in " + (disc.name || disc.handle),
           }, icon("plus"), el("span", { text: "Post here" })),
@@ -4131,7 +4157,7 @@ function discussionsView(user) {
       el("h1", { text: "Discussions" }),
       el("a", {
         class: "btn primary",
-        href: "#/create",
+        href: "/create",
         title: "Make a new discussion",
         "aria-label": "Make a new discussion",
         onclick: () => { createView._choice = "discussion"; createView._discStep = 1; },
@@ -4187,7 +4213,7 @@ function profileView(viewer, username) {
         ),
         el(
           "a",
-          { class: "btn icon-only", href: "#/friends", title: "People", "aria-label": "People" },
+          { class: "btn icon-only", href: "/friends", title: "People", "aria-label": "People" },
           icon("users")
         ),
         el(
@@ -4271,7 +4297,7 @@ function profileView(viewer, username) {
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(profileQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("/search?q=" + encodeURIComponent(profileQuery.trim())); } },
       searchField("Search this profile", profileQuery, (event) => {
         profileQuery = event.currentTarget.value;
         paint();
@@ -4458,7 +4484,7 @@ function editProfileForm(user) {
     toast("Profile saved.");
     await reload();
     if (result?.user && result.user.username !== user.username) {
-      go("#/u/" + encodeURIComponent(result.user.username));
+      go("/u/" + encodeURIComponent(result.user.username));
     }
   });
 
@@ -4478,7 +4504,7 @@ function createEditView(user, postId) {
     wrap.append(
       el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
       el("div", { class: "empty" }, el("p", { text: editLoadError || "This post could not be opened." })),
-      el("p", { class: "muted" }, el("a", { class: "link-btn", href: "#/home", text: "Back to home" }))
+      el("p", { class: "muted" }, el("a", { class: "link-btn", href: "/", text: "Back to home" }))
     );
     return wrap;
   }
@@ -4503,7 +4529,7 @@ function createEditView(user, postId) {
         }
         await loadDraftForEdit(post);
         // If the person left this edit link while it loaded, stop here.
-        if (!location.hash.includes("edit=" + encodeURIComponent(postId))) return;
+        if (!currentPath().includes("edit=" + encodeURIComponent(postId))) return;
         editLoadKey = key + "|done";
         render();
       } catch (err) {
@@ -4693,7 +4719,7 @@ function createView(user, forDiscussion = null, options = {}) {
           createView._discStep = 1;
           createView._discDraft = { name: "", handle: "", description: "", tags: "", logo: null, skipped: false };
           await reload();
-          location.hash = discussionHref({ handle: result.handle || handle });
+          go(discussionHref({ handle: result.handle || handle }));
           render();
         });
       },
@@ -4998,7 +5024,7 @@ function createView(user, forDiscussion = null, options = {}) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
+      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "/", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
       submit
     )
   );
@@ -5050,11 +5076,11 @@ function createView(user, forDiscussion = null, options = {}) {
           editingPostId = null;
           editLoadKey = "";
           editLoadError = "";
-          if (location.hash.includes("edit=")) history.replaceState(null, "", "#/create");
+          if (currentPath().includes("edit=")) history.replaceState(null, "", "/create");
           draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
-          go("#/home");
+          go("/");
         } catch (err) {
           toast(err.message || "That post could not be saved.");
         }
@@ -5411,9 +5437,9 @@ function settingsView() {
               "div",
               { class: "report-main" },
               el("p", { class: "alert-text" },
-                reporter ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(reporter.username), text: reporter.name }) : "Someone",
+                reporter ? el("a", { class: "alert-name", href: "/u/" + encodeURIComponent(reporter.username), text: reporter.name }) : "Someone",
                 " reported ",
-                targetUser ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(targetUser.username), text: targetUser.name }) : "someone",
+                targetUser ? el("a", { class: "alert-name", href: "/u/" + encodeURIComponent(targetUser.username), text: targetUser.name }) : "someone",
                 "'s " + report.kind + ": " + targetText
               ),
               el("div", { class: "sub", text: timeAgo(report.createdAt) }),
@@ -5469,7 +5495,7 @@ function settingsView() {
       data = { ...EMPTY_DATA };
       authMode = "in"; authError = ""; editingProfile = false;
       if (activeComments) activeComments.close();
-      go("#/home"); render();
+      go("/"); render();
       toast("Account deleted.");
     });
     deleteCard.append(delBtn);
@@ -5502,7 +5528,7 @@ function feedbackView(user) {
           el(
             "p",
             { class: "alert-text" },
-            author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
+            author ? el("a", { class: "alert-name", href: "/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
             " wrote:"
           ),
           item.text ? richTextEl("p", "feedback-text", item.text, item.id) : null,
@@ -5567,7 +5593,7 @@ function dmView(user) {
   const messageButton = (person) =>
     el("a", {
       class: "btn small icon-only",
-      href: "#/dm/" + encodeURIComponent(person.id),
+      href: "/dm/" + encodeURIComponent(person.id),
       title: "Message " + person.name,
       "aria-label": "Message " + person.name,
     }, icon("mail"));
@@ -5635,13 +5661,13 @@ function dmView(user) {
               el(
                 "div",
                 { class: "person-main" },
-                el("span", { class: "name-line" }, el("a", { class: "person-name", href: "#/dm/" + encodeURIComponent(item.otherId), text: name }), item.unread ? el("span", { class: "tag", text: item.unread + " new" }) : null),
+                el("span", { class: "name-line" }, el("a", { class: "person-name", href: "/dm/" + encodeURIComponent(item.otherId), text: name }), item.unread ? el("span", { class: "tag", text: item.unread + " new" }) : null),
                 el("div", { class: "sub", text: dmSnippet(item, user) }),
                 el("div", { class: "sub", text: (sub ? sub + " · " : "") + timeAgo(item.lastAt) })
               ),
               el("a", {
                 class: "btn small icon-only",
-                href: "#/dm/" + encodeURIComponent(item.otherId),
+                href: "/dm/" + encodeURIComponent(item.otherId),
                 title: "Open chat with " + name,
                 "aria-label": "Open chat with " + name,
               }, icon("mail"))
@@ -5680,7 +5706,7 @@ window.addEventListener("resize", fitDmThread);
 
 function dmThreadView(user, otherId) {
   const wrap = el("div");
-  wrap.append(el("a", { class: "back", href: "#/dms", text: "← All chats" }));
+  wrap.append(el("a", { class: "back", href: "/dms", text: "← All chats" }));
   const box = el("div", { class: "dm-thread" });
   wrap.append(box);
   box.append(dmLoading("Loading chat"));
@@ -5839,7 +5865,7 @@ function rememberDmSeen(otherId) {
 }
 
 function updateDmBadge() {
-  const link = document.querySelector('.navlink[href="#/dms"]');
+  const link = document.querySelector('.navlink[href="/dms"]');
   if (!link) return;
   let badge = link.querySelector(".nav-badge");
   if (!dmUnreadCache) {
@@ -5867,7 +5893,7 @@ function dmPopup(item) {
     });
     note.onclick = () => {
       window.focus();
-      location.hash = "#/dm/" + encodeURIComponent(item.otherId);
+      go("/dm/" + encodeURIComponent(item.otherId));
       note.close();
     };
   } catch (err) {
@@ -6030,7 +6056,7 @@ function notFound(message) {
   return el(
     "div",
     {},
-    el("a", { class: "back", href: "#/home", text: "← Back to home" }),
+    el("a", { class: "back", href: "/", text: "← Back to home" }),
     el("div", { class: "empty" }, el("p", { text: message }))
   );
 }
@@ -6068,32 +6094,32 @@ function tickerPosts() {
 function sidebar(user) {
   const current = route();
   const items = [
-    { href: "#/home", label: "Home", name: "home", active: current.name === "home" },
-    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
-    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
-    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
-    { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
+    { href: "/", label: "Home", name: "home", active: current.name === "home" },
+    { href: "/create", label: "Create", name: "plus", active: current.name === "create" },
+    { href: "/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
+    { href: "/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
+    { href: "/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
     {
-      href: "#/notifications",
+      href: "/notifications",
       label: "Notifications",
       name: "bell",
       active: current.name === "notifications",
       badge: unreadCount(),
     },
     {
-      href: "#/u/" + encodeURIComponent(user.username),
+      href: "/u/" + encodeURIComponent(user.username),
       label: "Profile",
       name: "user",
       active:
         current.name === "profile" &&
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
-    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" },
+    { href: "/settings", label: "Settings", name: "gear", active: current.name === "settings" },
   ];
 
   if (user.staff) {
     items.push({
-      href: "#/feedback",
+      href: "/feedback",
       label: "Feedback",
       name: "comment",
       active: current.name === "feedback",
@@ -6110,8 +6136,8 @@ function sidebar(user) {
           class:
             "navlink" +
             (item.active ? " active" : "") +
-            (item.href === "#/create" ? " nav-create" : "") +
-            (item.href === "#/notifications" ? " nav-notifications" : "") +
+            (item.href === "/create" ? " nav-create" : "") +
+            (item.href === "/notifications" ? " nav-notifications" : "") +
             (item.cls ? " " + item.cls : ""),
           "aria-label": item.label,
           title: item.label,
@@ -6126,14 +6152,14 @@ function sidebar(user) {
   return el(
     "aside",
     { class: "side" + (user.staff ? " side-staff" : "") },
-    el("a", { class: "brand", href: "#/home", text: "Leafrown" }),
+    el("a", { class: "brand", href: "/", text: "Leafrown" }),
     nav,
     el(
       "div",
       { class: "side-foot" },
       el(
         "a",
-        { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
+        { class: "me-row", href: "/u/" + encodeURIComponent(user.username) },
         avatar(user, "sm"),
         el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
       ),
@@ -6280,7 +6306,7 @@ const app = document.getElementById("app");
 function viewFor(user) {
   const current = route();
   if (current.name === "create") {
-    const q = new URLSearchParams(location.hash.split("?")[1] || "");
+    const q = new URLSearchParams(location.search || location.hash.split("?")[1] || "");
     const editId = q.get("edit") || "";
     if (editId) return createEditView(user, editId);
     const discussHandle = q.get("discussion") || "";
@@ -6448,15 +6474,11 @@ function render() {
 
 document.addEventListener("paste", pasteImage);
 
+window.addEventListener("popstate", onPathChange);
 window.addEventListener("hashchange", () => {
-  if (me()) editingProfile = false;
-  render();
-  const current = route();
-  if (current.name === "post") {
-    reload();
-    return;
-  }
-  window.scrollTo({ top: 0 });
+  const clean = pathFromHash();
+  if (clean && clean !== currentPath()) history.replaceState(null, "", clean);
+  onPathChange();
 });
 
 /* A short fingerprint of the state. A quiet refresh paints again only when
