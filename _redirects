@@ -1,16 +1,2 @@
 /post/*           /200.html  200
-/discussion/*     /200.html  200
-/global           /200.html  200
-/discussions      /200.html  200
-/home             /200.html  200
-/create           /200.html  200
-/feedback         /200.html  200
-/settings         /200.html  200
-/notifications    /200.html  200
-/search           /200.html  200
-/friends          /200.html  200
-/reset-password   /200.html  200
-/dms              /200.html  200
-/dm/*             /200.html  200
-/u/*              /200.html  200
 /*                /404.html  404
