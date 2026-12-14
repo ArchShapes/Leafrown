@@ -288,8 +288,8 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "14");
-  svg.setAttribute("height", "14");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
   svg.setAttribute("fill", "currentColor");
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
@@ -879,6 +879,7 @@ function route() {
   targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
   if (name === "create") return { name: "create" };
   if (name === "settings") return { name: "settings" };
+  if (name === "reset-password") return { name: "reset-password" };
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
@@ -1096,6 +1097,27 @@ function authView() {
     );
   }
 
+  if (!isIn) {
+    form.append(
+      el(
+        "div",
+        {},
+        el("label", { class: "label", for: "auth-email", text: "Email (optional, for password reset)" }),
+        el("input", {
+          class: "field",
+          id: "auth-email",
+          name: "email",
+          type: "email",
+          autocomplete: "email",
+          autocapitalize: "none",
+          spellcheck: "false",
+          placeholder: "you@example.com",
+          maxlength: "120",
+        })
+      )
+    );
+  }
+
   form.append(
     el(
       "div",
@@ -1131,6 +1153,17 @@ function authView() {
         text: isIn ? "Sign in to share posts with people." : "Make an account to post text and images.",
       }),
       form,
+      isIn
+        ? el(
+            "p",
+            { class: "switch" },
+            el("button", {
+              type: "button",
+              text: "Forgot your password?",
+              onclick: () => { go("#/reset-password"); render(); },
+            })
+          )
+        : null,
       el(
         "p",
         { class: "switch" },
@@ -1148,6 +1181,64 @@ function authView() {
       )
     )
   );
+}
+
+function resetPasswordView() {
+  const form = el("form", { class: "form", novalidate: true });
+  const msg = el("p", { class: "notice", text: "Type your username. We will email a 6-digit code to the email on your account. Then use the code here to set a new password." });
+  const err = el("p", { class: "err", role: "alert", hidden: true });
+  const ok = el("p", { class: "notice", hidden: true });
+  const fail = (m) => { err.textContent = m; err.hidden = !m; ok.hidden = true; };
+  form.append(
+    el("div", {}, el("label", { class: "label", for: "reset-username", text: "Username" }),
+      el("input", { class: "field", id: "reset-username", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false", placeholder: "yourname", maxlength: "20" })),
+    el("div", {}, el("label", { class: "label", for: "reset-code", text: "6-digit code from email" }),
+      el("input", { class: "field", id: "reset-code", name: "code", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123456", maxlength: "6" })),
+    el("div", {}, el("label", { class: "label", for: "reset-password", text: "New password" }),
+      el("input", { class: "field", id: "reset-password", name: "password", type: "password", autocomplete: "new-password", placeholder: "At least 6 characters" })),
+    captchaBox(),
+    err, ok,
+    el("button", { class: "btn", type: "button", id: "reset-send", text: "Email me a code" }),
+    el("button", { class: "btn primary block", type: "submit", text: "Set new password" })
+  );
+  mountCaptcha(form.querySelector(".captcha-box"));
+  form.querySelector("#reset-send").addEventListener("click", async () => {
+    const username = form.elements.username.value.trim().toLowerCase();
+    if (!username) return fail("Type your username.");
+    if (captchaKey && !captchaToken) { const passed = await runCaptcha(form.querySelector(".captcha-box")); if (!passed) return fail("Finish the captcha first, then try again."); }
+    try {
+      await api("/password/forgot", { method: "POST", body: { username, cfToken: captchaToken } });
+    } catch (e) { resetCaptcha(); return fail(e.message); }
+    resetCaptcha();
+    err.hidden = true;
+    ok.textContent = "If that account has an email, a code is on its way. Check your inbox.";
+    ok.hidden = false;
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = form.elements.username.value.trim().toLowerCase();
+    const code = form.elements.code.value.trim();
+    const password = form.elements.password.value;
+    if (!username) return fail("Type your username.");
+    if (!/^\d{6}$/.test(code)) return fail("Type the 6-digit code from the email.");
+    if (password.length < 6) return fail("Use a password with at least 6 characters.");
+    if (captchaKey && !captchaToken) { const passed = await runCaptcha(form.querySelector(".captcha-box")); if (!passed) return fail("Finish the captcha first, then try again."); }
+    try {
+      await api("/password/reset", { method: "POST", body: { username, code, password, cfToken: captchaToken } });
+      await refresh();
+    } catch (e) { resetCaptcha(); return fail(e.message); }
+    authError = "";
+    toast("Password changed. You are signed in.");
+    go("#/home");
+    render();
+  });
+  return el("div", { class: "auth" },
+    el("div", { class: "auth-card" },
+      el("h1", { class: "auth-brand", text: "Leafrown" }),
+      el("p", { class: "auth-sub", text: "Restore your password." }),
+      msg, form,
+      el("p", { class: "switch" }, "Remembered it? ",
+        el("button", { type: "button", text: "Sign in", onclick: () => { authMode = "in"; go("#/home"); render(); } }))));
 }
 
 async function submitAuth(form, isIn) {
@@ -1184,6 +1275,7 @@ async function submitAuth(form, isIn) {
   }
 
   const body = { username, password, name, cfToken: captchaToken };
+  if (!isIn && form.elements.email) body.email = form.elements.email.value.trim();
   if (!isIn) {
     body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
     body.startedMs = signupStartedAt;
@@ -4787,6 +4879,70 @@ function settingsView() {
     }
     wrap.append(bannedCard);
   }
+
+  const viewer = me();
+  if (viewer) {
+    const myRow = (data.users || []).find((u) => u.id === viewer.id);
+    const securityCard = el("div", { class: "card set-card" });
+    securityCard.append(el("h2", { class: "section-title", text: "Account security" }));
+    securityCard.append(el("p", { class: "notice", text: "Use an email so you can restore your password if you lose it." }));
+
+    const emailInput = el("input", { class: "field", type: "email", autocomplete: "email", autocapitalize: "none", spellcheck: "false", placeholder: "you@example.com", maxlength: "120", "aria-label": "Recovery email", value: (myRow && myRow.email) || "" });
+    const emailPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password for email change" });
+    const saveEmailBtn = el("button", { class: "btn primary", type: "button", text: "Save email" });
+    saveEmailBtn.addEventListener("click", async () => {
+      try {
+        const r = await api("/me/email", { method: "POST", body: { email: emailInput.value.trim(), password: emailPass.value } });
+        if (myRow) myRow.email = r.email || "";
+        toast(r.email ? "Email saved." : "Email removed.");
+      } catch (e) { toast(e.message); }
+    });
+    securityCard.append(
+      el("div", { class: "field-row" }, el("label", { class: "label", text: "Recovery email" }), emailInput),
+      el("div", { class: "field-row" }, el("label", { class: "label", text: "Password" }), emailPass),
+      el("div", { class: "modal-actions" }, saveEmailBtn)
+    );
+
+    const curPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Current password", "aria-label": "Current password" });
+    const newPass = el("input", { class: "field", type: "password", autocomplete: "new-password", placeholder: "New password", "aria-label": "New password" });
+    const changeBtn = el("button", { class: "btn primary", type: "button", text: "Change password" });
+    changeBtn.addEventListener("click", async () => {
+      if (newPass.value.length < 6) { toast("Use a password with at least 6 characters."); return; }
+      try {
+        await api("/me/password", { method: "POST", body: { currentPassword: curPass.value, newPassword: newPass.value } });
+        curPass.value = ""; newPass.value = "";
+        toast("Password changed.");
+      } catch (e) { toast(e.message); }
+    });
+    securityCard.append(
+      el("div", { class: "field-row" }, el("label", { class: "label", text: "Change password" }), curPass),
+      el("div", { class: "field-row" }, newPass),
+      el("div", { class: "modal-actions" }, changeBtn)
+    );
+
+    if (!viewer.staff) {
+      const delPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password to delete account" });
+      const delBtn = el("button", { class: "btn danger", type: "button", text: "Delete my account" });
+      delBtn.addEventListener("click", async () => {
+        if (!delPass.value) { toast("Type your password first."); return; }
+        const yes = await confirmDialog({ title: "Delete your account?", body: "This deletes your account, posts, comments and profile for good. It cannot be undone.", confirmText: "Delete account", cancelText: "Keep my account" });
+        if (!yes) return;
+        try {
+          await api("/me/delete", { method: "POST", body: { password: delPass.value } });
+        } catch (e) { toast(e.message); return; }
+        data = { ...EMPTY_DATA };
+        authMode = "in"; authError = ""; editingProfile = false;
+        if (activeComments) activeComments.close();
+        go("#/home"); render();
+        toast("Account deleted.");
+      });
+      securityCard.append(el("h3", { class: "section-title", text: "Delete account" }));
+      securityCard.append(el("p", { class: "notice", text: "This cannot be undone. Your posts, comments and profile will be deleted." }));
+      securityCard.append(el("div", { class: "field-row" }, el("label", { class: "label", text: "Password to delete" }), delPass));
+      securityCard.append(el("div", { class: "modal-actions" }, delBtn));
+    }
+    wrap.append(securityCard);
+  }
   return wrap;
 }
 
@@ -5592,6 +5748,7 @@ function viewFor(user) {
     return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
   }
   if (current.name === "settings") return settingsView();
+  if (current.name === "reset-password") return resetPasswordView();
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");

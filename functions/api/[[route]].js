@@ -709,6 +709,34 @@ async function checkPassword(password, stored) {
   return diff === 0;
 }
 
+function cleanEmail(value) {
+  const e = String(value || "").trim().toLowerCase();
+  if (!e || e.length > 120) return "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return "";
+  return e;
+}
+
+async function sendResetEmail(env, to, code) {
+  const key = env.RESEND_API_KEY;
+  if (!key) return false;
+  const from = env.MAIL_FROM || "Leafrown <noreply@leafrown.pages.dev>";
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({
+        from, to: [to],
+        subject: "Your Leafrown password code",
+        text: "Your Leafrown password code is " + code + ".\n\nIt is good for 15 minutes. If you did not ask for this, ignore this email.",
+      }),
+    });
+    return r.ok;
+  } catch (err) {
+    console.error("reset email failed", err && err.message);
+    return false;
+  }
+}
+
 async function sha256Hex(text) {
   return toHex(await crypto.subtle.digest("SHA-256", textEncoder.encode(text)));
 }
@@ -737,6 +765,11 @@ const RATE_LIMITS = [
   { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/signin", method: "POST", limit: 20, windowMs: 10 * 60 * 1000 },
+  { prefix: "/password/forgot", method: "POST", limit: 5, windowMs: 60 * 60 * 1000 },
+  { prefix: "/password/reset", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
+  { prefix: "/me/password", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
+  { prefix: "/me/email", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
+  { prefix: "/me/delete", method: "POST", limit: 5, windowMs: 60 * 60 * 1000 },
   { prefix: "/posts/page", method: "GET", limit: 300, windowMs: 10 * 60 * 1000, exact: true },
 ];
 
@@ -814,7 +847,7 @@ async function postsPage(env, user, before, globalOnly) {
       : { results: [] },
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,
               COALESCE(s.allow_comments, 1) AS allowComments, COALESCE(s.hide_comments, 0) AS hideComments, COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
@@ -961,6 +994,16 @@ async function ensureSchema(env) {
   if (!userColumns.includes("timed_out_until")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN timed_out_until INTEGER").run();
   }
+  if (!userColumns.includes("email")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN email TEXT").run();
+  }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS password_resets (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL,
+       expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER
+     )`
+  ).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id, created_at DESC)").run();
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS signup_ips (
        ip_hash TEXT PRIMARY KEY, account_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
@@ -1202,7 +1245,7 @@ async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
@@ -1288,6 +1331,7 @@ async function buildState(env, user) {
       allowComments: !!u.allowComments,
       hideComments: !!u.hideComments,
       hidden: !!u.hideFromSearch,
+      email: u.id === user.id ? (u.email || "") : undefined,
     })),
     posts: (posts.results || []).filter((p) => staffViewer || !bannedIds.has(p.userId)).map((p) => ({
       id: p.id,
@@ -1382,6 +1426,12 @@ async function signup(request, env) {
     }
   }
   if (ipHash) {
+    const recoveryEmail = cleanEmail(body.email);
+    if (body.email && !recoveryEmail) return fail("That email does not look right.");
+    if (recoveryEmail) {
+      const mailTaken = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(recoveryEmail).first();
+      if (mailTaken) return fail("That email is already used by an account.");
+    }
     const ipRow = await env.DB.prepare("SELECT account_count AS n FROM signup_ips WHERE ip_hash = ?").bind(ipHash).first();
     const sameIp = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE signup_ip_hash = ?").bind(ipHash).first();
     const total = Math.max((ipRow && ipRow.n) || 0, (sameIp && sameIp.n) || 0);
@@ -1395,9 +1445,9 @@ async function signup(request, env) {
   const createdAt = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash) VALUES (?, ?, ?, '', ?, ?, ?)"
+      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, email) VALUES (?, ?, ?, '', ?, ?, ?, ?)"
     )
-      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash)
+      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, cleanEmail(body.email) || null)
       .run();
     if (ipHash) {
       await env.DB.prepare(
@@ -1468,6 +1518,109 @@ async function signin(request, env) {
     staff: isStaff(row), verified: isVerified(row),
   };
   return json({ user }, 200, { "set-cookie": cookie });
+}
+
+async function forgotPassword(request, env) {
+  const body = await readJson(request);
+  if (!body) return fail("Send your username.");
+  const captcha = await captchaProblem(request, env, body.cfToken);
+  if (captcha) return fail(captcha, 400);
+  const limited = await rateLimitProblem(request, env, null);
+  if (limited) return fail(limited, 429);
+  const generic = json({ ok: true });
+  const username = String(body.username || "").trim().toLowerCase();
+  if (!username) return generic;
+  const row = await env.DB.prepare("SELECT id, email, banned_at AS bannedAt FROM users WHERE username = ?").bind(username).first();
+  if (!row || row.username === "leafrown" || row.bannedAt || !row.email) return generic;
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const now = Date.now();
+  await env.DB.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(now, row.id).run().catch(() => {});
+  await env.DB.prepare("INSERT INTO password_resets (id, user_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), row.id, await sha256Hex(code), now + 15 * 60 * 1000, now).run();
+  if (!(await sendResetEmail(env, row.email, code))) console.error("reset mail not sent for user", row.id);
+  return generic;
+}
+
+async function resetPassword(request, env) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the code and the new password.");
+  const captcha = await captchaProblem(request, env, body.cfToken);
+  if (captcha) return fail(captcha, 400);
+  const limited = await rateLimitProblem(request, env, null);
+  if (limited) return fail(limited, 429);
+  const username = String(body.username || "").trim().toLowerCase();
+  const code = String(body.code || "").trim();
+  const password = String(body.password || "");
+  if (!username || !/^\d{6}$/.test(code)) return fail("Type your username and the 6-digit code.");
+  if (!password || password.length < 6) return fail("Use a password with at least 6 characters.");
+  const u = await env.DB.prepare("SELECT id, banned_at AS bannedAt FROM users WHERE username = ?").bind(username).first();
+  if (!u || u.bannedAt) return fail("That code is not right.");
+  const rows = (await env.DB.prepare("SELECT id, code_hash AS codeHash, expires_at AS expiresAt, used_at AS usedAt FROM password_resets WHERE user_id = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 5").bind(u.id).all()).results || [];
+  const have = await sha256Hex(code);
+  const hit = rows.find((r) => r.codeHash === have && r.expiresAt > Date.now());
+  if (!hit) return fail("That code is not right or it is too old.");
+  await env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(password), u.id).run();
+  await env.DB.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(Date.now(), u.id).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run();
+  const cookie = await startSession(request, env, u.id);
+  return json({ ok: true }, 200, { "set-cookie": cookie });
+}
+
+async function changePassword(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the passwords.");
+  const row = await env.DB.prepare("SELECT password_hash AS passwordHash FROM users WHERE id = ?").bind(user.id).first();
+  if (!row || !(await checkPassword(String(body.currentPassword || ""), row.passwordHash))) return fail("Your current password is not right.", 401);
+  const password = String(body.newPassword || "");
+  if (!password || password.length < 6) return fail("Use a password with at least 6 characters.");
+  await env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(password), user.id).run();
+  await env.DB.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(Date.now(), user.id).run();
+  return json({ ok: true });
+}
+
+async function setEmail(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send the email.");
+  const row = await env.DB.prepare("SELECT password_hash AS passwordHash FROM users WHERE id = ?").bind(user.id).first();
+  if (!row || !(await checkPassword(String(body.password || ""), row.passwordHash))) return fail("Your password is not right.", 401);
+  let email = null;
+  if (body.email) {
+    email = cleanEmail(body.email);
+    if (!email) return fail("That email does not look right.");
+    const taken = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND id <> ?").bind(email, user.id).first();
+    if (taken) return fail("That email is already used by an account.");
+  }
+  await env.DB.prepare("UPDATE users SET email = ? WHERE id = ?").bind(email, user.id).run();
+  return json({ ok: true, email });
+}
+
+async function wipeAccount(env, userId) {
+  await wipeBannedUser(env, userId);
+  const discIds = (await env.DB.prepare("SELECT id FROM discussions WHERE owner_id = ?").bind(userId).all()).results || [];
+  const ops = [
+    ...discIds.map((r) => env.DB.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(r.id)),
+    env.DB.prepare("DELETE FROM discussions WHERE owner_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(userId),
+  ];
+  if (ops.length) await env.DB.batch(ops).catch(() => {});
+  if (env.MEDIA) for (const r of discIds) await env.MEDIA.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(r.id).run().catch(() => {});
+  if (env.DMS) {
+    await env.DMS.prepare("DELETE FROM dm_messages WHERE conversation_id IN (SELECT id FROM dm_conversations WHERE user_a = ? OR user_b = ?)").bind(userId, userId).run().catch(() => {});
+    await env.DMS.prepare("DELETE FROM dm_reads WHERE user_id = ?").bind(userId).run().catch(() => {});
+    await env.DMS.prepare("DELETE FROM dm_conversations WHERE user_a = ? OR user_b = ?").bind(userId, userId).run().catch(() => {});
+  }
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+}
+
+async function deleteAccount(request, env, user) {
+  const body = await readJson(request);
+  if (!body) return fail("Send your password.");
+  if (String(user.username || "").toLowerCase() === "leafrown") return fail("The Leafrown account cannot be deleted.", 403);
+  if (isStaff(user)) return fail("Staff accounts cannot be deleted here.", 403);
+  const row = await env.DB.prepare("SELECT password_hash AS passwordHash FROM users WHERE id = ?").bind(user.id).first();
+  if (!row || !(await checkPassword(String(body.password || ""), row.passwordHash))) return fail("Your password is not right.", 401);
+  await wipeAccount(env, user.id);
+  return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
 }
 
 async function signout(request, env) {
@@ -2771,10 +2924,10 @@ export async function onRequest(context) {
         // No Origin and no Referer (some tools): still need a session cookie check below.
         // A normal browser write always sends Origin, so block cross-site here.
         if (origin || referer) return fail("That request was blocked.", 403);
-        if (!readCookie(request, SESSION_COOKIE) && path.startsWith("/signup") === false && path !== "/signin") {
+        if (!readCookie(request, SESSION_COOKIE) && path.startsWith("/signup") === false && path !== "/signin" && !path.startsWith("/password/")) {
           return fail("That request was blocked.", 403);
         }
-        if (path !== "/signup" && path !== "/signin" && path !== "/signout" && !readCookie(request, SESSION_COOKIE)) {
+        if (path !== "/signup" && path !== "/signin" && path !== "/signout" && !path.startsWith("/password/") && !readCookie(request, SESSION_COOKIE)) {
           return fail("That request was blocked.", 403);
         }
       }
@@ -2787,6 +2940,8 @@ export async function onRequest(context) {
 
     if (path === "/signup" && method === "POST") return await signup(request, env);
     if (path === "/signin" && method === "POST") return await signin(request, env);
+    if (path === "/password/forgot" && method === "POST") return await forgotPassword(request, env);
+    if (path === "/password/reset" && method === "POST") return await resetPassword(request, env);
     if (path === "/signout" && method === "POST") return await signout(request, env);
 
     const user = await currentUser(request, env);
@@ -2931,6 +3086,21 @@ export async function onRequest(context) {
     if (path === "/me" && method === "PATCH") {
       if (!user) return fail("Sign in first.", 401);
       return await updateMe(request, env, user);
+    }
+
+    if (path === "/me/password" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await changePassword(request, env, user);
+    }
+
+    if (path === "/me/email" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await setEmail(request, env, user);
+    }
+
+    if (path === "/me/delete" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await deleteAccount(request, env, user);
     }
 
     if (path === "/settings" && method === "PATCH") {

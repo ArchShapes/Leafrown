@@ -15,8 +15,10 @@ CREATE TABLE IF NOT EXISTS users (
   signup_ip_hash      TEXT,
   svg_strikes         INTEGER NOT NULL DEFAULT 0,
   svg_window_start    INTEGER,
-  timed_out_until     INTEGER
+  timed_out_until     INTEGER,
+  email               TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS signup_ips (
   ip_hash       TEXT PRIMARY KEY,
@@ -29,6 +31,16 @@ CREATE TABLE IF NOT EXISTS signup_attempts (
   tries    INTEGER NOT NULL DEFAULT 0,
   first_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL,
+  code_hash   TEXT NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,
+  used_at     INTEGER
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS avatars (
   user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
