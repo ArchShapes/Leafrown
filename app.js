@@ -353,11 +353,18 @@ function staffBadge(user) {
   svg.setAttribute("width", "17.2");
   svg.setAttribute("height", "17.2");
   svg.setAttribute("fill", "currentColor");
-  /* White line around the shield and a white check inside it. */
+  /* The shield stays filled. A white line sits inside it, and the check is white. */
   const [body, check] = svg.querySelectorAll("path");
   if (body) {
-    body.setAttribute("stroke", "#fff");
-    body.setAttribute("stroke-width", "1.5");
+    body.setAttribute("fill", "currentColor");
+    body.setAttribute("stroke", "none");
+    const inner = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    inner.setAttribute("d", body.getAttribute("d") || "");
+    inner.setAttribute("fill", "none");
+    inner.setAttribute("stroke", "#fff");
+    inner.setAttribute("stroke-width", "1.4");
+    inner.setAttribute("transform", "translate(12 12) scale(0.8) translate(-12 -12)");
+    body.after(inner);
   }
   if (check) {
     check.setAttribute("fill", "none");
@@ -3383,6 +3390,14 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
     feed.append(feedSentinel());
   };
 
+  /* True when the loading circle is on the screen or close to it. */
+  const nearScreen = (node, pad = 600) => {
+    if (!node || !document.contains(node)) return false;
+    const rect = node.getBoundingClientRect();
+    const height = window.innerHeight || document.documentElement.clientHeight || 0;
+    return rect.top <= height + pad;
+  };
+
   const loadMore = async () => {
     if (st.busy || !st.more) return;
     st.busy = true;
@@ -3428,6 +3443,14 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
       st.busy = false;
       const now = feed.querySelector(".feed-sentinel");
       if (now) now.classList.remove("busy");
+      /* The new posts may still not fill the screen. Then the loading circle
+         never leaves the view, and the observer does not fire again. So ask
+         for the next page right away. */
+      if (now && nearScreen(now)) {
+        setTimeout(() => {
+          if (feedState === st) loadMore();
+        }, 60);
+      }
     }
   };
 
@@ -3453,6 +3476,13 @@ function feedPage(user, posts, source) {
     return feed;
   }
   let shown = 0;
+  /* True when the loading circle is on the screen or close to it. */
+  const nearScreen = (node, pad = 600) => {
+    if (!node || !document.contains(node)) return false;
+    const rect = node.getBoundingClientRect();
+    const height = window.innerHeight || document.documentElement.clientHeight || 0;
+    return rect.top <= height + pad;
+  };
   const addBatch = () => {
     const batch = posts.slice(shown, shown + FEED_PAGE);
     shown += batch.length;
@@ -3469,6 +3499,9 @@ function feedPage(user, posts, source) {
         if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
       }
     }
+    /* The loading circle may still be in view, and then no new event comes. */
+    const end = feed.querySelector(".feed-sentinel");
+    if (end && nearScreen(end)) setTimeout(addBatch, 60);
   };
   addBatch();
   if (true) {
