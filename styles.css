@@ -4407,10 +4407,10 @@ textarea.field {
 .create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
 .create-foot .notice { min-width: 0; }
 
-/* v1385: buttons look pressed out of the page.
+/* v1387: buttons look pressed out of the page.
    A solid layer of colour sits below each button, like a second button.
-   The layer is a hard edge, not a soft shadow, and it uses the button colour
-   (a darker shade of it), so a grey button gets a grey layer.
+   The layer is a darker shade of the button colour, so it always matches:
+   orange on orange, grey on grey, also when the button is disabled.
    Hover: the button sinks a little and the layer stays in sight.
    Click: the button goes all the way down onto the layer. */
 .btn,
@@ -4419,8 +4419,8 @@ textarea.field {
 .chip-btn,
 .icon-btn,
 .fab {
-  --btn-drop: 5px;
-  --btn-slab: #c9c2b3;
+  --btn-drop: 4px;
+  --btn-slab: color-mix(in srgb, var(--surface) 65%, #8c8474);
   box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
   transform: translateY(0);
   transition:
@@ -4433,57 +4433,17 @@ textarea.field {
 
 /* The orange buttons. */
 .btn.primary {
-  --btn-slab: #a44f30;
+  --btn-slab: color-mix(in srgb, var(--accent) 80%, #000000);
 }
 
 /* The grey Comment button while the box is empty. */
 .btn.primary.say-send:disabled {
-  --btn-slab: #b0a99c;
-}
-
-/* A red button that turns red on hover. */
-.btn.danger:hover {
-  --btn-slab: #7c1a15;
+  --btn-slab: color-mix(in srgb, var(--gray-btn) 76%, #000000);
 }
 
 /* The dark send buttons in direct messages. */
 .btn.primary.dm-send,
 .btn.primary.dm-send:hover {
-  --btn-slab: #000000;
-}
-
-/* Any other button turns orange on hover. */
-.btn:not(:disabled):hover {
-  --btn-slab: #a44f30;
-}
-.btn.danger:not(:disabled):hover {
-  --btn-slab: #7c1a15;
-}
-.btn.primary.dm-send:not(:disabled):hover {
-  --btn-slab: #000000;
-}
-
-html[data-theme="dark"] .btn,
-html[data-theme="dark"] .link-btn,
-html[data-theme="dark"] .chip-btn,
-html[data-theme="dark"] .icon-btn,
-html[data-theme="dark"] .fab {
-  --btn-slab: #4a4640;
-}
-html[data-theme="dark"] .btn.primary {
-  --btn-slab: #a85a3e;
-}
-html[data-theme="dark"] .btn.primary.say-send:disabled {
-  --btn-slab: #33302b;
-}
-html[data-theme="dark"] .btn:not(:disabled):hover {
-  --btn-slab: #a85a3e;
-}
-html[data-theme="dark"] .btn.danger:not(:disabled):hover {
-  --btn-slab: #8f4a44;
-}
-html[data-theme="dark"] .btn.primary.dm-send,
-html[data-theme="dark"] .btn.primary.dm-send:hover {
   --btn-slab: #000000;
 }
 
@@ -4494,6 +4454,18 @@ html[data-theme="dark"] .btn.primary.dm-send:hover {
 .icon-btn:hover,
 .fab:hover {
   transform: translateY(1.5px);
+  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
+}
+
+/* Hover turns the button orange, so the layer takes the orange shade. */
+.btn:not(:disabled):hover {
+  --btn-slab: color-mix(in srgb, var(--accent) 80%, #000000);
+}
+.btn.danger:not(:disabled):hover {
+  --btn-slab: color-mix(in srgb, var(--danger) 80%, #000000);
+}
+.btn.primary.dm-send:not(:disabled):hover {
+  --btn-slab: #000000;
 }
 
 /* Click: the button goes down onto the layer. */
