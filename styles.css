@@ -4394,12 +4394,11 @@ textarea.field {
 .create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
 .create-foot .notice { min-width: 0; }
 
-/* v1388: buttons look pressed out of the page.
-   A solid layer of colour sits below each button, like a second button.
-   The layer is a darker shade of the button colour, so a grey button gets a
-   grey layer and an orange button gets a darker orange layer.
-   Hover: the button gets a little lighter and sinks 1.5px. The layer stays.
-   Click: the button goes all the way down onto the layer. */
+/* v1389: buttons look pressed out of the page.
+   A solid layer sits below each button, in the same colour as the button,
+   so the layer and the button are one colour.
+   Hover: the button gets a little lighter. It does not move.
+   Click: the button goes down onto the layer. */
 .btn,
 .btn.primary,
 .link-btn,
@@ -4407,7 +4406,7 @@ textarea.field {
 .icon-btn,
 .fab {
   --btn-drop: 4px;
-  --btn-slab: color-mix(in srgb, var(--surface) 62%, #000000);
+  --btn-slab: var(--surface);
   box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
   transform: translateY(0);
   transition:
@@ -4419,49 +4418,29 @@ textarea.field {
     color 0.2s var(--ease);
 }
 
-/* The orange buttons. */
+/* The layer takes the colour of the button, whatever that is. */
 .btn.primary {
-  --btn-slab: color-mix(in srgb, var(--accent) 74%, #000000);
+  --btn-slab: var(--accent);
 }
-
-/* The grey Comment button while the box is empty. */
 .btn.primary.say-send:disabled {
-  --btn-slab: color-mix(in srgb, var(--gray-btn) 66%, #000000);
+  --btn-slab: var(--gray-btn);
 }
-
-/* The dark send buttons in direct messages. */
 .btn.primary.dm-send,
 .btn.primary.dm-send:hover {
-  --btn-slab: #000000;
+  --btn-slab: #14110e;
 }
 
-/* In the dark theme a dark button needs a light layer, or it is not seen. */
-html[data-theme="dark"] .btn,
-html[data-theme="dark"] .link-btn,
-html[data-theme="dark"] .chip-btn,
-html[data-theme="dark"] .icon-btn,
-html[data-theme="dark"] .fab {
-  --btn-slab: color-mix(in srgb, var(--surface) 68%, #ffffff);
-}
-html[data-theme="dark"] .btn.primary {
-  --btn-slab: color-mix(in srgb, var(--accent) 74%, #000000);
-}
-html[data-theme="dark"] .btn.primary.say-send:disabled {
-  --btn-slab: color-mix(in srgb, var(--gray-btn) 70%, #000000);
-}
-
-/* Hover: the button gets a little lighter and sinks. The layer stays. */
+/* Hover: a little lighter. The button does not move and the layer stays. */
 .btn:hover,
 .link-btn:hover,
 .chip-btn:hover,
 .icon-btn:hover,
 .fab:hover {
-  transform: translateY(1.5px);
   box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
   filter: brightness(1.08);
 }
 
-/* No colour swap on hover. The button keeps its own colour. */
+/* The button keeps its own colour on hover. */
 .btn:hover {
   background: var(--surface);
   border-color: var(--border-strong);
@@ -4493,8 +4472,8 @@ html[data-theme="dark"] .btn.primary.say-send:disabled {
   transition-duration: 0.06s;
 }
 
-/* A disabled button keeps its layer, so it still looks like a button.
-   It just does not move and does not light up. */
+/* A disabled button keeps its layer and its colour.
+   It does not move and does not light up. */
 .btn:disabled,
 .btn:disabled:hover,
 .btn:disabled:active {
@@ -4518,12 +4497,5 @@ html[data-theme="dark"] .btn.primary.say-send:disabled {
   .icon-btn,
   .fab {
     transition: none;
-  }
-  .btn:hover,
-  .link-btn:hover,
-  .chip-btn:hover,
-  .icon-btn:hover,
-  .fab:hover {
-    transform: none;
   }
 }
