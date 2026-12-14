@@ -495,7 +495,7 @@ function saySendButton(input, picker, label) {
 
 /* The check badge for verified accounts: the five below, and every
    staff account. It sits to the right of the staff shield. */
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews"];
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews", "itsshadowgmd"];
 function isVerified(user) {
   if (!user) return false;
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
