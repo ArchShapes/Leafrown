@@ -4455,13 +4455,13 @@ html[data-theme="dark"] .fab::after {
   filter: brightness(1.25) saturate(1.1);
 }
 
-/* Hover: the button lifts a little off the layer. */
+/* Hover: the button sinks a little, and the layer stays in sight. */
 .btn:hover,
 .link-btn:hover,
 .chip-btn:hover,
 .icon-btn:hover,
 .fab:hover {
-  transform: translateY(-1px);
+  transform: translateY(1.5px);
 }
 
 /* Press: the button goes down onto the layer, and the layer is gone. */
