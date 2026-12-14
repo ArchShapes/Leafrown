@@ -285,6 +285,68 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
   });
 }
 
+/* In-app box that asks for one line of text, like a username. */
+function promptDialog({ title, body = "", label = "", placeholder = "", confirmText = "Continue", cancelText = "Cancel" }) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let done = false;
+
+    const close = (answer) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      resolve(answer);
+    };
+
+    const onKey = (event) => {
+      if (event.key === "Escape") close(null);
+    };
+
+    const input = el("input", {
+      class: "field",
+      id: "prompt-field",
+      type: "text",
+      autocapitalize: "none",
+      spellcheck: "false",
+      autocomplete: "off",
+      placeholder,
+      "aria-label": label || title,
+      maxlength: "30",
+    });
+    const form = el("form", { class: "prompt-form" },
+      label ? el("label", { class: "label", for: "prompt-field", text: label }) : null,
+      input
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      close(input.value.trim());
+    });
+
+    const cancelButton = el("button", { class: "btn", type: "button", text: cancelText, onclick: () => close(null) });
+    const goButton = el("button", { class: "btn danger", type: "button", text: confirmText, onclick: () => close(input.value.trim()) });
+    const dialog = el(
+      "div",
+      { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
+      el("h2", { class: "modal-title", text: title }),
+      body ? el("p", { class: "modal-body", text: body }) : null,
+      form,
+      el("div", { class: "modal-actions" }, cancelButton, goButton)
+    );
+    const back = el("div", {
+      class: "modal-back",
+      onclick: (event) => {
+        if (event.target === back) close(null);
+      },
+    }, dialog);
+
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    input.focus();
+  });
+}
+
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
@@ -4924,16 +4986,29 @@ function settingsView() {
   const viewer = me();
   if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
     const deleteCard = el("div", { class: "card set-card danger-card" });
-    deleteCard.append(el("h2", { class: "section-title", text: "Delete account" }));
-    deleteCard.append(el("p", { class: "notice", text: "This cannot be undone. Your account, posts, comments and profile will be deleted for good." }));
-    const delPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password to delete account" });
     const delBtn = el("button", { class: "btn danger", type: "button", text: "Delete Account" });
     delBtn.addEventListener("click", async () => {
-      if (!delPass.value) { toast("Type your password first."); return; }
-      const yes = await confirmDialog({ title: "Delete your account?", body: "This deletes your account, posts, comments and profile for good. It cannot be undone.", confirmText: "Delete Account", cancelText: "Keep my account" });
+      const typed = await promptDialog({
+        title: "Delete your account",
+        body: "Type your username to continue.",
+        label: "Username",
+        placeholder: String(viewer.username || ""),
+        confirmText: "Continue",
+      });
+      if (!typed) return;
+      if (typed.toLowerCase() !== String(viewer.username || "").toLowerCase()) {
+        toast("That username is not right.");
+        return;
+      }
+      const yes = await confirmDialog({
+        title: "Delete your account?",
+        body: "This deletes your account and your posts. It cannot be undone.",
+        confirmText: "Delete Account",
+        cancelText: "Keep my account",
+      });
       if (!yes) return;
       try {
-        await api("/me/delete", { method: "POST", body: { password: delPass.value } });
+        await api("/me/delete", { method: "POST", body: { username: typed } });
       } catch (e) { toast(e.message); return; }
       data = { ...EMPTY_DATA };
       authMode = "in"; authError = ""; editingProfile = false;
@@ -4941,8 +5016,7 @@ function settingsView() {
       go("#/home"); render();
       toast("Account deleted.");
     });
-    deleteCard.append(el("div", { class: "field-row" }, el("label", { class: "label", text: "Password" }), delPass));
-    deleteCard.append(el("div", { class: "modal-actions" }, delBtn));
+    deleteCard.append(delBtn);
     wrap.append(deleteCard);
   }
   return wrap;
