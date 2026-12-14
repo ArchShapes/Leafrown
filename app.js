@@ -4271,7 +4271,7 @@ function createView(user, forDiscussion = null) {
       onclick: () => { createView._choice = "post"; render(); },
     },
     el("span", { class: "create-choice-name", text: "Global Post" }),
-    el("span", { class: "create-choice-hint", text: "A normal post for everyone. This is what Home shows." })
+    el("span", { class: "create-choice-hint", text: "A normal post for everyone." })
   );
   const choiceDiscussion = el(
     "button",
