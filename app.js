@@ -240,14 +240,35 @@ function discussionHref(discOrHandle) {
   return "#/discussion/" + encodeURIComponent(handle.toLowerCase());
 }
 
-/* Click an image to zoom it in. Click the dark area to close. */
+/* Click an image to zoom it in. Double-click zooms in and out smoothly.
+   Click the dark area to close. */
 function openImageZoom(src, alt) {
   let scale = 1;
+  let ox = 0;
+  let oy = 0;
   const img = el("img", { class: "zoom-img", src: src, alt: alt || "Image", draggable: "false" });
   const frame = el("div", { class: "zoom-frame" }, img);
-  const apply = () => { img.style.transform = "scale(" + scale.toFixed(2) + ")"; };
+
+  const apply = (smooth) => {
+    img.style.transformOrigin = "center center";
+    img.style.transform = "scale(" + scale.toFixed(2) + ")";
+    frame.style.transform = "translate(" + ox + "px," + oy + "px)";
+    frame.classList.toggle("zoomed", scale > 1.01);
+    img.style.cursor = scale > 1.01 ? "zoom-out" : "zoom-in";
+  };
   const zoomBy = (delta) => {
     scale = Math.min(5, Math.max(0.5, scale + delta));
+    if (Math.abs(scale - 1) < 0.01) { scale = 1; ox = 0; oy = 0; }
+    apply();
+  };
+  const toggleZoom = () => {
+    if (scale > 1.01) {
+      scale = 1;
+      ox = 0;
+      oy = 0;
+    } else {
+      scale = 2.5;
+    }
     apply();
   };
 
@@ -259,7 +280,7 @@ function openImageZoom(src, alt) {
     if (event.key === "Escape") close();
     if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomBy(0.2); }
     if (event.key === "-") { event.preventDefault(); zoomBy(-0.2); }
-    if (event.key === "0") { event.preventDefault(); scale = 1; apply(); }
+    if (event.key === "0") { event.preventDefault(); scale = 1; ox = 0; oy = 0; apply(); }
   };
 
   const dialog = el("div", {
@@ -269,9 +290,7 @@ function openImageZoom(src, alt) {
     "aria-label": "Image zoom",
   },
     el("div", { class: "zoom-bar" },
-      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Zoom out", "aria-label": "Zoom out", onclick: () => zoomBy(-0.2) }, icon("minus")),
-      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Zoom in", "aria-label": "Zoom in", onclick: () => zoomBy(0.2) }, icon("plus")),
-      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Close", "aria-label": "Close image", onclick: close }, icon("x"))
+      el("button", { type: "button", class: "zoom-close", title: "Close", "aria-label": "Close image", onclick: close }, icon("x"))
     ),
     frame
   );
@@ -281,29 +300,46 @@ function openImageZoom(src, alt) {
     zoomBy(event.deltaY < 0 ? 0.15 : -0.15);
   }, { passive: false });
 
-  // Drag to move the image when zoomed in.
+  frame.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleZoom();
+  });
+
+  // Drag to move the image when zoomed in. A double-click toggles zoom,
+  // so dragging must not start on the second click of a double-click.
   let dragging = false;
+  let moved = false;
   let startX = 0;
   let startY = 0;
-  let ox = 0;
-  let oy = 0;
-  const setPos = () => { frame.style.transform = "translate(" + ox + "px," + oy + "px)"; };
   frame.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     dragging = true;
+    moved = false;
     startX = event.clientX - ox;
     startY = event.clientY - oy;
-    frame.setPointerCapture(event.pointerId);
-    frame.classList.add("dragging");
   });
   frame.addEventListener("pointermove", (event) => {
-    if (!dragging) return;
-    ox = event.clientX - startX;
-    oy = event.clientY - startY;
-    setPos();
+    if (!dragging || scale <= 1.01) return;
+    const nx = event.clientX - startX;
+    const ny = event.clientY - startY;
+    if (Math.abs(nx - ox) + Math.abs(ny - oy) > 2) moved = true;
+    ox = nx;
+    oy = ny;
+    frame.style.transform = "translate(" + ox + "px," + oy + "px)";
+    frame.classList.add("dragging");
   });
-  frame.addEventListener("pointerup", () => { dragging = false; frame.classList.remove("dragging"); });
-  frame.addEventListener("pointercancel", () => { dragging = false; frame.classList.remove("dragging"); });
+  const stopDrag = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    frame.classList.remove("dragging");
+    // If the submit of the second click moved the image, block the dblclick.
+    if (moved && event && event.type === "pointerup") {
+      event.preventDefault();
+    }
+  };
+  frame.addEventListener("pointerup", stopDrag);
+  frame.addEventListener("pointercancel", stopDrag);
 
   const back = el("div", {
     class: "modal-back zoom-back",
@@ -312,6 +348,7 @@ function openImageZoom(src, alt) {
 
   document.body.append(back);
   document.addEventListener("keydown", onKey);
+  apply();
 }
 
 /* In-app question box. Replaces the browser popup. */

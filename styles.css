@@ -4414,15 +4414,27 @@ textarea.field {
   gap: 8px;
   z-index: 2;
 }
-.zoom-btn {
+.zoom-close {
   width: 36px;
   min-width: 36px;
   height: 36px;
   min-height: 36px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #14110e;
+  background: #6f6a63;
+  color: #ffffff;
+  cursor: pointer;
+}
+.zoom-close:hover {
+  background: #7d776f;
+  color: #ffffff;
+}
+.zoom-close .icon {
+  color: #ffffff;
 }
 .zoom-frame {
   max-width: 92vw;
@@ -4432,9 +4444,11 @@ textarea.field {
   justify-content: center;
   cursor: grab;
   touch-action: none;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .zoom-frame.dragging {
   cursor: grabbing;
+  transition: none;
 }
 .zoom-img {
   max-width: 92vw;
@@ -4445,6 +4459,14 @@ textarea.field {
   cursor: zoom-in;
   user-select: none;
   -webkit-user-drag: none;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zoom-img,
+  .zoom-frame {
+    transition: none;
+  }
 }
 
 /* Edit popups look like the comments popup: head, scroll body, padding. */
