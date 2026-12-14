@@ -350,8 +350,8 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "16.3");
-  svg.setAttribute("height", "16.3");
+  svg.setAttribute("width", "17.2");
+  svg.setAttribute("height", "17.2");
   svg.setAttribute("fill", "currentColor");
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }

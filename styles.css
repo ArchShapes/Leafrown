@@ -2822,7 +2822,7 @@ textarea.field {
   color: var(--accent);
   line-height: 1;
 }
-.staff-badge .icon { width: 16.3px; height: 16.3px; flex: none; }
+.staff-badge .icon { width: 17.2px; height: 17.2px; flex: none; }
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-preview img { max-height: 240px; object-fit: contain; }
 .gif-row { display: flex; flex-direction: column; gap: 8px; }
