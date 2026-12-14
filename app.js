@@ -353,23 +353,17 @@ function staffBadge(user) {
   svg.setAttribute("width", "17.2");
   svg.setAttribute("height", "17.2");
   svg.setAttribute("fill", "currentColor");
-  /* The shield stays filled. A white line sits inside it, and the check is white. */
+  /* A full shield with a white check, like the verified badge. No outline. */
   const [body, check] = svg.querySelectorAll("path");
   if (body) {
     body.setAttribute("fill", "currentColor");
     body.setAttribute("stroke", "none");
-    const inner = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    inner.setAttribute("d", body.getAttribute("d") || "");
-    inner.setAttribute("fill", "none");
-    inner.setAttribute("stroke", "#fff");
-    inner.setAttribute("stroke-width", "1.4");
-    inner.setAttribute("transform", "translate(12 12) scale(0.8) translate(-12 -12)");
-    body.after(inner);
   }
   if (check) {
     check.setAttribute("fill", "none");
     check.setAttribute("stroke", "#fff");
-    check.setAttribute("stroke-width", "1.9");
+    check.setAttribute("stroke-width", "2.4");
+    check.setAttribute("transform", "translate(12 12) scale(1.08) translate(-12 -12)");
   }
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
