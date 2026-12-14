@@ -350,8 +350,8 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "17.7");
-  svg.setAttribute("height", "17.7");
+  svg.setAttribute("width", "18");
+  svg.setAttribute("height", "18");
   svg.setAttribute("fill", "currentColor");
   /* A full shield with a white check, like the verified badge. No outline. */
   const [body, check] = svg.querySelectorAll("path");
