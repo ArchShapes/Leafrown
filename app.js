@@ -4247,7 +4247,7 @@ function createView(user, forDiscussion = null) {
       el(
         "div",
         {},
-        el("h1", { text: forDiscussion ? "New post in " + (forDiscussion.name || forDiscussion.handle) : "Create" }),
+        el("h1", { text: forDiscussion ? "New post in @" + (forDiscussion.handle || forDiscussion.name) : "Create" }),
         el("p", { class: "notice page-sub", text: forDiscussion ? "This post will go only in this discussion." : "What do you want to create?" })
       )
     )
@@ -4577,7 +4577,8 @@ function createView(user, forDiscussion = null) {
     );
   }
 
-  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in " + (forDiscussion.name || forDiscussion.handle) : "Global Post" }));
+  /* Show the handle, like the rest of the app, not the display name. */
+  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
 
   card.append(
     el(
