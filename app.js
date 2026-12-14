@@ -1987,7 +1987,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
             "aria-label": "Open post",
           }, timeAgo(post.createdAt)),
           postDiscussion
-            ? el("a", { class: "post-discussion", href: discussionHref(postDiscussion), title: "Discussion: " + (postDiscussion.name || postDiscussion.handle), text: " · in " + (postDiscussion.name || postDiscussion.handle) })
+            ? el("a", { class: "post-discussion", href: discussionHref(postDiscussion), title: "Discussion: @" + postDiscussion.handle, text: " · in @" + postDiscussion.handle })
             : null
         )
       )
