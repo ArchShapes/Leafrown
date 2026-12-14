@@ -2189,6 +2189,12 @@ textarea.field {
   height: 16px;
 }
 
+/* Your own photo in a comment switches the Leafrown account on and off. */
+.comment-face-switch { display: inline-flex; border-radius: 50%; cursor: pointer; }
+.comment-face-switch .avatar { display: block; }
+.comment-face-switch:hover .avatar { box-shadow: 0 0 0 2px var(--hover-strong, #d9d6cd); }
+.comment-face-switch.on .avatar { box-shadow: 0 0 0 2px var(--accent); }
+
 .comment-act.liked {
   color: var(--accent);
 }

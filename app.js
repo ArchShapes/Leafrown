@@ -1371,13 +1371,14 @@ async function signOut() {
    This set stops a second tap while the first one is on its way. */
 const reactionPending = new Set();
 
-/* Writes a post reaction into the local data and repaints the buttons. */
+/* Writes a post reaction into the local data and repaints the buttons.
+   pop is "like", "dislike" or false: which button may bounce. */
 function applyPostReaction(postId, userId, liked, disliked, pop) {
   data.likes = data.likes || {};
   data.dislikes = data.dislikes || {};
   setReaction(data.likes, postId, userId, liked);
   setReaction(data.dislikes, postId, userId, disliked);
-  updatePostButtons(postId, !!pop);
+  updatePostButtons(postId, pop);
 }
 
 /* The same for a comment. */
@@ -1397,7 +1398,7 @@ async function toggleLike(postId) {
   if (reactionPending.has(key)) return;
   const likedBefore = ((data.likes || {})[postId] || []).includes(user.id);
   const dislikedBefore = ((data.dislikes || {})[postId] || []).includes(user.id);
-  applyPostReaction(postId, user.id, !likedBefore, false, !likedBefore);
+  applyPostReaction(postId, user.id, !likedBefore, false, likedBefore ? false : "like");
   if (!likedBefore) {
     popPostId = postId;
     setTimeout(() => {
@@ -1442,6 +1443,8 @@ function updatePostButtons(postId, pop) {
   const comments = (data.comments || []).filter((c) => c.postId === postId && !c.parentId);
   const liked = likes.includes(viewer.id);
   const disliked = dislikes.includes(viewer.id);
+  const popLike = pop === true || pop === "like";
+  const popDislike = pop === "dislike";
   const btns = node.querySelectorAll(".post-actions .act");
   const [likeBtn, dislikeBtn, commentBtn] = btns;
   if (likeBtn) {
@@ -1450,17 +1453,21 @@ function updatePostButtons(postId, pop) {
     likeBtn.setAttribute("aria-pressed", liked ? "true" : "false");
     likeBtn.title = liked ? "Unlike" : "Like";
     likeBtn.setAttribute("aria-label", (liked ? "Unlike" : "Like") + (likes.length ? ", " + likes.length + " likes" : ""));
-    if (pop && liked && !was) likeBtn.classList.add("pop");
+    if (popLike && liked && !was) likeBtn.classList.add("pop");
     const span = likeBtn.querySelector(".act-count");
     paintCount(span, likes.length);
-    if (pop) animateCount(span);
+    if (popLike) animateCount(span);
   }
   if (dislikeBtn) {
+    const wasDisliked = dislikeBtn.classList.contains("disliked");
     dislikeBtn.classList.toggle("disliked", disliked);
     dislikeBtn.setAttribute("aria-pressed", disliked ? "true" : "false");
     dislikeBtn.title = disliked ? "Remove dislike" : "Dislike";
     dislikeBtn.setAttribute("aria-label", (disliked ? "Remove dislike" : "Dislike") + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""));
-    paintCount(dislikeBtn.querySelector(".act-count"), dislikes.length);
+    if (popDislike && disliked && !wasDisliked) dislikeBtn.classList.add("pop");
+    const spanD = dislikeBtn.querySelector(".act-count");
+    paintCount(spanD, dislikes.length);
+    if (popDislike) animateCount(spanD);
   }
   if (commentBtn) {
     commentBtn.setAttribute("aria-label", "Comments" + (comments.length ? ", " + comments.length : ""));
@@ -1478,25 +1485,32 @@ function updateCommentButtons(commentId, pop) {
   const liked = likes.includes(viewer.id);
   const disliked = dislikes.includes(viewer.id);
   // Order is fixed: like is the first action, dislike the second.
+  const popLike = pop === true || pop === "like";
+  const popDislike = pop === "dislike";
   const acts = node.querySelectorAll(".comment-meta .comment-act");
   const likeB = acts[0];
   const dislikeB = acts[1];
   if (likeB) {
+    const was = likeB.classList.contains("liked");
     likeB.classList.toggle("liked", liked);
     likeB.setAttribute("aria-pressed", liked ? "true" : "false");
     likeB.title = liked ? "Unlike" : "Like";
     likeB.setAttribute("aria-label", (liked ? "Unlike" : "Like") + (likes.length ? ", " + likes.length + " likes" : ""));
-    if (pop && liked) likeB.classList.add("pop");
+    if (popLike && liked && !was) likeB.classList.add("pop");
     const span = likeB.querySelector(".act-count");
     paintCount(span, likes.length);
-    if (pop) animateCount(span);
+    if (popLike) animateCount(span);
   }
   if (dislikeB) {
+    const wasDisliked = dislikeB.classList.contains("disliked");
     dislikeB.classList.toggle("disliked", disliked);
     dislikeB.setAttribute("aria-pressed", disliked ? "true" : "false");
     dislikeB.title = disliked ? "Remove dislike" : "Dislike";
     dislikeB.setAttribute("aria-label", (disliked ? "Remove dislike" : "Dislike") + (dislikes.length ? ", " + dislikes.length + " dislikes" : ""));
-    paintCount(dislikeB.querySelector(".act-count"), dislikes.length);
+    if (popDislike && disliked && !wasDisliked) dislikeB.classList.add("pop");
+    const spanD = dislikeB.querySelector(".act-count");
+    paintCount(spanD, dislikes.length);
+    if (popDislike) animateCount(spanD);
   }
   return true;
 }
@@ -1527,7 +1541,12 @@ async function toggleDislike(postId) {
   if (reactionPending.has(key)) return;
   const likedBefore = ((data.likes || {})[postId] || []).includes(user.id);
   const dislikedBefore = ((data.dislikes || {})[postId] || []).includes(user.id);
-  applyPostReaction(postId, user.id, false, !dislikedBefore, false);
+  applyPostReaction(postId, user.id, false, !dislikedBefore, dislikedBefore ? false : "dislike");
+  if (!dislikedBefore) {
+    setTimeout(() => {
+      document.querySelectorAll(".post .act.pop").forEach((b) => b.classList.remove("pop"));
+    }, 420);
+  }
   reactionPending.add(key);
   try {
     const result = await api("/posts/" + encodeURIComponent(postId) + "/dislike", { method: "POST" });
@@ -1556,7 +1575,7 @@ async function toggleCommentLike(commentId) {
   if (reactionPending.has(key)) return;
   const likedBefore = ((data.commentLikes || {})[commentId] || []).includes(user.id);
   const dislikedBefore = ((data.commentDislikes || {})[commentId] || []).includes(user.id);
-  applyCommentReaction(commentId, user.id, !likedBefore, false, !likedBefore);
+  applyCommentReaction(commentId, user.id, !likedBefore, false, likedBefore ? false : "like");
   if (!likedBefore) {
     popCommentId = commentId;
     setTimeout(() => {
@@ -1587,7 +1606,7 @@ async function toggleCommentDislike(commentId) {
   if (reactionPending.has(key)) return;
   const likedBefore = ((data.commentLikes || {})[commentId] || []).includes(user.id);
   const dislikedBefore = ((data.commentDislikes || {})[commentId] || []).includes(user.id);
-  applyCommentReaction(commentId, user.id, false, !dislikedBefore, false);
+  applyCommentReaction(commentId, user.id, false, !dislikedBefore, dislikedBefore ? false : "dislike");
   reactionPending.add(key);
   try {
     const result = await api("/comments/" + encodeURIComponent(commentId) + "/dislike", { method: "POST" });
@@ -1651,7 +1670,7 @@ async function addComment(postId, text, parentId = null, gif = null) {
   try {
     await api("/posts/" + encodeURIComponent(postId) + "/comments", {
       method: "POST",
-      body: { text: body.slice(0, 500), parentId, gifUrl },
+      body: { text: body.slice(0, 500), parentId, gifUrl, asBrand: leafrownMode && maySwitchBrand() },
     });
   } catch (err) {
     toast(err.message);
@@ -2536,6 +2555,28 @@ function sayFace() {
   return el("span", { class: "say-face" }, viewer ? avatar(viewer, "sm") : null);
 }
 
+/* @archshapes can write comments as the Leafrown account.
+   He clicks his own photo in a comment to switch, and clicks it again to go back. */
+let leafrownMode = false;
+try {
+  leafrownMode = localStorage.getItem("leafrown.brandMode") === "1";
+} catch (err) {}
+
+function maySwitchBrand() {
+  const user = me();
+  return !!user && String(user.username || "").toLowerCase() === "archshapes";
+}
+
+function toggleLeafrownMode() {
+  if (!maySwitchBrand()) return;
+  leafrownMode = !leafrownMode;
+  try {
+    localStorage.setItem("leafrown.brandMode", leafrownMode ? "1" : "0");
+  } catch (err) {}
+  toast(leafrownMode ? "Comments now post as Leafrown. Click your photo again to go back." : "Comments post as @" + me().username + " again.");
+  if (activeComments) activeComments.paint();
+}
+
 function commentItem(comment, post) {
   const commenter = userById(comment.userId);
   const viewer = me();
@@ -2635,10 +2676,31 @@ function commentItem(comment, post) {
     : null;
 
   const isTarget = targetCommentId && comment.id === targetCommentId;
+  /* The photo of your own comment switches the Leafrown account on and off. */
+  const switchFace = !!viewer && comment.userId === viewer.id && maySwitchBrand();
+  const faceTitle = leafrownMode ? "Commenting as Leafrown. Click to go back." : "Click to comment as Leafrown.";
   const commentNode = el(
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
-    commenter ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs")) : null,
+    commenter
+      ? el(
+          "a",
+          switchFace
+            ? {
+                href: "#",
+                class: "comment-face-switch" + (leafrownMode ? " on" : ""),
+                title: faceTitle,
+                "aria-label": faceTitle,
+                "aria-pressed": leafrownMode ? "true" : "false",
+                onclick: (event) => {
+                  event.preventDefault();
+                  toggleLeafrownMode();
+                },
+              }
+            : { href, "aria-label": commenter.username },
+          avatar(commenter, "xs")
+        )
+      : null,
     // Name (with badge, if any) and text stay in the card, even for a
     // GIF-only comment. The GIF sits free below the card.
     el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta),

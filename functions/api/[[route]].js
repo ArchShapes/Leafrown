@@ -2367,17 +2367,26 @@ async function addComment(request, env, user, postId) {
     parentAuthor = parent.userId;
   }
 
+  /* @archshapes can write a comment as the Leafrown account. */
+  const asBrand = !!body?.asBrand && String(user.username || "").toLowerCase() === "archshapes";
+  let authorId = user.id;
+  if (asBrand) {
+    const brandAuthor = await env.DB.prepare("SELECT id FROM users WHERE username = 'leafrown'").first();
+    if (!brandAuthor) return fail("The @leafrown account is not ready yet.", 500);
+    authorId = brandAuthor.id;
+  }
+
   const id = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO comments (id, post_id, user_id, parent_id, text, gif_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, postId, user.id, parentId, text, gifUrl, Date.now())
+    .bind(id, postId, authorId, parentId, text, gifUrl, Date.now())
     .run();
 
   await addNotifications(
     env,
     parentAuthor ? [parentAuthor] : [post.userId],
-    user.id,
+    authorId,
     parentAuthor ? "reply" : "comment",
     postId,
     id
