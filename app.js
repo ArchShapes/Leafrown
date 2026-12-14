@@ -26,6 +26,8 @@ let editingProfile = false;
 let editingDiscussion = null;
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
+let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
+let editLoadError = ""; // why that edit link could not open
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
 let activeComments = null; // the open comments box, if any
@@ -1076,7 +1078,7 @@ function route() {
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
   targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
-  if (name === "create") return { name: "create" };
+  if (name === "create") return { name: "create", edit: restPart ? (new URLSearchParams(restPart).get("edit") || "") : "" };
   if (name === "settings") return { name: "settings" };
   if (name === "reset-password") return { name: "reset-password" };
   if (name === "friends") return { name: "friends" };
@@ -1823,22 +1825,16 @@ async function fetchAsDataUrl(src) {
   return readFileAsDataUrl(await res.blob());
 }
 
-/* Edit takes the person straight to the create form, with the post filled in. */
-async function startEditPost(post) {
-  const user = me();
-  if (!canEditPost(post, user)) return;
+/* Edit loads a post into the shared draft. The create page reads the post
+   id from the link: #/create?edit=<post id>. */
+async function loadDraftForEdit(post) {
   const images = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   let gif = null;
   let photos = [];
-  try {
-    if (post.isGif && images.length) {
-      gif = { dataUrl: await fetchAsDataUrl(images[0]) };
-    } else {
-      for (const src of images) photos.push(await fetchAsDataUrl(src));
-    }
-  } catch (err) {
-    toast("That post's image could not be loaded for editing.");
-    return;
+  if (post.isGif && images.length) {
+    gif = { dataUrl: await fetchAsDataUrl(images[0]) };
+  } else {
+    for (const src of images) photos.push(await fetchAsDataUrl(src));
   }
   draft = {
     image: photos[0] || null,
@@ -1855,8 +1851,14 @@ async function startEditPost(post) {
   };
   editingPostId = post.id;
   createView._choice = "post";
-  const disc = post.discussionId ? discussionById(post.discussionId) : null;
-  go(disc ? "#/create?discussion=" + encodeURIComponent(disc.handle) : "#/create");
+}
+
+async function startEditPost(post) {
+  const user = me();
+  if (!canEditPost(post, user)) return;
+  editLoadKey = "";
+  editLoadError = "";
+  go("#/create?edit=" + encodeURIComponent(post.id));
 }
 
 async function deletePost(postId) {
@@ -4458,7 +4460,65 @@ function editProfileForm(user) {
   return form;
 }
 
-function createView(user, forDiscussion = null) {
+function createEditView(user, postId) {
+  const key = "id:" + postId;
+  // Already loaded this post for editing.
+  if (editingPostId === postId && editLoadKey === key + "|done") {
+    const post = postById(postId);
+    const disc = post && post.discussionId ? discussionById(post.discussionId) : null;
+    return createView(user, disc, { editMode: true });
+  }
+  const wrap = el("div");
+  if (editLoadKey === key + "|err") {
+    wrap.append(
+      el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
+      el("div", { class: "empty" }, el("p", { text: editLoadError || "This post could not be opened." })),
+      el("p", { class: "muted" }, el("a", { class: "link-btn", href: "#/home", text: "Back to home" }))
+    );
+    return wrap;
+  }
+  // Load once per edit link.
+  if (editLoadKey !== key + "|loading" && editLoadKey !== key + "|done") {
+    editLoadKey = key + "|loading";
+    editLoadError = "";
+    (async () => {
+      try {
+        const post = postById(postId);
+        if (!post) {
+          editLoadError = "This post was not found.";
+          editLoadKey = key + "|err";
+          render();
+          return;
+        }
+        if (!canEditPost(post, user)) {
+          editLoadError = "You cannot edit this post.";
+          editLoadKey = key + "|err";
+          render();
+          return;
+        }
+        await loadDraftForEdit(post);
+        // If the person left this edit link while it loaded, stop here.
+        if (!location.hash.includes("edit=" + encodeURIComponent(postId))) return;
+        editLoadKey = key + "|done";
+        render();
+      } catch (err) {
+        editLoadError = "That post could not be opened for editing.";
+        editLoadKey = key + "|err";
+        render();
+      }
+    })();
+  }
+  wrap.append(
+    el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
+    el("div", { class: "feed-loading" },
+      el("span", { class: "spinner", "aria-hidden": "true" }),
+      el("span", { class: "feed-loading-text", text: "Loading post…" })
+    )
+  );
+  return wrap;
+}
+
+function createView(user, forDiscussion = null, options = {}) {
   if (createView._choice === undefined) createView._choice = null;
   const wrap = el("div");
   wrap.append(
@@ -4468,8 +4528,8 @@ function createView(user, forDiscussion = null) {
       el(
         "div",
         {},
-        el("h1", { text: forDiscussion ? "New post in @" + (forDiscussion.handle || forDiscussion.name) : "Create" }),
-        el("p", { class: "notice page-sub", text: forDiscussion ? "This post will go only in this discussion." : "What do you want to create?" })
+        el("h1", { text: options.editMode ? "Edit post" : forDiscussion ? "New post in @" + (forDiscussion.handle || forDiscussion.name) : "Create" }),
+        el("p", { class: "notice page-sub", text: options.editMode ? "Change this post, then save it." : forDiscussion ? "This post will go only in this discussion." : "What do you want to create?" })
       )
     )
   );
@@ -4477,7 +4537,7 @@ function createView(user, forDiscussion = null) {
   let draftDiscussionId = forDiscussion ? forDiscussion.id : "global";
 
   /* Choice step: the person picks Global Post or Discussion first. */
-  let createChoice = forDiscussion ? "post" : (createView._choice || null);
+  let createChoice = options.editMode || forDiscussion ? "post" : (createView._choice || null);
 
   const choiceWrap = el("div", { class: "create-choices" });
   const choiceGlobal = el(
@@ -4933,7 +4993,7 @@ function createView(user, forDiscussion = null) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel", onclick: () => { editingPostId = null; } }),
+      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
       submit
     )
   );
@@ -4983,6 +5043,9 @@ function createView(user, forDiscussion = null) {
         try {
           await api("/posts/" + encodeURIComponent(editingPostId), { method: "PATCH", body });
           editingPostId = null;
+          editLoadKey = "";
+          editLoadError = "";
+          if (location.hash.includes("edit=")) history.replaceState(null, "", "#/create");
           draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
@@ -6213,6 +6276,8 @@ function viewFor(user) {
   const current = route();
   if (current.name === "create") {
     const q = new URLSearchParams(location.hash.split("?")[1] || "");
+    const editId = q.get("edit") || "";
+    if (editId) return createEditView(user, editId);
     const discussHandle = q.get("discussion") || "";
     return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
   }
@@ -6351,6 +6416,12 @@ function render() {
   }
   if (current.name !== "profile") editingProfile = false;
   if (current.name !== "discussion") editingDiscussion = null;
+  // The create edit form is tied to the #/create?edit=<id> link.
+  if (!(current.name === "create" && current.edit)) {
+    if (editingPostId) editingPostId = null;
+    editLoadKey = "";
+    editLoadError = "";
+  }
   const key = current.name + ":" + (current.id || current.username || current.handle || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
