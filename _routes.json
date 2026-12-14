@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "include": [
+    "/api/*",
+    "/post/*",
+    "/catchall/*",
+    "/global",
+    "/discussions",
+    "/home",
+    "/create",
+    "/feedback",
+    "/settings",
+    "/notifications",
+    "/search",
+    "/friends",
+    "/reset-password",
+    "/dms",
+    "/dm/*",
+    "/u/*",
+    "/discussion/*",
+    "/"
+  ],
+  "exclude": [
+    "/*.js",
+    "/*.css",
+    "/*.html",
+    "/*.svg",
+    "/*.png",
+    "/*.ico",
+    "/*.woff2",
+    "/*.woff",
+    "/*.ttf",
+    "/*.json",
+    "/*.webmanifest",
+    "/*.txt",
+    "/_redirects",
+    "/_headers"
+  ]
+}

@@ -12,7 +12,7 @@ export async function onRequest(context) {
   if (/\.[a-z0-9]+$/i.test(path)) return context.next();
 
   const APP_PATHS = ["/", "/global", "/discussions", "/home", "/create", "/feedback", "/settings", "/notifications", "/search", "/friends", "/reset-password", "/dms"];
-  const isAppPath = APP_PATHS.includes(path) || path.startsWith("/dm/") || path.startsWith("/u/") || path.startsWith("/discussion/");
+  const isAppPath = APP_PATHS.includes(path) || path.startsWith("/dm/") || path.startsWith("/u/") || path.startsWith("/discussion/") || path.startsWith("/catchall/");
   if (!isAppPath) return context.next();
 
   // Serve the shell without a redirect, so the clean URL stays in the bar.
