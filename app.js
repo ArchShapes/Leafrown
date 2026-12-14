@@ -4044,7 +4044,7 @@ function editProfileForm(user) {
       "div",
       { class: "create-foot" },
       el("span", { class: "notice", text: "Name, photo, bio and pronouns can change any time." }),
-      el("button", { class: "btn primary check-white say-send", type: "submit", text: "Done" })
+      el("button", { class: "btn primary check-white edit-save", type: "submit", text: "Save" })
     )
   );
 

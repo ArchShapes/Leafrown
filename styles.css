@@ -4395,3 +4395,7 @@ textarea.field {
 .btn.icon-only.danger-btn:not(:disabled):hover .icon {
   color: var(--accent-ink);
 }
+
+/* The Save button in the profile editor keeps its words on one line. */
+.create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
+.create-foot .notice { min-width: 0; }
