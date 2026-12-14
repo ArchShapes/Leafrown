@@ -369,7 +369,7 @@ function saySendButton(input, picker, label) {
 
 /* The check badge for verified accounts: the five below, and every
    staff account. It sits to the left of the staff shield. */
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown"];
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews"];
 function isVerified(user) {
   if (!user) return false;
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
@@ -1159,27 +1159,6 @@ function authView() {
     );
   }
 
-  if (!isIn) {
-    form.append(
-      el(
-        "div",
-        {},
-        el("label", { class: "label", for: "auth-email", text: "Email (optional, for password reset)" }),
-        el("input", {
-          class: "field",
-          id: "auth-email",
-          name: "email",
-          type: "email",
-          autocomplete: "email",
-          autocapitalize: "none",
-          spellcheck: "false",
-          placeholder: "you@example.com",
-          maxlength: "120",
-        })
-      )
-    );
-  }
-
   form.append(
     el(
       "div",
@@ -1337,7 +1316,6 @@ async function submitAuth(form, isIn) {
   }
 
   const body = { username, password, name, cfToken: captchaToken };
-  if (!isIn && form.elements.email) body.email = form.elements.email.value.trim();
   if (!isIn) {
     body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
     body.startedMs = signupStartedAt;

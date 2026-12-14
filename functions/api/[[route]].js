@@ -55,7 +55,7 @@ const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
 
 // Accounts that show the Verified badge. Staff also get it, even when
 // they are not in this list.
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown"];
+const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews"];
 /* These accounts keep one display name. The name cannot be changed. */
 const FIXED_NAMES = { nobubble: "nobubble", leafrown: "Leafrown" };
 
