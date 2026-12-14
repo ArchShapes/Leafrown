@@ -4407,10 +4407,11 @@ textarea.field {
 .create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
 .create-foot .notice { min-width: 0; }
 
-/* v1382: buttons look pressed out of the page.
-   A solid slab of colour sits under each button, like a second layer.
-   It is a hard edge, not a soft shadow. The button moves down into the slab
-   when you press it. Disabled buttons keep the slab. */
+/* v1383: buttons look pressed out of the page.
+   A solid layer sits under each button. The layer copies the colour of the
+   button face and darkens it, so the layer always matches the button: orange
+   on orange, grey on grey (also when the button is disabled).
+   Press: the button moves down onto the layer and the layer fades away. */
 .btn,
 .btn.primary,
 .link-btn,
@@ -4418,69 +4419,80 @@ textarea.field {
 .icon-btn,
 .fab {
   --btn-drop: 5px;
-  --btn-slab: #d3cdbf;
-  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
+  position: relative;
   transform: translateY(0);
   transition:
     transform 0.1s var(--ease),
-    box-shadow 0.1s var(--ease),
     background-color 0.2s var(--ease),
     border-color 0.2s var(--ease),
     color 0.2s var(--ease);
 }
 
-html[data-theme="dark"] .btn,
-html[data-theme="dark"] .link-btn,
-html[data-theme="dark"] .chip-btn,
-html[data-theme="dark"] .icon-btn,
-html[data-theme="dark"] .fab {
-  --btn-slab: #4a4640;
+.btn::after,
+.link-btn::after,
+.chip-btn::after,
+.icon-btn::after,
+.fab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--btn-drop);
+  border-radius: inherit;
+  background-color: inherit;
+  filter: brightness(0.78) saturate(1.05);
+  pointer-events: none;
+  transition: opacity 0.1s var(--ease);
 }
 
-/* An orange button sits on a deeper orange slab. */
-.btn.primary {
-  --btn-slab: #a44f30;
-}
-html[data-theme="dark"] .btn.primary {
-  --btn-slab: #a35a3e;
-}
-
-/* A red button sits on a deeper red slab. */
-.btn.danger {
-  --btn-slab: #8f1d17;
-}
-html[data-theme="dark"] .btn.danger {
-  --btn-slab: #a85a53;
+/* A dark theme face needs a lighter darkening, or the layer turns black. */
+html[data-theme="dark"] .btn::after,
+html[data-theme="dark"] .link-btn::after,
+html[data-theme="dark"] .chip-btn::after,
+html[data-theme="dark"] .icon-btn::after,
+html[data-theme="dark"] .fab::after {
+  filter: brightness(1.25) saturate(1.1);
 }
 
+/* Hover: the button lifts a little off the layer. */
 .btn:hover,
 .link-btn:hover,
 .chip-btn:hover,
 .icon-btn:hover,
 .fab:hover {
   transform: translateY(-1px);
-  box-shadow: 0 calc(var(--btn-drop) + 1px) 0 var(--btn-slab);
 }
 
-/* Press: the button goes down into the slab. */
+/* Press: the button goes down onto the layer, and the layer is gone. */
 .btn:active,
 .link-btn:active,
 .chip-btn:active,
 .icon-btn:active,
 .fab:active {
   transform: translateY(var(--btn-drop));
-  box-shadow: 0 0 0 var(--btn-slab);
+  transition-duration: 0.06s;
+}
+.btn:active::after,
+.link-btn:active::after,
+.chip-btn:active::after,
+.icon-btn:active::after,
+.fab:active::after {
+  opacity: 0;
   transition-duration: 0.06s;
 }
 
-/* A disabled button keeps its slab, so it still looks like a button.
+/* A disabled button keeps its layer, so it still looks like a button.
    It just does not move. */
 .btn:disabled,
 .btn:disabled:hover,
 .btn:disabled:active {
-  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
   transform: none;
-  opacity: 0.6;
+}
+.btn:disabled::after,
+.btn:disabled:hover::after,
+.btn:disabled:active::after {
+  opacity: 1;
 }
 
 .btn:focus-visible,
@@ -4496,7 +4508,12 @@ html[data-theme="dark"] .btn.danger {
   .link-btn,
   .chip-btn,
   .icon-btn,
-  .fab {
+  .fab,
+  .btn::after,
+  .link-btn::after,
+  .chip-btn::after,
+  .icon-btn::after,
+  .fab::after {
     transition: none;
   }
   .btn:hover,
