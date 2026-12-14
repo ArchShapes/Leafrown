@@ -2821,9 +2821,8 @@ textarea.field {
   flex: none;
   color: var(--accent);
   line-height: 1;
-  transform: translateY(9.7px);
 }
-.staff-badge .icon { width: 26px; height: 26px; flex: none; }
+.staff-badge .icon { width: 16.3px; height: 16.3px; flex: none; }
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-preview img { max-height: 240px; object-fit: contain; }
 .gif-row { display: flex; flex-direction: column; gap: 8px; }
