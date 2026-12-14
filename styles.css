@@ -3009,13 +3009,14 @@ textarea.field {
 
 .main.enter { animation: page-in 0.32s var(--ease) both; }
 
-/* Stagger only short lists, so long feeds stay calm. */
-.cards > *:nth-child(1), .people-list > *:nth-child(1) { animation: rise-in 0.35s var(--ease) both; }
-.cards > *:nth-child(2), .people-list > *:nth-child(2) { animation: rise-in 0.35s var(--ease) 0.04s both; }
-.cards > *:nth-child(3), .people-list > *:nth-child(3) { animation: rise-in 0.35s var(--ease) 0.08s both; }
-.cards > *:nth-child(4), .people-list > *:nth-child(4) { animation: rise-in 0.35s var(--ease) 0.12s both; }
-.cards > *:nth-child(5), .people-list > *:nth-child(5) { animation: rise-in 0.35s var(--ease) 0.16s both; }
-.cards > *:nth-child(6), .people-list > *:nth-child(6) { animation: rise-in 0.35s var(--ease) 0.2s both; }
+/* Stagger only short lists, so long feeds stay calm.
+   This runs on a new page only. A quiet data refresh does not animate. */
+.main.enter .cards > *:nth-child(1), .main.enter .people-list > *:nth-child(1) { animation: rise-in 0.35s var(--ease) both; }
+.main.enter .cards > *:nth-child(2), .main.enter .people-list > *:nth-child(2) { animation: rise-in 0.35s var(--ease) 0.04s both; }
+.main.enter .cards > *:nth-child(3), .main.enter .people-list > *:nth-child(3) { animation: rise-in 0.35s var(--ease) 0.08s both; }
+.main.enter .cards > *:nth-child(4), .main.enter .people-list > *:nth-child(4) { animation: rise-in 0.35s var(--ease) 0.12s both; }
+.main.enter .cards > *:nth-child(5), .main.enter .people-list > *:nth-child(5) { animation: rise-in 0.35s var(--ease) 0.16s both; }
+.main.enter .cards > *:nth-child(6), .main.enter .people-list > *:nth-child(6) { animation: rise-in 0.35s var(--ease) 0.2s both; }
 
 /* Icons settle on hover. */
 .btn .icon, .act .icon, .navlink .icon, .icon-btn .icon, .link-btn .icon {
@@ -3042,7 +3043,7 @@ textarea.field {
 .fab:hover { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .main.enter, .cards > *, .people-list > *, .toast, .post.new-post-in,
+  .main.enter, .main.enter .cards > *, .main.enter .people-list > *, .toast, .post.new-post-in,
   .act.liked .icon, .act.disliked .icon, .act.liked:hover .icon {
     animation: none;
   }

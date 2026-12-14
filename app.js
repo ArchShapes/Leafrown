@@ -6110,6 +6110,24 @@ window.addEventListener("hashchange", () => {
   window.scrollTo({ top: 0 });
 });
 
+/* A short fingerprint of the state. A quiet refresh paints again only when
+   something really changed, so the page does not flash on its own. */
+function stateStamp() {
+  const posts = data.posts || [];
+  const unread = (data.notifications || []).filter((n) => !n.read).map((n) => n.id).join(",");
+  const last = posts.length ? posts[posts.length - 1].id : "";
+  return [
+    posts.length,
+    last,
+    (data.comments || []).length,
+    unread,
+    (data.users || []).length,
+    (data.friends || []).length,
+    (data.following || []).length,
+    JSON.stringify(data.settings || {}),
+  ].join("|");
+}
+
 /* Coming back to the tab: load fresh state, so a ban made elsewhere shows here. */
 let lastFreshAt = 0;
 document.addEventListener("visibilitychange", () => {
@@ -6117,7 +6135,13 @@ document.addEventListener("visibilitychange", () => {
   if (!bootChecked || !me()) return;
   if (Date.now() - lastFreshAt < 4000) return;
   lastFreshAt = Date.now();
-  refresh().then(render).catch(() => {});
+  const before = stateStamp();
+  refresh()
+    .then(() => {
+      if (stateStamp() === before) return;
+      render();
+    })
+    .catch(() => {});
 });
 
 /* Placeholder posts, like YouTube: grey shapes while the real posts load. */
