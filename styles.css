@@ -751,8 +751,8 @@ img.avatar {
 .modal.comments-modal {
   display: flex;
   flex-direction: column;
-  max-width: 580px;
-  height: min(720px, 86vh);
+  max-width: 640px;
+  height: min(860px, 92vh);
   padding: 0;
   overflow: hidden;
 }
@@ -836,7 +836,7 @@ img.avatar {
 
   .modal.comments-modal {
     max-width: none;
-    height: 88vh;
+    height: 92vh;
     border-radius: var(--radius) var(--radius) 0 0;
   }
 }
@@ -4284,6 +4284,13 @@ textarea.field {
   border-radius: 14px;
   background: var(--surface);
 }
+.edit-modal-body .edit-discussion-form {
+  margin: 0;
+  padding: 8px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .create-foot .create-foot-spacer { flex: 1 1 auto; }
 .link-btn.danger-link { color: var(--danger); }
 .btn.icon-only.danger-btn:hover, .btn.icon-only.danger-btn:focus-visible {
@@ -4480,7 +4487,11 @@ textarea.field {
 .edit-modal-body .edit-form {
   padding: 8px 0 4px;
   margin-bottom: 0;
+  border: 0;
   border-bottom: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .edit-modal-body .edit-form > div + div {
   margin-top: 2px;
