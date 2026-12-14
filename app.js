@@ -240,6 +240,22 @@ function discussionHref(discOrHandle) {
   return "#/discussion/" + encodeURIComponent(handle.toLowerCase());
 }
 
+/* Click an image to zoom it in. Click the dark area to zoom out. */
+function openImageZoom(src, alt) {
+  const dialog = el("div", {
+    class: "modal zoom-modal",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "Image zoom",
+  },
+  el("div", { class: "zoom-frame" }, el("img", { class: "zoom-img", src: src, alt: alt || "Image" })));
+  const back = el("div", {
+    class: "modal-back zoom-back",
+    onclick: (event) => { if (event.target === event.currentTarget) dialog.remove(); },
+  }, dialog);
+  document.body.append(back);
+}
+
 /* In-app question box. Replaces the browser popup. */
 function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = "Cancel", danger = true }) {
   return new Promise((resolve) => {
@@ -2134,8 +2150,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
   if (post.isGif && postImages.length) {
     card.append(
       el(
-        "div",
-        { class: "post-img-wrap post-gif-wrap" },
+        "div", { class: "post-img-wrap post-gif-wrap" },
         el("img", {
           class: "post-img post-gif",
           src: postImages[0],
@@ -2144,6 +2159,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
           fetchpriority: "high",
           decoding: "async",
           onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
+          onclick: () => openImageZoom(postImages[0], post.caption || "GIF"),
         })
       )
     );
@@ -2156,6 +2172,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onload: (event) => event.currentTarget.classList.add("loaded"),
         onerror: (event) => { const t = event.currentTarget; const p = t.parentElement; t.remove(); if (p && p.tagName !== "ARTICLE" && !p.children.length) p.remove(); },
         src,
+        onclick: () => openImageZoom(src, alt || post.caption || "Post image"),
       });
     if (postImages.length === 1) {
       card.append(el("div", { class: "post-img-wrap" }, img(postImages[0])));
@@ -2278,7 +2295,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
       preview.replaceChildren();
       preview.hidden = !chosen;
       if (chosen) {
-        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF", onclick: () => openImageZoom(chosen.imageUrl, "GIF") });
         const remove = el(
           "button",
           {
@@ -2455,7 +2472,7 @@ function openCommentsModal(postId) {
       preview.replaceChildren();
       preview.hidden = !chosen;
       if (chosen) {
-        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF", onclick: () => openImageZoom(chosen.imageUrl, "GIF") });
         const remove = el(
           "button",
           {
@@ -2790,7 +2807,7 @@ function commentThread(post, comment, all, depth = 0) {
       preview.replaceChildren();
       preview.hidden = !chosen;
       if (chosen) {
-        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF" });
+        const thumb = el("img", { src: chosen.imageUrl, alt: "GIF", onclick: () => openImageZoom(chosen.imageUrl, "GIF") });
         const remove = el(
           "button",
           {
@@ -3741,7 +3758,7 @@ function discussionView(user, handle) {
       )
     )
   );
-  if (mayEdit && editingDiscussion === disc.id) wrap.append(editDiscussionForm(disc));
+  if (mayEdit && editingDiscussion === disc.id) wrap.append(wrapEditLikeComments({ className: "edit-discussion-modal", title: "Edit discussion", form: editDiscussionForm(disc), close: () => { editingDiscussion = null; render(); } }));
 
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   wrap.append(feedPage(user, posts, "discussion"));
@@ -4059,7 +4076,7 @@ function profileView(viewer, username) {
     )
   );
 
-  if (own && editingProfile) wrap.append(editProfileForm(user));
+  if (own && editingProfile) wrap.append(wrapEditLikeComments({ className: "edit-profile-modal", title: "Edit profile", form: editProfileForm(user), close: () => { editingProfile = false; render(); } }));
 
   wrap.append(el("h2", { class: "section-title", text: "Posts" }));
 
@@ -4080,6 +4097,32 @@ function profileView(viewer, username) {
   wrap.append(feed);
   paint();
   return wrap;
+}
+
+/* Wrap an edit form like the comments popup: a modal with a head
+   (title and a close button) and the form inside. */
+function wrapEditLikeComments({ className, title, form, close }) {
+  const dialog = el("div", {
+    class: "modal " + className,
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": title,
+  },
+  el("div", { class: "comments-head" },
+  el("h2", { class: "modal-title", text: title }),
+  el("button", {
+    class: "link-btn icon-only",
+    type: "button",
+    title: "Close " + title,
+    "aria-label": "Close " + title,
+    onclick: close,
+  }, icon("x")))
+  );
+  dialog.append(form);
+  return el("div", {
+    class: "modal-back " + className + "-back",
+    onclick: (event) => { if (event.target === event.currentTarget) close(); },
+  }, dialog);
 }
 
 function editProfileForm(user) {
@@ -5202,7 +5245,7 @@ function feedbackView(user) {
             " wrote:"
           ),
           item.text ? richTextEl("p", "feedback-text", item.text, item.id) : null,
-          item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy" }) : null,
+          item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy", onclick: () => openImageZoom(item.imageUrl, "Feedback image") }) : null,
           el("div", { class: "sub", text: timeAgo(item.createdAt) })
         )
       )
@@ -5449,7 +5492,7 @@ function dmThreadView(user, otherId) {
       preview.hidden = !chosen;
       if (chosen) {
         preview.append(
-          el("img", { src: chosen.imageUrl, alt: "GIF" }),
+          el("img", { src: chosen.imageUrl, alt: "GIF", onclick: () => openImageZoom(chosen.imageUrl, "GIF") }),
           el(
             "button",
             { class: "link-btn icon-only gif-clear", type: "button", title: "Remove GIF", "aria-label": "Remove GIF",

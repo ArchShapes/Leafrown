@@ -1309,22 +1309,11 @@ textarea.field {
   white-space: nowrap;
 }
 
-.btn:hover {
-  background: var(--hover);
-  transform: translateY(-1px);
-}
-
 .btn.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 500;
-  box-shadow: none;
-}
-
-.btn.primary:hover {
-  background: var(--accent-dark);
-  border-color: var(--accent-dark);
   box-shadow: none;
 }
 
@@ -1335,12 +1324,6 @@ textarea.field {
 .btn.danger {
   border-color: var(--danger);
   color: var(--danger);
-}
-
-.btn.danger:hover {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--bg);
 }
 
 .btn:disabled {
@@ -2902,17 +2885,28 @@ textarea.field {
 .btn, .act, .navlink, .link-btn, .chip-btn, .comment-act {
   transition: transform 0.18s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
+
+/* Hover: a little lighter. The button does not move. */
+.btn:hover,
+.link-btn:hover,
+.chip-btn:hover,
+.icon-btn:hover,
+.fab:hover {
+  filter: brightness(1.08);
+}
 .btn:hover, .link-btn:hover, .chip-btn:hover {
   transform: none;
-  box-shadow: none;
-}
-.btn.primary:hover {
   box-shadow: none;
 }
 .btn:active, .act:active, .navlink:active, .link-btn:active, .chip-btn:active, .comment-act:active {
   transform: scale(0.97) translateY(1px);
 }
-.btn:focus-visible, .act:focus-visible, .navlink:focus-visible, .link-btn:focus-visible {
+.btn:focus-visible,
+.act:focus-visible,
+.navlink:focus-visible,
+.link-btn:focus-visible,
+.chip-btn:focus-visible,
+.icon-btn:focus-visible {
   outline: 3px solid var(--halo);
   outline-offset: 2px;
 }
@@ -3223,7 +3217,6 @@ body.dm-thread-open .main { padding-bottom: 10px; }
    The two classes beat the orange .btn.primary rule. */
 .btn.primary.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }
 .btn.primary.dm-send .icon { color: #ffffff; }
-.btn.primary.dm-send:hover { background: #000000; border-color: #000000; color: #ffffff; }
 .btn.primary.dm-send:active { transform: none; }
 
 
@@ -4394,108 +4387,30 @@ textarea.field {
 .create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
 .create-foot .notice { min-width: 0; }
 
-/* v1389: buttons look pressed out of the page.
-   A solid layer sits below each button, in the same colour as the button,
-   so the layer and the button are one colour.
-   Hover: the button gets a little lighter. It does not move.
-   Click: the button goes down onto the layer. */
-.btn,
-.btn.primary,
-.link-btn,
-.chip-btn,
-.icon-btn,
-.fab {
-  --btn-drop: 4px;
-  --btn-slab: var(--surface);
-  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
-  transform: translateY(0);
-  transition:
-    transform 0.1s var(--ease),
-    box-shadow 0.1s var(--ease),
-    filter 0.15s var(--ease),
-    background-color 0.2s var(--ease),
-    border-color 0.2s var(--ease),
-    color 0.2s var(--ease);
+/* Click an image to zoom it in. The dark area zooms out. */
+.zoom-modal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.zoom-frame {
+  max-width: 85vw;
+  max-height: 85vh;
+}
+.zoom-img {
+  max-width: 80vw;
+  max-height: 80vh;
+  cursor: zoom-out;
 }
 
-/* The layer takes the colour of the button, whatever that is. */
-.btn.primary {
-  --btn-slab: var(--accent);
-}
-.btn.primary.say-send:disabled {
-  --btn-slab: var(--gray-btn);
-}
-.btn.primary.dm-send,
-.btn.primary.dm-send:hover {
-  --btn-slab: #14110e;
-}
-
-/* Hover: a little lighter. The button does not move and the layer stays. */
-.btn:hover,
-.link-btn:hover,
-.chip-btn:hover,
-.icon-btn:hover,
-.fab:hover {
-  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
-  filter: brightness(1.08);
-}
-
-/* The button keeps its own colour on hover. */
-.btn:hover {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.btn.primary:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.danger:hover {
-  background: var(--surface);
-  border-color: var(--danger);
-  color: var(--danger);
-}
-.btn.primary.dm-send:hover {
-  background: #14110e;
-  border-color: #14110e;
-}
-
-/* Click: the button goes down onto the layer. */
-.btn:active,
-.link-btn:active,
-.chip-btn:active,
-.icon-btn:active,
-.fab:active {
-  transform: translateY(var(--btn-drop));
-  box-shadow: 0 0 0 var(--btn-slab);
-  transition-duration: 0.06s;
-}
-
-/* A disabled button keeps its layer and its colour.
-   It does not move and does not light up. */
-.btn:disabled,
-.btn:disabled:hover,
-.btn:disabled:active {
-  box-shadow: 0 var(--btn-drop) 0 var(--btn-slab);
-  transform: none;
-  filter: none;
-}
-
-.btn:focus-visible,
-.link-btn:focus-visible,
-.chip-btn:focus-visible,
-.icon-btn:focus-visible {
-  outline: 3px solid var(--halo);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn,
-  .link-btn,
-  .chip-btn,
-  .icon-btn,
-  .fab {
-    transition: none;
-  }
+/* The edit profile and edit discussion popups look like the comments popup. */
+.edit-profile-modal,
+.edit-discussion-modal {
+  display: flex;
+  flex-direction: column;
+  max-width: 580px;
+  height: min(720px, 86vh);
+  padding: 0;
+  overflow: hidden;
 }
