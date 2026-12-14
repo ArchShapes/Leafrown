@@ -78,13 +78,22 @@ function preloadFirstGifs() {
     for (const c of data.comments || []) {
       if (c.gifUrl) urls.push(c.gifUrl);
     }
-    for (const src of [...new Set(urls)].slice(0, 6)) {
+    const uniq = [...new Set(urls)];
+    // First few get a preload hint. The rest are warmed with a hidden Image
+    // so the browser has them ready when they scroll into view. This is
+    // gentle: up to 12, and only once per page load.
+    uniq.slice(0, 6).forEach((src) => {
       const link = document.createElement("link");
       link.rel = "preload";
       link.as = "image";
       link.href = src;
       document.head.appendChild(link);
-    }
+    });
+    uniq.slice(6, 12).forEach((src) => {
+      const im = new Image();
+      im.decoding = "async";
+      im.src = src;
+    });
   } catch (err) { /* preload is only a fast start, never needed */ }
 }
 
@@ -2034,15 +2043,20 @@ function gifPicker(owner) {
             title: gif.title || "GIF",
             "aria-label": "Use GIF: " + (gif.title || "GIF"),
           },
-          el("img", {
-            src: gif.imageUrl,
-            alt: "",
-            loading: "lazy",
-            decoding: "async",
-            fetchpriority: "low",
-            width: gif.width || undefined,
-            height: gif.height || undefined,
-          })
+          (() => {
+            const im = el("img", {
+              src: gif.imageUrl,
+              alt: "",
+              loading: "lazy",
+              decoding: "async",
+              fetchpriority: "low",
+              width: gif.width || undefined,
+              height: gif.height || undefined,
+            });
+            im.addEventListener("load", () => im.classList.add("loaded"));
+            if (im.complete && im.naturalWidth) im.classList.add("loaded");
+            return im;
+          })()
         );
         button.addEventListener("click", () => {
           selected = gif;
@@ -2292,21 +2306,19 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   if (!(post.imageUrls?.length || post.gifUrl)) card.classList.add("post-text-only");
   if (post.isGif && postImages.length) {
-    card.append(
-      el(
-        "div", { class: "post-img-wrap post-gif-wrap" },
-        el("img", {
-          class: "post-img post-gif",
-          src: postImages[0],
-          alt: post.caption || "GIF",
-          loading: "eager",
-          fetchpriority: "high",
-          decoding: "async",
-          onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
-          onclick: () => openImageZoom(postImages[0], post.caption || "GIF"),
-        })
-      )
-    );
+    const gifImg = el("img", {
+      class: "post-img post-gif smooth-gif",
+      src: postImages[0],
+      alt: post.caption || "GIF",
+      loading: "eager",
+      fetchpriority: "high",
+      decoding: "async",
+      onerror: (event) => { event.currentTarget.closest(".post-img-wrap, .post-img-grid")?.remove(); },
+      onclick: () => openImageZoom(postImages[0], post.caption || "GIF"),
+    });
+    gifImg.addEventListener("load", () => gifImg.classList.add("loaded"));
+    if (gifImg.complete && gifImg.naturalWidth) gifImg.classList.add("loaded");
+    card.append(el("div", { class: "post-img-wrap post-gif-wrap" }, gifImg));
   } else if (postImages.length) {
     const img = (src, alt) =>
       el("img", {
@@ -2845,16 +2857,20 @@ function commentItem(comment, post) {
     ...bubbleParts
   );
 
-  const gifEl = comment.gifUrl
-    ? el("img", {
-        class: "comment-gif",
-        src: comment.gifUrl,
-        alt: "GIF",
-        loading: "eager",
-        decoding: "async",
-        onerror: (event) => event.currentTarget.remove(),
-      })
-    : null;
+  const gifEl = (() => {
+    if (!comment.gifUrl) return null;
+    const node = el("img", {
+      class: "comment-gif smooth-gif",
+      src: comment.gifUrl,
+      alt: "GIF",
+      loading: "eager",
+      decoding: "async",
+      onerror: (event) => event.currentTarget.remove(),
+    });
+    node.addEventListener("load", () => node.classList.add("loaded"));
+    if (node.complete && node.naturalWidth) node.classList.add("loaded");
+    return node;
+  })();
 
   const isTarget = targetCommentId && comment.id === targetCommentId;
   /* The photo of your own comment switches the Leafrown account on and off. */
