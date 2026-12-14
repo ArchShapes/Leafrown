@@ -2898,11 +2898,7 @@ textarea.field {
 .smooth-gif.loaded {
   opacity: 1;
 }
-.comment-gif {
-  min-height: 120px;
-  background: var(--image-bg);
-  border-radius: var(--radius-sm);
-}
+/* Comment GIFs keep their own size. No box behind the GIF. */
 .gif-thumb img {
   opacity: 0;
   transition: opacity 0.35s ease;
@@ -3475,11 +3471,12 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 /* Comment GIFs fill the width of the comment. A short GIF does not
    stretch too tall. The source is from the GIF picker, not the user. */
 .comment-gif {
-  width: 100%;
+  width: auto;
   height: auto;
   max-width: 100%;
-  max-height: 340px;
-  object-fit: contain;
+  max-height: none;
+  object-fit: fill;
+  background: transparent;
 }
 
 
@@ -3881,17 +3878,7 @@ textarea.field {
 .comment-bubble {
   overflow: hidden;
 }
-.comment-bubble .comment-gif {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: 100%;
-  max-height: 340px;
-  margin: 10px -14px -9px;
-  width: calc(100% + 28px);
-  border-radius: 0;
-  object-fit: cover;
-}
+/* The GIF sits below the bubble now, so it keeps its natural size. */
 .comment-bubble .comment-text + .comment-gif,
 .comment-bubble .name-line + .comment-gif {
   margin-top: 10px;
@@ -4169,18 +4156,18 @@ textarea.field {
    corners. They are not inside the bubble any more. */
 .comment-main .comment-gif {
   display: block;
-  width: min(420px, 100%);
+  width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: 400px;
+  max-width: min(420px, 100%);
+  max-height: none;
   margin: 8px 0 0;
   border-radius: 14px;
-  object-fit: contain;
+  object-fit: fill;
+  background: transparent;
 }
 @media (max-width: 640px) {
   .comment-main .comment-gif {
-    width: min(340px, 100%);
-    max-height: 320px;
+    max-width: min(340px, 100%);
   }
 }
 
