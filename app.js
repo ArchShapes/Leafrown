@@ -240,20 +240,78 @@ function discussionHref(discOrHandle) {
   return "#/discussion/" + encodeURIComponent(handle.toLowerCase());
 }
 
-/* Click an image to zoom it in. Click the dark area to zoom out. */
+/* Click an image to zoom it in. Click the dark area to close. */
 function openImageZoom(src, alt) {
+  let scale = 1;
+  const img = el("img", { class: "zoom-img", src: src, alt: alt || "Image", draggable: "false" });
+  const frame = el("div", { class: "zoom-frame" }, img);
+  const apply = () => { img.style.transform = "scale(" + scale.toFixed(2) + ")"; };
+  const zoomBy = (delta) => {
+    scale = Math.min(5, Math.max(0.5, scale + delta));
+    apply();
+  };
+
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    back.remove();
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") close();
+    if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomBy(0.2); }
+    if (event.key === "-") { event.preventDefault(); zoomBy(-0.2); }
+    if (event.key === "0") { event.preventDefault(); scale = 1; apply(); }
+  };
+
   const dialog = el("div", {
-    class: "modal zoom-modal",
+    class: "zoom-modal",
     role: "dialog",
     "aria-modal": "true",
     "aria-label": "Image zoom",
   },
-  el("div", { class: "zoom-frame" }, el("img", { class: "zoom-img", src: src, alt: alt || "Image" })));
+    el("div", { class: "zoom-bar" },
+      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Zoom out", "aria-label": "Zoom out", onclick: () => zoomBy(-0.2) }, icon("minus")),
+      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Zoom in", "aria-label": "Zoom in", onclick: () => zoomBy(0.2) }, icon("plus")),
+      el("button", { class: "link-btn icon-only zoom-btn", type: "button", title: "Close", "aria-label": "Close image", onclick: close }, icon("x"))
+    ),
+    frame
+  );
+
+  frame.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoomBy(event.deltaY < 0 ? 0.15 : -0.15);
+  }, { passive: false });
+
+  // Drag to move the image when zoomed in.
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let ox = 0;
+  let oy = 0;
+  const setPos = () => { frame.style.transform = "translate(" + ox + "px," + oy + "px)"; };
+  frame.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    dragging = true;
+    startX = event.clientX - ox;
+    startY = event.clientY - oy;
+    frame.setPointerCapture(event.pointerId);
+    frame.classList.add("dragging");
+  });
+  frame.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    ox = event.clientX - startX;
+    oy = event.clientY - startY;
+    setPos();
+  });
+  frame.addEventListener("pointerup", () => { dragging = false; frame.classList.remove("dragging"); });
+  frame.addEventListener("pointercancel", () => { dragging = false; frame.classList.remove("dragging"); });
+
   const back = el("div", {
     class: "modal-back zoom-back",
-    onclick: (event) => { if (event.target === event.currentTarget) dialog.remove(); },
+    onclick: (event) => { if (event.target === back) close(); },
   }, dialog);
+
   document.body.append(back);
+  document.addEventListener("keydown", onKey);
 }
 
 /* In-app question box. Replaces the browser popup. */
@@ -4102,27 +4160,30 @@ function profileView(viewer, username) {
 /* Wrap an edit form like the comments popup: a modal with a head
    (title and a close button) and the form inside. */
 function wrapEditLikeComments({ className, title, form, close }) {
+  const body = el("div", { class: "edit-modal-body" }, form);
   const dialog = el("div", {
-    class: "modal " + className,
+    class: "modal comments-modal " + className,
     role: "dialog",
     "aria-modal": "true",
     "aria-label": title,
   },
-  el("div", { class: "comments-head" },
-  el("h2", { class: "modal-title", text: title }),
-  el("button", {
-    class: "link-btn icon-only",
-    type: "button",
-    title: "Close " + title,
-    "aria-label": "Close " + title,
-    onclick: close,
-  }, icon("x")))
+    el("div", { class: "comments-head" },
+      el("h2", { class: "modal-title", text: title }),
+      el("button", {
+        class: "link-btn icon-only",
+        type: "button",
+        title: "Close " + title,
+        "aria-label": "Close " + title,
+        onclick: close,
+      }, icon("x"))
+    ),
+    body
   );
-  dialog.append(form);
-  return el("div", {
-    class: "modal-back " + className + "-back",
-    onclick: (event) => { if (event.target === event.currentTarget) close(); },
+  const back = el("div", {
+    class: "modal-back comments-back " + className + "-back",
+    onclick: (event) => { if (event.target === back) close(); },
   }, dialog);
+  return back;
 }
 
 function editProfileForm(user) {
