@@ -93,7 +93,7 @@ ${metas.join("\n")}
 <style>body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;background:${EMBED_COLOR};color:#fff}a{color:#fff}</style>
 </head>
 <body>
-<p>Opening post...</p>
+<p>ㅤ</p>
 <script>location.replace(${JSON.stringify(appUrl)});</script>
 </body>
 </html>
