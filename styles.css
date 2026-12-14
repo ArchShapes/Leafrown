@@ -3353,8 +3353,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   line-height: 1;
 }
 .verified-badge .icon { width: 10px; height: 10px; flex: none; stroke-width: 2.6; }
-/* In comments the badge sat 0.5px high. Nudge it down to match the name. */
-.comment-bubble .verified-badge { transform: translateY(0.5px); }
+/* In comments the badge sat 0.5px low. Nudge it up 0.9px to sit a bit above the name line. */
+.comment-bubble .verified-badge { transform: translateY(-0.4px); }
 .brand-face { display: inline-flex; flex: none; }
 .brand-face .avatar { display: block; object-fit: cover; }
 
