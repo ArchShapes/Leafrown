@@ -4406,3 +4406,91 @@ textarea.field {
 /* The Save button in the profile editor keeps its words on one line. */
 .create-foot .btn.edit-save { flex: none; min-width: 96px; white-space: nowrap; }
 .create-foot .notice { min-width: 0; }
+
+/* v1381: buttons look pressable. A solid shadow sits under each button.
+   When you press, the button moves down into the shadow. */
+.btn,
+.btn.primary,
+.link-btn,
+.chip-btn,
+.icon-btn,
+.fab {
+  --btn-drop: 3px;
+  --btn-shade: rgba(52, 49, 44, 0.34);
+  box-shadow: 0 var(--btn-drop) 0 var(--btn-shade);
+  transform: translateY(0);
+  transition:
+    transform 0.12s var(--ease),
+    box-shadow 0.12s var(--ease),
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+
+html[data-theme="dark"] .btn,
+html[data-theme="dark"] .link-btn,
+html[data-theme="dark"] .chip-btn,
+html[data-theme="dark"] .icon-btn,
+html[data-theme="dark"] .fab {
+  --btn-shade: rgba(0, 0, 0, 0.6);
+}
+
+/* The orange buttons get a slightly deeper shadow. */
+.btn.primary {
+  --btn-shade: rgba(120, 52, 30, 0.5);
+}
+html[data-theme="dark"] .btn.primary {
+  --btn-shade: rgba(0, 0, 0, 0.7);
+}
+
+.btn:hover,
+.link-btn:hover,
+.chip-btn:hover,
+.icon-btn:hover,
+.fab:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 calc(var(--btn-drop) + 1px) 0 var(--btn-shade);
+}
+
+/* Press: the button goes down and the shadow shrinks. */
+.btn:active,
+.link-btn:active,
+.chip-btn:active,
+.icon-btn:active,
+.fab:active {
+  transform: translateY(var(--btn-drop));
+  box-shadow: 0 1px 0 var(--btn-shade);
+  transition-duration: 0.06s;
+}
+
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active {
+  box-shadow: none;
+  transform: none;
+}
+
+.btn:focus-visible,
+.link-btn:focus-visible,
+.chip-btn:focus-visible,
+.icon-btn:focus-visible {
+  outline: 3px solid var(--halo);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .link-btn,
+  .chip-btn,
+  .icon-btn,
+  .fab {
+    transition: none;
+  }
+  .btn:hover,
+  .link-btn:hover,
+  .chip-btn:hover,
+  .icon-btn:hover,
+  .fab:hover {
+    transform: none;
+  }
+}
