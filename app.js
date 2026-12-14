@@ -3830,6 +3830,11 @@ function postView(user, id, source = "") {
   const wrap = el("div");
   wrap.append(backToSource(post, source));
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Post" })));
+  /* The tab title names the author: "[Name] on Leafrown". */
+  const brand = !!post.asBrand || String((userById(post.userId) || {}).username || "").toLowerCase() === "leafrown";
+  const author = userById(post.userId);
+  const who = brand ? "Leafrown" : author ? author.name || author.username : "";
+  document.title = who ? who + " on Leafrown" : "Leafrown";
   wrap.append(postCard(post, user, false));
   if (targetCommentId) {
     setTimeout(() => {
@@ -6414,6 +6419,7 @@ function render() {
     app.append(authView());
     return;
   }
+  document.title = "Leafrown";
   if (current.name !== "profile") editingProfile = false;
   if (current.name !== "discussion") editingDiscussion = null;
   // The create edit form is tied to the #/create?edit=<id> link.
