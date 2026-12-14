@@ -368,7 +368,7 @@ function saySendButton(input, picker, label) {
 }
 
 /* The check badge for verified accounts: the five below, and every
-   staff account. It sits to the left of the staff shield. */
+   staff account. It sits to the right of the staff shield. */
 const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews"];
 function isVerified(user) {
   if (!user) return false;
@@ -2015,7 +2015,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
       el(
         "div",
         { class: "post-head-text" },
-        el("span", { class: "name-line" }, headName, brand ? verifiedBadge({ ...author, verified: true }) : verifiedBadge(author), staffBadge(author)),
+        el("span", { class: "name-line" }, headName, staffBadge(author), brand ? verifiedBadge({ ...author, verified: true }) : verifiedBadge(author)),
         el(
           "div",
           { class: "sub", title: fullDate(post.createdAt) },
@@ -2555,7 +2555,7 @@ function commentItem(comment, post) {
   );
 
   const bubbleParts = [
-    el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), verifiedBadge(commenter), staffBadge(commenter)),
+    el("span", { class: "name-line" }, el("a", { class: "comment-name", href, text: name }), staffBadge(commenter), verifiedBadge(commenter)),
   ];
   if (comment.text) bubbleParts.push(richTextEl("p", "comment-text", comment.text, comment.id));
 
@@ -3089,7 +3089,7 @@ function personRow(user, actions) {
     el(
       "div",
       { class: "person-main" },
-      el("span", { class: "name-line" }, el("a", { class: "person-name", href, text: user.name }), verifiedBadge(user), staffBadge(user), bannedTag(user, viewer)),
+      el("span", { class: "name-line" }, el("a", { class: "person-name", href, text: user.name }), staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
       el("div", { class: "sub", text: "@" + user.username })
     ),
     all.length ? el("div", { class: "person-actions" }, ...all) : null
@@ -3887,7 +3887,7 @@ function profileView(viewer, username) {
       el(
         "div",
         { class: "profile-meta" },
-        el("div", { class: "profile-name name-line" }, user.name, verifiedBadge(user), staffBadge(user), bannedTag(user, viewer)),
+        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
         user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
         el("div", { class: "profile-stats", text: stats }),
@@ -5657,7 +5657,7 @@ function sidebar(user) {
         "a",
         { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
         avatar(user, "sm"),
-        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, verifiedBadge(user), staffBadge(user)), el("small", { text: "@" + user.username }))
+        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
       ),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )
