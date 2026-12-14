@@ -4380,3 +4380,18 @@ textarea.field {
 .field-row .label { margin: 0; }
 
 .security-card .field-row, .danger-card .field-row { display: grid; gap: 8px; margin: 0 0 14px; }
+
+/* v1364: hover on any button turns it orange with white text, in the
+   light theme and the dark theme. A disabled button keeps its grey look. */
+.btn:not(:disabled):hover,
+.btn.danger:not(:disabled):hover,
+.btn.icon-only.danger-btn:not(:disabled):hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.btn:not(:disabled):hover .icon,
+.btn.danger:not(:disabled):hover .icon,
+.btn.icon-only.danger-btn:not(:disabled):hover .icon {
+  color: var(--accent-ink);
+}
