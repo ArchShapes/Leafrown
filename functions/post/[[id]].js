@@ -106,7 +106,7 @@ export async function onRequest(context) {
   const origin = url.origin;
   const postId = String(params.id || "");
   const source = url.searchParams.get("source") || "link";
-  const appUrl = origin + "/post/" + encodeURIComponent(postId) + "?source=" + encodeURIComponent(source);
+  const appUrl = origin + "/#/post/" + encodeURIComponent(postId) + "?source=" + encodeURIComponent(source);
   const html = (body, status = 200) =>
     new Response(body, {
       status,
