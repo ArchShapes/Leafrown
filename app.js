@@ -288,8 +288,8 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "16");
+  svg.setAttribute("width", "26");
+  svg.setAttribute("height", "26");
   svg.setAttribute("fill", "currentColor");
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
@@ -3149,8 +3149,40 @@ function postFeed(user, posts, query, source = "") {
 const FEED_PAGE = 15;
 let feedState = null;
 
-function endOfFeed() {
-  return el("p", { class: "end-note", text: "You have seen it all." });
+/* Shuffle a list, so the next loop of the feed has a new pattern. */
+function shuffleList(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/* The loading circle at the end of a feed. It shows while posts load. */
+function feedLoader() {
+  return el(
+    "div",
+    { class: "feed-loading" },
+    el("span", { class: "spinner", "aria-hidden": "true" }),
+    el("span", { class: "feed-loading-text", text: "Loading posts…" })
+  );
+}
+
+function feedSentinel() {
+  return el("div", { class: "feed-sentinel" }, feedLoader());
+}
+
+/* Only the posts that were not seen before, in order. */
+function uniqueList(posts) {
+  const seen = new Set();
+  const out = [];
+  for (const post of posts || []) {
+    if (seen.has(post.id)) continue;
+    seen.add(post.id);
+    out.push(post);
+  }
+  return out;
 }
 
 function feedHas(posts, id) {
@@ -3176,13 +3208,15 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
     st.cursor = first.length ? first[first.length - 1].createdAt : null;
     st.more = posts.length > FEED_PAGE;
     feed.replaceChildren(...first.map((post) => postCard(post, user, false, source)));
-    if (!st.more) feed.append(endOfFeed());
-    else feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
+    /* The feed never ends, so the loading circle is always at the end. */
+    feed.append(feedSentinel());
   };
 
   const loadMore = async () => {
     if (st.busy || !st.more) return;
     st.busy = true;
+    const loadingNode = feed.querySelector(".feed-sentinel");
+    if (loadingNode) loadingNode.classList.add("busy");
     try {
       const qs = "before=" + encodeURIComponent(st.cursor || "") + (st.globalOnly ? "&global=1" : "");
       const page = await api("/posts/page?" + qs);
@@ -3206,21 +3240,23 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
         feed.insertBefore(postCard(post, user, false, source), sentinel);
       }
       if (page.nextCursor !== null && page.nextCursor !== undefined) st.cursor = page.nextCursor;
-      /* Keep going: if the server says there are more, or new posts
-         came in, stay ready. When nothing new comes, loop back to the
-         start so the feed never ends. */
+      /* The feed never ends. When the server has no more posts, show the
+         posts again in a new order. */
       st.more = true;
-      if (fresh.length === 0 && page.nextCursor === null) {
-        // restart from the top
-        st.cursor = st.shown.length ? st.shown[st.shown.length - 1].createdAt : null;
+      if (fresh.length === 0) {
+        const again = shuffleList(uniqueList(st.shown)).slice(0, FEED_PAGE);
+        for (const post of again) {
+          st.shown.push(post);
+          feed.insertBefore(postCard(post, user, false, source), sentinel);
+        }
       }
-      if (sentinel && !document.contains(sentinel)) {
-        feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
-      }
+      if (sentinel && !document.contains(sentinel)) feed.append(feedSentinel());
     } catch (err) {
       if (feedState === st) toast(err.message);
     } finally {
       st.busy = false;
+      const now = feed.querySelector(".feed-sentinel");
+      if (now) now.classList.remove("busy");
     }
   };
 
@@ -3255,12 +3291,17 @@ function feedPage(user, posts, source) {
       if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
     }
     if (shown >= posts.length) {
-      if (sentinel) sentinel.replaceWith(endOfFeed());
+      /* All posts are shown. Start again in a new order, with no end. */
+      shown = 0;
+      for (const post of shuffleList(uniqueList(posts)).slice(0, FEED_PAGE)) {
+        const card = postCard(post, user, false, source);
+        if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
+      }
     }
   };
   addBatch();
-  if (shown < posts.length) {
-    feed.append(el("div", { class: "feed-sentinel", "aria-hidden": "true" }));
+  if (true) {
+    feed.append(feedSentinel());
     const io = ("IntersectionObserver" in window)
       ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) addBatch(); }, { rootMargin: "600px 0px" })
       : null;
