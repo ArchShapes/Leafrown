@@ -60,10 +60,11 @@ function escHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function embedPage({ title, description, image, appUrl }) {
+function embedPage({ title, description, image, appUrl, imageIsPhoto }) {
   const t = escHtml(title);
   const d = escHtml(description);
   const metas = [
+    '<meta property="og:site_name" content="Leafrown" />',
     '<meta property="og:type" content="article" />',
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
@@ -74,28 +75,25 @@ function embedPage({ title, description, image, appUrl }) {
   ];
   if (image) {
     metas.push(`<meta property="og:image" content="${escHtml(image)}" />`);
-    metas.push('<meta name="twitter:card" content="summary_large_image" />');
+    metas.push(imageIsPhoto
+      ? '<meta name="twitter:card" content="summary_large_image" />'
+      : '<meta name="twitter:card" content="summary" />');
     metas.push(`<meta name="twitter:image" content="${escHtml(image)}" />`);
   } else {
     metas.push('<meta name="twitter:card" content="summary" />');
   }
-  const bodyImage = image
-    ? `<p><img src="${escHtml(image)}" alt="" style="max-width:560px;width:100%;border-radius:12px"></p>`
-    : "";
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${t}</title>
+<meta http-equiv="refresh" content="0;url=${escHtml(appUrl)}" />
 ${metas.join("\n")}
 <style>body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;background:${EMBED_COLOR};color:#fff}a{color:#fff}</style>
 </head>
 <body>
-<h1>${t}</h1>
-<p>${d}</p>
-${bodyImage}
-<p><a href="${escHtml(appUrl)}">Open on Leafrown</a></p>
+<p>Opening <a href="${escHtml(appUrl)}">this post on Leafrown</a>...</p>
 <script>location.replace(${JSON.stringify(appUrl)});</script>
 </body>
 </html>
@@ -125,8 +123,9 @@ export async function onRequest(context) {
       embedPage({
         title: "Leafrown",
         description: "Leafrown - a small place to share posts.",
-        image: origin + "/favicon.svg",
+        image: origin + "/og-default.png",
         appUrl: origin + "/",
+        imageIsPhoto: false,
       })
     );
   }
@@ -151,8 +150,9 @@ export async function onRequest(context) {
       embedPage({
         title: "Leafrown",
         description: "Leafrown - a small place to share posts.",
-        image: origin + "/favicon.svg",
+        image: origin + "/og-default.png",
         appUrl: origin + "/",
+        imageIsPhoto: false,
       })
     );
   }
@@ -161,9 +161,10 @@ export async function onRequest(context) {
   const caption = censorText(String(row.caption || "").trim());
   const title = `${author} on Leafrown`;
   const description = caption ? caption.slice(0, 200) : `${author} shared a post on Leafrown.`;
-  const image = row.hasImage
+  const hasPhoto = !!row.hasImage;
+  const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
-    : origin + "/favicon.svg";
+    : origin + "/og-default.png";
 
-  return html(embedPage({ title, description, image, appUrl }));
+  return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto }));
 }
