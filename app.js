@@ -4030,7 +4030,7 @@ function editProfileForm(user) {
       "div",
       { class: "create-foot" },
       el("span", { class: "notice", text: "Name, photo, bio and pronouns can change any time." }),
-      el("button", { class: "btn primary icon-only check-white", type: "submit", title: "Save", "aria-label": "Save profile" }, icon("check"))
+      el("button", { class: "btn primary check-white say-send", type: "submit", text: "Done" })
     )
   );
 
