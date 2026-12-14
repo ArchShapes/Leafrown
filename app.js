@@ -3879,7 +3879,7 @@ function editDiscussionForm(disc) {
         onclick: () => deleteDiscussion(disc),
       }),
       el("span", { class: "create-foot-spacer" }),
-      el("button", { class: "btn primary icon-only check-white", type: "submit", title: "Save", "aria-label": "Save discussion" }, icon("check"))
+      el("button", { class: "btn primary check-white edit-save", type: "submit", title: "Save discussion", "aria-label": "Save discussion", text: "Save" })
     )
   );
 
