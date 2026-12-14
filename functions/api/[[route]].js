@@ -747,6 +747,7 @@ async function sha256Hex(text) {
 const RATE_LIMITS = [
   { prefix: "/posts", method: "POST", limit: 30, windowMs: 10 * 60 * 1000 },
   { prefix: "/posts/", method: "DELETE", limit: 60, windowMs: 10 * 60 * 1000 },
+  { prefix: "/posts/", method: "PATCH", limit: 30, windowMs: 10 * 60 * 1000 },
   { prefix: "/posts/", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/comments", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/comments/", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
@@ -1895,6 +1896,119 @@ async function createPost(request, env, user) {
   await addNotifications(env, notifyIds, postAuthorId, "post", id, null);
 
   return json({ id });
+}
+
+async function updatePost(request, env, user, id) {
+  const post = await env.DB.prepare(
+    "SELECT id, user_id AS userId, caption, tags, discussion_id AS discussionId, as_brand AS asBrand FROM posts WHERE id = ?"
+  ).bind(id).first();
+  if (!post) return fail("This post is not here anymore.", 404);
+  const brandEdit = !!post.asBrand && String(user.username || "").toLowerCase() === "archshapes";
+  if (post.userId !== user.id && !brandEdit) return fail("You can only edit your own post.", 403);
+
+  const body = await readJson(request);
+  if (!body) return fail("Send the post.");
+  const caption = cleanText(String(body.caption || "")).trim().slice(0, 10000);
+  const gifUrl = safeGifUrl(body.gifUrl);
+  let gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
+    ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
+  if (gifDataUrl === "svg") return await svgReject(env, user);
+  if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
+  if (gifDataUrl) {
+    const gifProblem = imageDataProblem(gifDataUrl);
+    if (gifProblem === "svg") return await svgReject(env, user);
+    if (gifProblem) return fail("Use a real GIF photo.", 400);
+  }
+  const rawImages = Array.isArray(body.images) ? body.images : (typeof body.image === "string" && body.image ? [body.image] : []);
+  const images = rawImages.filter((x) => typeof x === "string" && x).slice(0, 7);
+  const image = images.length ? images[0] : null;
+  const cleanTag = (raw) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^#+/, "")
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 30);
+  const tags = [...new Set((Array.isArray(body.tags) ? body.tags.join(",") : String(body.tags || "")).split(",").map(cleanTag).filter(Boolean))].slice(0, 5);
+  const allowComments = body.allowComments === undefined ? true : !!body.allowComments;
+  const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
+  const followersOnly = !!body.followersOnly;
+  const friendsOnly = !!body.friendsOnly;
+  const friendsComment = !!body.friendsComment;
+  const asBrand = brandEdit && post.asBrand ? true : (!!post.asBrand && String(user.username || "").toLowerCase() === "archshapes" ? !!body.asBrand : !!post.asBrand);
+  // Keep the original author for brand posts. Only the owner of archshapes may flip it.
+  let asBrandFinal = !!post.asBrand;
+  let authorId = post.userId;
+  if (String(user.username || "").toLowerCase() === "archshapes" && !!body.asBrand !== !!post.asBrand) {
+    asBrandFinal = !!body.asBrand;
+    if (asBrandFinal) {
+      const brandAuthor = await env.DB.prepare("SELECT id FROM users WHERE username = 'leafrown'").first();
+      if (!brandAuthor) return fail("The @leafrown account is not ready yet.", 500);
+      authorId = brandAuthor.id;
+    } else {
+      authorId = user.id;
+    }
+  }
+
+  for (const one of images) {
+    if (one.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
+    const imgProblem = imageDataProblem(one);
+    if (imgProblem === "svg") return await svgReject(env, user);
+    if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
+  }
+  if (!images.length && !caption && !gifDataUrl && !gifUrl) return fail("Add a photo, a GIF, or some text.", 400);
+
+  // Clear old media for this post, then save the new content.
+  await mediaDeletePost(env, id).catch(() => {});
+  await gifsDeletePost(env, id).catch(() => {});
+
+  if (gifDataUrl) {
+    const useGifs = !!(await ensureGifsDb(env));
+    if (useGifs) {
+      try { await gifsPutPost(env, id, gifDataUrl); } catch (err) { return fail("That GIF could not be added. Try again.", 502); }
+    } else return fail("GIF uploads are not set up yet.", 503);
+  }
+  if (gifUrl) {
+    const useGifs = !!(await ensureGifsDb(env));
+    if (useGifs) {
+      try {
+        const res = await fetch(gifUrl, { headers: { accept: "image/gif" }, cf: { cacheTtl: 86400, cacheEverything: true } });
+        if (res.ok) {
+          const buf = new Uint8Array(await res.arrayBuffer());
+          if (bytesHideSvgOrHtml(buf)) return await svgReject(env, user);
+          if (buf.length && buf.length <= 8 * 1024 * 1024) {
+            let bin = "";
+            const step = 8192;
+            for (let i = 0; i < buf.length; i += step) bin += String.fromCharCode(...buf.subarray(i, i + step));
+            await gifsPutPost(env, id, "data:image/gif;base64," + btoa(bin));
+          } else return fail("That GIF is too large. Pick a smaller one.", 413);
+        }
+      } catch (err) { return fail("That GIF could not be added. Try again.", 502); }
+    }
+  }
+  const useMedia = !!(await ensureMedia(env));
+  if (useMedia && images.length && !(gifUrl || gifDataUrl)) {
+    await env.MEDIA.batch(images.map((one, i) =>
+      env.MEDIA.prepare(
+        `INSERT INTO post_images (post_id, idx, image) VALUES (?, ?, ?)
+         ON CONFLICT(post_id, idx) DO UPDATE SET image = excluded.image`
+      ).bind(id, i, one)));
+  }
+
+  // Keep the post in its discussion. The edit form sends it, but do not trust it to move posts.
+  const discussionId = post.discussionId || null;
+
+  await env.DB.prepare(
+    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, as_brand = ?, discussion_id = ? WHERE id = ?"
+  )
+    .bind(authorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
+      gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
+      gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
+      gifUrl || (gifDataUrl ? "upload" : null),
+      asBrandFinal ? 1 : 0, discussionId, id)
+    .run();
+
+  return json({ id, ok: true });
 }
 
 async function deletePost(env, user, id) {
@@ -3109,6 +3223,10 @@ export async function onRequest(context) {
     }
 
     const postMatch = /^\/posts\/([^/]+)$/.exec(path);
+    if (postMatch && method === "PATCH") {
+      if (!user) return fail("Sign in first.", 401);
+      return await updatePost(request, env, user, decodeURIComponent(postMatch[1]));
+    }
     if (postMatch && method === "DELETE") {
       if (!user) return fail("Sign in first.", 401);
       return await deletePost(env, user, decodeURIComponent(postMatch[1]));

@@ -25,6 +25,7 @@ let signupStartedAt = Date.now();
 let editingProfile = false;
 let editingDiscussion = null;
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+let editingPostId = null; // the post open in the create form for editing, if any
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
 let activeComments = null; // the open comments box, if any
@@ -1801,6 +1802,54 @@ async function addComment(postId, text, parentId = null, gif = null) {
   if (activeComments) activeComments.paint();
 }
 
+function canEditPost(post, viewer) {
+  if (!post || !viewer) return false;
+  if (post.userId === viewer.id) return true;
+  return !!post.asBrand && String(viewer.username || "").toLowerCase() === "archshapes";
+}
+
+async function fetchAsDataUrl(src) {
+  const res = await fetch(src, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("That image could not be loaded.");
+  return readFileAsDataUrl(await res.blob());
+}
+
+/* Edit takes the person straight to the create form, with the post filled in. */
+async function startEditPost(post) {
+  const user = me();
+  if (!canEditPost(post, user)) return;
+  const images = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
+  let gif = null;
+  let photos = [];
+  try {
+    if (post.isGif && images.length) {
+      gif = { dataUrl: await fetchAsDataUrl(images[0]) };
+    } else {
+      for (const src of images) photos.push(await fetchAsDataUrl(src));
+    }
+  } catch (err) {
+    toast("That post's image could not be loaded for editing.");
+    return;
+  }
+  draft = {
+    image: photos[0] || null,
+    images: photos,
+    gif,
+    caption: post.caption || "",
+    tags: (post.tags || []).join(", "),
+    allowComments: post.allowComments !== false,
+    allowGifs: post.allowGifs !== false,
+    followersOnly: !!post.followersOnly,
+    friendsOnly: !!post.friendsOnly,
+    friendsComment: !!post.friendsComment,
+    asBrand: !!post.asBrand,
+  };
+  editingPostId = post.id;
+  createView._choice = "post";
+  const disc = post.discussionId ? discussionById(post.discussionId) : null;
+  go(disc ? "#/create?discussion=" + encodeURIComponent(disc.handle) : "#/create");
+}
+
 async function deletePost(postId) {
   const post = postById(postId);
   const user = me();
@@ -2337,7 +2386,24 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
     )
   );
 
-  if (post.userId === viewer.id || viewer.staff) {
+  if (canEditPost(post, viewer)) {
+    actions.append(
+      el("button", {
+        class: "act edit-post-btn",
+        type: "button",
+        title: "Edit post",
+        "aria-label": "Edit post",
+        onclick: () => startEditPost(post),
+      }, icon("pencil")),
+      el("button", {
+        class: "act spacer",
+        type: "button",
+        title: "Delete post",
+        "aria-label": "Delete post",
+        onclick: () => deletePost(post.id),
+      }, icon("trash"))
+    );
+  } else if (viewer.staff) {
     actions.append(
       el("button", {
         class: "act spacer",
@@ -2358,7 +2424,6 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
       }, icon("flag"))
     );
   }
-
   card.append(actions);
 
   if (showComments) {
@@ -4718,7 +4783,7 @@ function createView(user, forDiscussion = null) {
   }
 
   /* Show the handle, like the rest of the app, not the display name. */
-  card.append(el("h2", { class: "section-title create-choice-title", text: forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
+  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
 
   card.append(
     el(
@@ -4837,7 +4902,8 @@ function createView(user, forDiscussion = null) {
 
   card.append(fileInput);
 
-  const submit = el("button", { class: "btn primary icon-only arrow-white", type: "submit", title: "Post", "aria-label": "Post" }, icon("send"));
+  const isEditing = !!editingPostId;
+  const submit = el("button", { class: "btn primary", type: "submit", text: isEditing ? "Edit" : "Post" });
   const syncButton = () => {
     submit.disabled = !(draft.images?.length || draft.image || draft.gif) && !draft.caption.trim();
   };
@@ -4851,7 +4917,7 @@ function createView(user, forDiscussion = null) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel" }),
+      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "#/home", text: "Cancel", onclick: () => { editingPostId = null; } }),
       submit
     )
   );
@@ -4896,7 +4962,21 @@ function createView(user, forDiscussion = null) {
       friendsComment: draft.friendsComment,
       asBrand: !!draft.asBrand,
     };
-    // Post in the background: the form closes and the profile shows progress.
+    if (isEditing) {
+      await withSpinner(submit, async () => {
+        try {
+          await api("/posts/" + encodeURIComponent(editingPostId), { method: "PATCH", body });
+          editingPostId = null;
+          draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+          toast("Post updated.");
+          await reload();
+          go("#/home");
+        } catch (err) {
+          toast(err.message || "That post could not be saved.");
+        }
+      });
+      return;
+    }
     draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     startPublishProgress();
     keepAlivePublish(body);
