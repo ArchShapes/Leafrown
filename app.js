@@ -353,6 +353,17 @@ function staffBadge(user) {
   svg.setAttribute("width", "17.2");
   svg.setAttribute("height", "17.2");
   svg.setAttribute("fill", "currentColor");
+  /* White line around the shield and a white check inside it. */
+  const [body, check] = svg.querySelectorAll("path");
+  if (body) {
+    body.setAttribute("stroke", "#fff");
+    body.setAttribute("stroke-width", "1.5");
+  }
+  if (check) {
+    check.setAttribute("fill", "none");
+    check.setAttribute("stroke", "#fff");
+    check.setAttribute("stroke-width", "1.9");
+  }
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
 }
 
