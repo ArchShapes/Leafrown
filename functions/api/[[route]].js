@@ -814,7 +814,9 @@ async function postsPage(env, user, before, globalOnly) {
   const clause = globalOnly ? "WHERE discussion_id IS NULL" : "";
   const rows = await env.DB.prepare(
     `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-            allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
+            allow_gifs AS allowGifs, followers_only AS followersOnly,
+            COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
+            gif_url AS gifUrl,
             COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
             created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
        FROM posts ${clause}${before && !globalOnly ? " WHERE created_at < ?" : ""}${before && globalOnly ? " AND created_at < ?" : ""}
@@ -857,7 +859,8 @@ async function postsPage(env, user, before, globalOnly) {
   ]);
   const bannedIds = new Set((users.results || []).filter((u) => u.bannedAt).map((u) => u.id));
   const staffViewer = isStaff(user);
-  const visible = page.filter((r) => staffViewer || !bannedIds.has(r.userId));
+  const friendIds = await friendIdSet(env, user.id);
+  const visible = page.filter((r) => (staffViewer || !bannedIds.has(r.userId)) && maySeePost(r, user, friendIds, staffViewer));
   const norm = (r) => ({
     id: r.id,
     userId: r.userId,
@@ -866,6 +869,8 @@ async function postsPage(env, user, before, globalOnly) {
     allowComments: r.allowComments === null || r.allowComments === undefined ? true : !!r.allowComments,
     allowGifs: r.allowGifs === null || r.allowGifs === undefined ? true : !!r.allowGifs,
     followersOnly: !!r.followersOnly,
+    friendsOnly: !!r.friendsOnly,
+    friendsComment: !!r.friendsComment,
     createdAt: r.createdAt,
     imageUrl: r.hasImage || (r.imagesJson && r.imagesJson !== "[]" && r.imagesJson !== "") || r.gifUrl ? "/api/posts/" + encodeURIComponent(r.id) + "/image" : null,
     imageUrls: postImageUrls(r),
@@ -1031,6 +1036,12 @@ async function ensureSchema(env) {
   if (!postColumns.includes("followers_only")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN followers_only INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!postColumns.includes("friends_only")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN friends_only INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!postColumns.includes("friends_comment")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN friends_comment INTEGER NOT NULL DEFAULT 0").run();
+  }
   if (!postColumns.includes("images")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN images TEXT").run();
   }
@@ -1150,6 +1161,12 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("dm_non_friends")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN dm_non_friends INTEGER NOT NULL DEFAULT 1").run();
   }
+  if (!settingsColumns.includes("private_followers")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN private_followers INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!settingsColumns.includes("private_following")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN private_following INTEGER NOT NULL DEFAULT 0").run();
+  }
 
   await env.DB.batch([
     env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
@@ -1181,6 +1198,8 @@ const DEFAULT_SETTINGS = {
   hideFromSearch: 0,
   desktopNotifications: 1,
   dmNonFriends: 1,
+  privateFollowers: 0,
+  privateFollowing: 0,
   font: "lexend",
 };
 
@@ -1193,6 +1212,8 @@ async function settingsFor(env, userId) {
             COALESCE(hide_filtered_words, 0) AS hideFilteredWords,
             desktop_notifications AS desktopNotifications,
             COALESCE(dm_non_friends, 1) AS dmNonFriends,
+            COALESCE(private_followers, 0) AS privateFollowers,
+            COALESCE(private_following, 0) AS privateFollowing,
             COALESCE(font, 'lexend') AS font
        FROM user_settings WHERE user_id = ?`
   )
@@ -1225,6 +1246,32 @@ async function userByName(env, username) {
     .first();
 }
 
+/* The ids of the people who are friends with this user. */
+async function friendIdSet(env, userId) {
+  const ids = new Set();
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT from_id AS fromId, to_id AS toId FROM friendships WHERE status = 'accepted' AND (from_id = ? OR to_id = ?)"
+    ).bind(userId, userId).all();
+    for (const r of rows.results || []) ids.add(r.fromId === userId ? r.toId : r.fromId);
+  } catch (err) {}
+  return ids;
+}
+
+function postRowsFilter(rows, bannedIds, viewer, friendIds, staffViewer) {
+  return rows.filter((p) =>
+    (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, viewer, friendIds, staffViewer)
+  );
+}
+
+/* A post marked friends-only is visible to the author, to friends and to staff. */
+function maySeePost(post, viewer, friendIds, staffViewer) {
+  if (!post || !post.friendsOnly) return true;
+  if (staffViewer) return true;
+  if (post.userId === viewer.id) return true;
+  return friendIds.has(post.userId);
+}
+
 /* ---------- state ---------- */
 
 function postImageUrls(p) {
@@ -1248,7 +1295,9 @@ async function buildState(env, user) {
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
-              COALESCE(s.hide_from_search, 0) AS hideFromSearch
+              COALESCE(s.hide_from_search, 0) AS hideFromSearch,
+              COALESCE(s.private_followers, 0) AS privateFollowers,
+              COALESCE(s.private_following, 0) AS privateFollowing
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
@@ -1256,7 +1305,9 @@ async function buildState(env, user) {
     ).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-              allow_gifs AS allowGifs, followers_only AS followersOnly, gif_url AS gifUrl,
+              allow_gifs AS allowGifs, followers_only AS followersOnly,
+              COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
+              gif_url AS gifUrl,
               COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
@@ -1293,6 +1344,17 @@ async function buildState(env, user) {
   /* Banned people stay private: only staff can see them and their posts. */
   const staffViewer = isStaff(user);
   const bannedIds = new Set((users.results || []).filter((u) => u.bannedAt).map((u) => u.id));
+  const friendIds = await friendIdSet(env, user.id);
+  /* Follower and following counts, for the profile page. */
+  const followerCount = {};
+  const followingCount = {};
+  try {
+    const followRows = await env.DB.prepare("SELECT follower_id AS followerId, followee_id AS followeeId FROM follows").all();
+    for (const r of followRows.results || []) {
+      followingCount[r.followerId] = (followingCount[r.followerId] || 0) + 1;
+      followerCount[r.followeeId] = (followerCount[r.followeeId] || 0) + 1;
+    }
+  } catch (err) {}
 
   const likeMap = {};
   for (const row of likes.results || []) {
@@ -1331,9 +1393,13 @@ async function buildState(env, user) {
       allowComments: !!u.allowComments,
       hideComments: !!u.hideComments,
       hidden: !!u.hideFromSearch,
+      privateFollowers: !!u.privateFollowers,
+      privateFollowing: !!u.privateFollowing,
+      followerCount: u.privateFollowers && u.id !== user.id && !staffViewer ? null : (followerCount[u.id] || 0),
+      followingCount: u.privateFollowing && u.id !== user.id && !staffViewer ? null : (followingCount[u.id] || 0),
       email: u.id === user.id ? (u.email || "") : undefined,
     })),
-    posts: (posts.results || []).filter((p) => staffViewer || !bannedIds.has(p.userId)).map((p) => ({
+    posts: (posts.results || []).filter((p) => (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, user, friendIds, staffViewer)).map((p) => ({
       id: p.id,
       userId: p.userId,
       caption: p.caption,
@@ -1341,6 +1407,8 @@ async function buildState(env, user) {
       allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
       followersOnly: !!p.followersOnly,
+      friendsOnly: !!p.friendsOnly,
+      friendsComment: !!p.friendsComment,
       createdAt: p.createdAt,
       imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") || p.gifUrl ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
@@ -1733,6 +1801,8 @@ async function createPost(request, env, user) {
   const allowComments = body.allowComments === undefined ? true : !!body.allowComments;
   const allowGifs = body.allowGifs === undefined ? true : !!body.allowGifs;
   const followersOnly = !!body.followersOnly;
+  const friendsOnly = !!body.friendsOnly;
+  const friendsComment = !!body.friendsComment;
   /* A post may belong to a discussion. The link is by handle or by id. */
   let discussionId = null;
   const wantedDiscussion = String(body.discussionId || body.discussion || "").trim();
@@ -1804,9 +1874,9 @@ async function createPost(request, env, user) {
   }
   const postAuthorId = asBrand ? brandAuthor.id : user.id;
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, image, images, gif_url, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, friends_only, friends_comment, image, images, gif_url, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0,
+    .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
@@ -1816,7 +1886,13 @@ async function createPost(request, env, user) {
   const followers = await env.DB.prepare("SELECT follower_id AS id FROM follows WHERE followee_id = ? AND notify = 1")
     .bind(postAuthorId)
     .all();
-  await addNotifications(env, (followers.results || []).map((r) => r.id), postAuthorId, "post", id, null);
+  let notifyIds = (followers.results || []).map((r) => r.id);
+  /* A friends-only post alerts friends only. */
+  if (friendsOnly) {
+    const friendIds = await friendIdSet(env, user.id);
+    notifyIds = notifyIds.filter((one) => friendIds.has(one));
+  }
+  await addNotifications(env, notifyIds, postAuthorId, "post", id, null);
 
   return json({ id });
 }
@@ -2247,12 +2323,20 @@ async function addComment(request, env, user, postId) {
   const gifUrl = safeGifUrl(body?.gifUrl);
 
   const post = await env.DB.prepare(
-    "SELECT id, user_id AS userId, allow_comments AS allowComments, allow_gifs AS allowGifs, followers_only AS followersOnly FROM posts WHERE id = ?"
+          "SELECT id, user_id AS userId, allow_comments AS allowComments, allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(friends_comment, 0) AS friendsComment, COALESCE(friends_only, 0) AS friendsOnly FROM posts WHERE id = ?"
   ).bind(postId).first();
   if (!post) return fail("This post is not here anymore.", 404);
 
   if (post.userId !== user.id) {
     if (post.allowComments === 0) return fail("Comments are turned off for this post.", 403);
+    if (post.friendsOnly === 1) {
+      const friendIds = await friendIdSet(env, user.id);
+      if (!friendIds.has(post.userId)) return fail("This post is for friends only.", 403);
+    }
+    if (post.friendsComment === 1) {
+      const friendIds = await friendIdSet(env, user.id);
+      if (!friendIds.has(post.userId) && !isStaff(user)) return fail("Only friends can comment on this post.", 403);
+    }
     if (post.followersOnly === 1) {
       const followingOwner = await env.DB.prepare("SELECT follower_id FROM follows WHERE follower_id = ? AND followee_id = ?")
         .bind(user.id, post.userId).first();
@@ -2561,7 +2645,11 @@ async function toggleFollow(request, env, user) {
   await env.DB.prepare("INSERT INTO follows (follower_id, followee_id, notify, created_at) VALUES (?, ?, 1, ?)")
     .bind(user.id, target.id, Date.now())
     .run();
-  await addNotifications(env, [target.id], user.id, "follow", null, null);
+  /* A person who keeps their follows private gives no follow alert. */
+  const targetSettings = await settingsFor(env, user.id);
+  if (!targetSettings.privateFollowing) {
+    await addNotifications(env, [target.id], user.id, "follow", null, null);
+  }
   return json({ following: true });
 }
 
@@ -2655,7 +2743,9 @@ async function searchAll(env, user, rawQuery) {
     ).bind(user.id, like, like, like).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-              allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
+              allow_gifs AS allowGifs, followers_only AS followersOnly,
+              COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
+              COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt,
               (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts
@@ -2673,7 +2763,8 @@ async function searchAll(env, user, rawQuery) {
         ORDER BY d.created_at LIMIT 20`
     ).bind(like, like, like, like).all(),
   ]);
-  const postRows = (posts.results || []).filter((p) => !bannedIds.has(p.userId));
+  const friendIds = await friendIdSet(env, user.id);
+  const postRows = (postRowsFilter(posts.results || [], bannedIds, user, friendIds, staffViewer));
   const postIds = postRows.map((p) => p.id);
   let likeRows = [];
   let commentRows = (comments.results || []).filter((c) => !bannedIds.has(c.userId));
@@ -2699,12 +2790,14 @@ async function searchAll(env, user, rawQuery) {
       const marks3 = extraIds.map(() => "?").join(",");
       const found = await env.DB.prepare(
         `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
-                allow_gifs AS allowGifs, followers_only AS followersOnly, COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
+                allow_gifs AS allowGifs, followers_only AS followersOnly,
+                COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
+                COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
                 created_at AS createdAt,
                 (image IS NOT NULL) AS hasImage, images AS imagesJson
            FROM posts WHERE id IN (${marks3})`
       ).bind(...extraIds).all();
-      needPosts = (found.results || []).filter((p) => !bannedIds.has(p.userId));
+      needPosts = postRowsFilter(found.results || [], bannedIds, user, friendIds, staffViewer);
       const needIds = needPosts.map((p) => p.id);
       if (needIds.length) {
         const m4 = needIds.map(() => "?").join(",");
@@ -2730,7 +2823,8 @@ async function searchAll(env, user, rawQuery) {
         tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
         allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
         allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-        followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
+        followersOnly: !!p.followersOnly, friendsOnly: !!p.friendsOnly, friendsComment: !!p.friendsComment,
+        createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
         imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
         imageUrls: postImageUrls(p),
       };
@@ -2758,7 +2852,8 @@ async function searchAll(env, user, rawQuery) {
       tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
       allowComments: p.allowComments === null || p.allowComments === undefined ? true : !!p.allowComments,
       allowGifs: p.allowGifs === null || p.allowGifs === undefined ? true : !!p.allowGifs,
-      followersOnly: !!p.followersOnly, createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
+      followersOnly: !!p.followersOnly, friendsOnly: !!p.friendsOnly, friendsComment: !!p.friendsComment,
+      createdAt: p.createdAt, asBrand: !!p.asBrand, discussionId: p.discussionId || null,
       imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
     })),
@@ -2863,6 +2958,8 @@ async function updateSettings(request, env, user) {
     desktopNotifications:
       body.desktopNotifications === undefined ? !!current.desktopNotifications : !!body.desktopNotifications,
     dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
+    privateFollowers: body.privateFollowers === undefined ? !!current.privateFollowers : !!body.privateFollowers,
+    privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
     font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
       ? body.font
       : ["lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
@@ -2872,8 +2969,8 @@ async function updateSettings(request, env, user) {
 
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, font)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, font)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
@@ -2884,9 +2981,11 @@ async function updateSettings(request, env, user) {
        hide_filtered_words = excluded.hide_filtered_words,
        desktop_notifications = excluded.desktop_notifications,
        dm_non_friends = excluded.dm_non_friends,
+       private_followers = excluded.private_followers,
+       private_following = excluded.private_following,
        font = excluded.font`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.font)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.privateFollowers ? 1 : 0, next.privateFollowing ? 1 : 0, next.font)
     .run();
 
   return json({ settings: next });

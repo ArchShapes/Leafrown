@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS posts (
   allow_comments INTEGER NOT NULL DEFAULT 1,
   allow_gifs     INTEGER NOT NULL DEFAULT 1,
   followers_only INTEGER NOT NULL DEFAULT 0,
+  friends_only INTEGER NOT NULL DEFAULT 0,
+  friends_comment INTEGER NOT NULL DEFAULT 0,
   image          TEXT,
   images         TEXT,
   as_brand       INTEGER NOT NULL DEFAULT 0,
@@ -165,6 +167,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   hide_filtered_words   INTEGER NOT NULL DEFAULT 0,
   desktop_notifications INTEGER NOT NULL DEFAULT 1,
   dm_non_friends        INTEGER NOT NULL DEFAULT 1,
+  private_followers     INTEGER NOT NULL DEFAULT 0,
+  private_following     INTEGER NOT NULL DEFAULT 0,
   font                  TEXT NOT NULL DEFAULT 'lexend'
 );
 

@@ -16,7 +16,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
-  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, font: "lexend" },
+  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "lexend" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -24,7 +24,7 @@ let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
 let editingDiscussion = null;
-let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
+let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let publishState = null; // {label, pct} while a background post uploads
 let publishTimer = 0;
 let activeComments = null; // the open comments box, if any
@@ -644,6 +644,7 @@ function commentAllowed(post, viewer) {
   if (!post || !viewer) return false;
   if (post.userId === viewer.id) return true;
   if (post.allowComments === false) return false;
+  if (post.friendsComment && !areFriends(post.userId)) return false;
   if (post.followersOnly && !followingInfo(post.userId)) return false;
   return true;
 }
@@ -1330,7 +1331,7 @@ async function submitAuth(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -2741,6 +2742,17 @@ function followingInfo(userId) {
   return (data.following || []).find((f) => f.userId === userId) || null;
 }
 
+/* True when the signed-in person and this user are friends. */
+function areFriends(userId) {
+  const user = me();
+  if (!user || !userId) return false;
+  return (data.friends || []).some(
+    (f) =>
+      f.status === "accepted" &&
+      ((f.fromId === user.id && f.toId === userId) || (f.toId === user.id && f.fromId === userId))
+  );
+}
+
 function friendLink(userId) {
   return (
     (data.friends || []).find((f) => (f.fromId === userId || f.toId === userId) && f.status !== "declined") || null
@@ -3795,14 +3807,16 @@ function profileView(viewer, username) {
   const follow = followingInfo(user.id);
   const friendCount = (data.friends || []).filter((f) => f.status === "accepted" && (f.fromId === user.id || f.toId === user.id)).length;
 
-  const stats =
-    posts.length +
-    (posts.length === 1 ? " post" : " posts") +
-    " · " +
-    friendCount +
-    (friendCount === 1 ? " friend" : " friends") +
-    " · joined " +
-    joined;
+  const parts = [posts.length + (posts.length === 1 ? " post" : " posts")];
+  if (typeof user.followerCount === "number") {
+    parts.push(user.followerCount + (user.followerCount === 1 ? " follower" : " followers"));
+  }
+  if (typeof user.followingCount === "number") {
+    parts.push(user.followingCount + " following");
+  }
+  parts.push(friendCount + (friendCount === 1 ? " friend" : " friends"));
+  parts.push("joined " + joined);
+  const stats = parts.join(" · ");
 
   const actions = own
     ? el(
@@ -4522,7 +4536,9 @@ function createView(user, forDiscussion = null) {
       { class: "post-options" },
       checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
       checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
-      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Only followers can comment"),
+      checkBox(draft.friendsOnly, (on) => { draft.friendsOnly = on; }, "Only allow friends to view my post"),
+      checkBox(draft.friendsComment, (on) => { draft.friendsComment = on; }, "Make non-friends not able to comment"),
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Make non-followers not able to comment"),
       String(user.username || "").toLowerCase() === "archshapes"
         ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown")
         : null
@@ -4586,10 +4602,12 @@ function createView(user, forDiscussion = null) {
       allowComments: draft.allowComments,
       allowGifs: draft.allowGifs,
       followersOnly: draft.followersOnly,
+      friendsOnly: draft.friendsOnly,
+      friendsComment: draft.friendsComment,
       asBrand: !!draft.asBrand,
     };
     // Post in the background: the form closes and the profile shows progress.
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     startPublishProgress();
     keepAlivePublish(body);
   });
@@ -4904,6 +4922,12 @@ function settingsView() {
       ),
       toggleRow("Hide me from search", "Your name stays out of search lists", settings.hideFromSearch, (on) =>
         saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search.")
+      ),
+      toggleRow("Keep my follower count private", "Other people cannot see how many followers you have", settings.privateFollowers, (on) =>
+        saveSettings({ privateFollowers: on }, on ? "Your follower count is private." : "Your follower count is public.")
+      ),
+      toggleRow("Keep who I follow private", "Others cannot see your following count, and the people you follow get no alert", settings.privateFollowing, (on) =>
+        saveSettings({ privateFollowing: on }, on ? "Who you follow is private." : "Who you follow is public.")
       )
     )
   );
