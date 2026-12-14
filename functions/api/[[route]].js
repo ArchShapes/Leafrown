@@ -1616,7 +1616,6 @@ async function deleteAccount(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send your password.");
   if (String(user.username || "").toLowerCase() === "leafrown") return fail("The Leafrown account cannot be deleted.", 403);
-  if (isStaff(user)) return fail("Staff accounts cannot be deleted here.", 403);
   const row = await env.DB.prepare("SELECT password_hash AS passwordHash FROM users WHERE id = ?").bind(user.id).first();
   if (!row || !(await checkPassword(String(body.password || ""), row.passwordHash))) return fail("Your password is not right.", 401);
   await wipeAccount(env, user.id);

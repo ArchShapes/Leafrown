@@ -4354,3 +4354,5 @@ textarea.field {
 
 .security-card .field-row { display: grid; gap: 8px; margin: 0 0 14px; }
 .field-row .label { margin: 0; }
+
+.security-card .field-row, .danger-card .field-row { display: grid; gap: 8px; margin: 0 0 14px; }

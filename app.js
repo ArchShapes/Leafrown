@@ -4881,67 +4881,28 @@ function settingsView() {
   }
 
   const viewer = me();
-  if (viewer) {
-    const myRow = (data.users || []).find((u) => u.id === viewer.id);
-    const securityCard = el("div", { class: "card set-card" });
-    securityCard.append(el("h2", { class: "section-title", text: "Account security" }));
-    securityCard.append(el("p", { class: "notice", text: "Use an email so you can restore your password if you lose it." }));
-
-    const emailInput = el("input", { class: "field", type: "email", autocomplete: "email", autocapitalize: "none", spellcheck: "false", placeholder: "you@example.com", maxlength: "120", "aria-label": "Recovery email", value: (myRow && myRow.email) || "" });
-    const emailPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password for email change" });
-    const saveEmailBtn = el("button", { class: "btn primary", type: "button", text: "Save email" });
-    saveEmailBtn.addEventListener("click", async () => {
+  if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
+    const deleteCard = el("div", { class: "card set-card danger-card" });
+    deleteCard.append(el("h2", { class: "section-title", text: "Delete account" }));
+    deleteCard.append(el("p", { class: "notice", text: "This cannot be undone. Your account, posts, comments and profile will be deleted for good." }));
+    const delPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password to delete account" });
+    const delBtn = el("button", { class: "btn danger", type: "button", text: "Delete Account" });
+    delBtn.addEventListener("click", async () => {
+      if (!delPass.value) { toast("Type your password first."); return; }
+      const yes = await confirmDialog({ title: "Delete your account?", body: "This deletes your account, posts, comments and profile for good. It cannot be undone.", confirmText: "Delete Account", cancelText: "Keep my account" });
+      if (!yes) return;
       try {
-        const r = await api("/me/email", { method: "POST", body: { email: emailInput.value.trim(), password: emailPass.value } });
-        if (myRow) myRow.email = r.email || "";
-        toast(r.email ? "Email saved." : "Email removed.");
-      } catch (e) { toast(e.message); }
+        await api("/me/delete", { method: "POST", body: { password: delPass.value } });
+      } catch (e) { toast(e.message); return; }
+      data = { ...EMPTY_DATA };
+      authMode = "in"; authError = ""; editingProfile = false;
+      if (activeComments) activeComments.close();
+      go("#/home"); render();
+      toast("Account deleted.");
     });
-    securityCard.append(
-      el("div", { class: "field-row" }, el("label", { class: "label", text: "Recovery email" }), emailInput),
-      el("div", { class: "field-row" }, el("label", { class: "label", text: "Password" }), emailPass),
-      el("div", { class: "modal-actions" }, saveEmailBtn)
-    );
-
-    const curPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Current password", "aria-label": "Current password" });
-    const newPass = el("input", { class: "field", type: "password", autocomplete: "new-password", placeholder: "New password", "aria-label": "New password" });
-    const changeBtn = el("button", { class: "btn primary", type: "button", text: "Change password" });
-    changeBtn.addEventListener("click", async () => {
-      if (newPass.value.length < 6) { toast("Use a password with at least 6 characters."); return; }
-      try {
-        await api("/me/password", { method: "POST", body: { currentPassword: curPass.value, newPassword: newPass.value } });
-        curPass.value = ""; newPass.value = "";
-        toast("Password changed.");
-      } catch (e) { toast(e.message); }
-    });
-    securityCard.append(
-      el("div", { class: "field-row" }, el("label", { class: "label", text: "Change password" }), curPass),
-      el("div", { class: "field-row" }, newPass),
-      el("div", { class: "modal-actions" }, changeBtn)
-    );
-
-    if (!viewer.staff) {
-      const delPass = el("input", { class: "field", type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password to delete account" });
-      const delBtn = el("button", { class: "btn danger", type: "button", text: "Delete my account" });
-      delBtn.addEventListener("click", async () => {
-        if (!delPass.value) { toast("Type your password first."); return; }
-        const yes = await confirmDialog({ title: "Delete your account?", body: "This deletes your account, posts, comments and profile for good. It cannot be undone.", confirmText: "Delete account", cancelText: "Keep my account" });
-        if (!yes) return;
-        try {
-          await api("/me/delete", { method: "POST", body: { password: delPass.value } });
-        } catch (e) { toast(e.message); return; }
-        data = { ...EMPTY_DATA };
-        authMode = "in"; authError = ""; editingProfile = false;
-        if (activeComments) activeComments.close();
-        go("#/home"); render();
-        toast("Account deleted.");
-      });
-      securityCard.append(el("h3", { class: "section-title", text: "Delete account" }));
-      securityCard.append(el("p", { class: "notice", text: "This cannot be undone. Your posts, comments and profile will be deleted." }));
-      securityCard.append(el("div", { class: "field-row" }, el("label", { class: "label", text: "Password to delete" }), delPass));
-      securityCard.append(el("div", { class: "modal-actions" }, delBtn));
-    }
-    wrap.append(securityCard);
+    deleteCard.append(el("div", { class: "field-row" }, el("label", { class: "label", text: "Password" }), delPass));
+    deleteCard.append(el("div", { class: "modal-actions" }, delBtn));
+    wrap.append(deleteCard);
   }
   return wrap;
 }
