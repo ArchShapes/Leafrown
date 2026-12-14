@@ -19,7 +19,8 @@ const USERNAME_OK_SERVER = /^[a-z0-9._]{3,20}$/;
    Both values live in the Pages project: TURNSTILE_SITE_KEY (public)
    and TURNSTILE_SECRET. When one is missing, the check stays off. */
 const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+/* WebP is not allowed. */
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 // Cloudflare Workers rejects PBKDF2 above 100000 rounds.
 const PBKDF2_ROUNDS = 100000;
 const textEncoder = new TextEncoder();
@@ -194,7 +195,7 @@ async function createDiscussion(request, env, user) {
     if (logo.length > MAX_AVATAR_CHARS) return fail("That logo is too large. Use a smaller one.", 413);
     const imgProblem = imageDataProblem(logo);
     if (imgProblem === "svg") return await svgReject(env, user);
-    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF logo.", 400);
+    if (imgProblem) return fail("Use a JPG, PNG or GIF logo.", 400);
   }
   const id = crypto.randomUUID();
   const createdAt = Date.now();
@@ -265,7 +266,7 @@ async function updateDiscussion(request, env, user, key) {
       if (logo.length > MAX_AVATAR_CHARS) return fail("That logo is too large. Use a smaller one.", 413);
       const imgProblem = imageDataProblem(logo);
       if (imgProblem === "svg") return await svgReject(env, user);
-      if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF logo.", 400);
+      if (imgProblem) return fail("Use a JPG, PNG or GIF logo.", 400);
     }
   }
 
@@ -507,8 +508,8 @@ function cleanText(value) {
 
 /* ---------- uploads: proof that a photo is really a photo ---------- */
 
-/* Returns "svg", "bad", or "" when the data URL is a real JPG, PNG,
-   WebP or GIF. The type word at the front is not trusted: the first
+/* Returns "svg", "bad", or "" when the data URL is a real JPG, PNG
+   or GIF. The type word at the front is not trusted: the first
    bytes must match the type, and SVG or HTML never pass. */
 /* True when SVG or HTML text hides anywhere in the file, even after a
    valid photo header. A polyglot (photo header + SVG tail) is still SVG. */
@@ -541,7 +542,6 @@ function imageDataProblem(value) {
   if (mime === "image/jpeg" && starts([0xff, 0xd8, 0xff])) headerOk = true;
   if (mime === "image/png" && starts([0x89, 0x50, 0x4e, 0x47])) headerOk = true;
   if (mime === "image/gif" && starts([0x47, 0x49, 0x46, 0x38])) headerOk = true;
-  if (mime === "image/webp" && starts([0x52, 0x49, 0x46, 0x46]) && headBytes[8] === 0x57 && headBytes[9] === 0x45 && headBytes[10] === 0x42 && headBytes[11] === 0x50) headerOk = true;
   // A text file dressed as a photo: SVG and HTML start with "<".
   if (headBytes[0] === 0x3c) return "svg";
   if (!headerOk) return "bad";
@@ -619,12 +619,12 @@ async function recordSvgAttempt(env, user) {
 async function svgReject(env, user) {
   const until = await recordSvgAttempt(env, user);
   if (until) return fail("You tried to upload SVG files too many times. You are timed out for 1 day.", 403);
-  return fail("SVG files are not allowed. Use JPG, PNG, WebP or GIF.", 400);
+  return fail("SVG files are not allowed. Use JPG, PNG or GIF.", 400);
 }
 
 function imageFail(problem) {
   if (problem === "svg") return "svg";
-  return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
+  return fail("Use a JPG, PNG or GIF photo.", 400);
 }
 
 /* ---------- small helpers ---------- */
@@ -1751,7 +1751,7 @@ async function updateMe(request, env, user) {
       if (image.length > MAX_AVATAR_CHARS) return fail("That photo is too large. Use a smaller one.", 413);
       const imgProblem = imageDataProblem(image);
       if (imgProblem === "svg") return await svgReject(env, user);
-      if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
+      if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
       await env.DB.prepare(
         `INSERT INTO avatars (user_id, image, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
@@ -1826,7 +1826,7 @@ async function createPost(request, env, user) {
     if (one.length > MAX_IMAGE_CHARS) return fail("That image is too large. Use a smaller one.", 413);
     const imgProblem = imageDataProblem(one);
     if (imgProblem === "svg") return await svgReject(env, user);
-    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
+    if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
   }
 
   const id = crypto.randomUUID();
@@ -2120,7 +2120,6 @@ function dataUrlResponse(image, cacheMode) {
   if (mime === "image/jpeg") ok = starts([0xff, 0xd8, 0xff]);
   if (mime === "image/png") ok = starts([0x89, 0x50, 0x4e, 0x47]);
   if (mime === "image/gif") ok = starts([0x47, 0x49, 0x46, 0x38]);
-  if (mime === "image/webp") ok = starts([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
   if (!ok) return new Response("Not found", { status: 404 });
   /* Stored polyglots (photo header + SVG text) never serve again. */
   if (bytesHideSvgOrHtml(bytes)) return new Response("Not found", { status: 404 });
@@ -2427,7 +2426,7 @@ async function sendFeedback(request, env, user) {
   if (image) {
     const imgProblem = imageDataProblem(image);
     if (imgProblem === "svg") return await svgReject(env, user);
-    if (imgProblem) return fail("Use a JPG, PNG, WebP or GIF photo.", 400);
+    if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
   }
 
   const fid = crypto.randomUUID();

@@ -3769,7 +3769,7 @@ function editDiscussionForm(disc) {
 
   const photoInput = el("input", {
     type: "file",
-    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
     class: "hidden-input",
     "aria-label": "Choose a discussion logo",
     onchange: async (event) => {
@@ -4087,7 +4087,7 @@ function editProfileForm(user) {
 
   const photoInput = el("input", {
     type: "file",
-    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
     class: "hidden-input",
     "aria-label": "Choose a profile photo",
     onchange: async (event) => {
@@ -4326,7 +4326,7 @@ function createView(user, forDiscussion = null) {
     });
     const dLogoInput = el("input", {
       type: "file",
-      accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+      accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
       class: "hidden-input",
       "aria-label": "Choose a discussion logo",
     });
@@ -4550,7 +4550,7 @@ function createView(user, forDiscussion = null) {
   if (showPostCard) wrap.append(card);
   const fileInput = el("input", {
     type: "file",
-    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
     multiple: true,
     class: "hidden-input",
     "aria-label": "Choose photos",
@@ -4963,7 +4963,7 @@ function settingsView() {
 
   const feedbackFile = el("input", {
     type: "file",
-    accept: ".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
     class: "hidden-input",
     "aria-label": "Choose an image for your feedback",
     onchange: async (event) => {
@@ -5907,7 +5907,12 @@ async function pasteImage(event) {
 function imageToDataUrl(file, size = 1400) {
   return new Promise((resolve, reject) => {
     if (file.type === "image/svg+xml" || /\.svg($|\?)/i.test(file.name || "")) {
-      reject(new Error("SVG files are not allowed. Use JPG, PNG, WebP or GIF."));
+      reject(new Error("SVG files are not allowed. Use JPG, PNG or GIF."));
+      return;
+    }
+    /* WebP files are not allowed. */
+    if (file.type === "image/webp" || /\.webp($|\?)/i.test(file.name || "")) {
+      reject(new Error("WebP files are not allowed. Use a JPG, PNG or GIF."));
       return;
     }
     if (!file.type.startsWith("image/")) {
