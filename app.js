@@ -350,8 +350,11 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
 function staffBadge(user) {
   if (!user || !user.staff) return null;
   const svg = icon("shield");
-  svg.setAttribute("width", "18");
-  svg.setAttribute("height", "18");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  /* The frame is tight on the shield, so it is the same size as the
+     verified badge (14px) instead of smaller inside a 24px frame. */
+  svg.setAttribute("viewBox", "5 3.5 14 17.5");
   svg.setAttribute("fill", "currentColor");
   /* A full shield with a white check, like the verified badge. No outline. */
   const [body, check] = svg.querySelectorAll("path");
@@ -362,7 +365,7 @@ function staffBadge(user) {
   if (check) {
     check.setAttribute("fill", "none");
     check.setAttribute("stroke", "#fff");
-    check.setAttribute("stroke-width", "2");
+    check.setAttribute("stroke-width", "1.4");
     check.setAttribute("transform", "translate(12 12) scale(1.08) translate(-12 -12)");
   }
   return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
