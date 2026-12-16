@@ -1430,6 +1430,174 @@ textarea.field {
   text-decoration: underline;
 }
 
+/* Landing */
+
+.landing {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 22px;
+}
+
+.landing-top {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 22px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.landing-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.landing-brand-mark .boot-leaf,
+.landing-mark .boot-leaf {
+  animation: none;
+}
+
+.landing-brand-mark .boot-leaf {
+  width: 26px;
+  height: 26px;
+}
+
+.landing-main {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 54px;
+  padding: 28px 0 56px;
+}
+
+.landing-hero {
+  max-width: 620px;
+}
+
+.landing-mark {
+  margin-bottom: 20px;
+}
+
+.landing-mark .boot-leaf {
+  width: 76px;
+  height: 76px;
+}
+
+.landing-title {
+  margin: 0 0 14px;
+  font-size: clamp(36px, 6vw, 58px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.landing-lead {
+  margin: 0 0 28px;
+  max-width: 520px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.landing-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.landing-cta .btn {
+  min-height: 46px;
+  padding: 0 24px;
+  font-size: 15.5px;
+}
+
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.landing-feature {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.landing-feature-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--halo);
+  color: var(--accent);
+}
+
+.landing-feature-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.landing-feature-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.landing-foot {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 0 26px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The leaf spinner sits over the landing page and fades away. */
+.landing-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  opacity: 1;
+  transition: opacity 0.4s var(--ease);
+}
+
+.landing-loader.out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .landing-features {
+    grid-template-columns: 1fr;
+  }
+  .landing-main {
+    gap: 40px;
+    padding-top: 16px;
+  }
+}
+
 
 /* Profile */
 
@@ -2589,6 +2757,10 @@ textarea.field {
 @media (prefers-reduced-motion: reduce) {
   .boot-leaf {
     animation-duration: 2.8s;
+  }
+
+  .landing-loader {
+    transition: none;
   }
 
   .sk {

@@ -1095,6 +1095,7 @@ function route() {
   if (name === "create") return { name: "create", edit: restPart ? (new URLSearchParams(restPart).get("edit") || "") : "" };
   if (name === "settings") return { name: "settings" };
   if (name === "reset-password") return { name: "reset-password" };
+  if (name === "landing") return { name: "landing" };
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
   if (name === "feedback") return { name: "feedback" };
@@ -1251,6 +1252,111 @@ function resetCaptcha() {
 /* The captcha box, in the app's style. The real check runs behind it. */
 function captchaBox() {
   return el("div", { class: "captcha-box", hidden: !captchaKey });
+}
+
+/* ---------- landing ---------- */
+
+/* The landing page shows to logged-out people who are new here.
+   It is always open at /landing and #/landing. */
+const LANDING_KEY = "leafrown-landing-seen";
+let landingLoaderDone = false;
+
+function landingSeen() {
+  try {
+    return localStorage.getItem(LANDING_KEY) === "1";
+  } catch (err) {
+    return false;
+  }
+}
+
+function markLandingSeen() {
+  try {
+    localStorage.setItem(LANDING_KEY, "1");
+  } catch (err) {
+    /* Private mode may block storage. The landing still works this visit. */
+  }
+}
+
+function landingView() {
+  const startAuth = (mode) => {
+    markLandingSeen();
+    authMode = mode;
+    authError = "";
+    signupStartedAt = Date.now();
+    go("#/");
+    render();
+  };
+  const feature = (name, title, text) =>
+    el(
+      "div",
+      { class: "landing-feature" },
+      el("span", { class: "landing-feature-icon", "aria-hidden": "true" }, icon(name)),
+      el("h2", { class: "landing-feature-title", text: title }),
+      el("p", { class: "landing-feature-text", text: text })
+    );
+  const loader = landingLoaderDone
+    ? null
+    : el(
+        "div",
+        { class: "landing-loader", role: "status", "aria-label": "Loading Leafrown" },
+        el("span", { "aria-hidden": "true" }, bootLeaf())
+      );
+  const page = el(
+    "div",
+    { class: "landing" },
+    el(
+      "header",
+      { class: "landing-top" },
+      el(
+        "span",
+        { class: "landing-brand" },
+        el("span", { class: "landing-brand-mark", "aria-hidden": "true" }, bootLeaf()),
+        "Leafrown"
+      ),
+      el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+    ),
+    el(
+      "main",
+      { class: "landing-main" },
+      el(
+        "section",
+        { class: "landing-hero" },
+        el("div", { class: "landing-mark", "aria-hidden": "true" }, bootLeaf()),
+        el("h1", { class: "landing-title", text: "A small place to share posts." }),
+        el("p", {
+          class: "landing-lead",
+          text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
+        }),
+        el(
+          "div",
+          { class: "landing-cta" },
+          el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
+          el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+        )
+      ),
+      el(
+        "section",
+        { class: "landing-features", "aria-label": "What you can do" },
+        feature("image", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
+        feature("hash", "Join discussions", "Talk in topic spaces with their own posts and logos."),
+        feature("users", "Find people", "Follow people, add friends, and get alerts."),
+        feature("heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
+      )
+    ),
+    el("footer", { class: "landing-foot", text: "Leafrown \u00b7 a small place to share posts." }),
+    loader
+  );
+  if (loader) {
+    landingLoaderDone = true;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (!loader.isConnected) return;
+        loader.classList.add("out");
+        setTimeout(() => loader.remove(), 420);
+      }, 480);
+    });
+  }
+  return page;
 }
 
 function authView() {
@@ -6427,11 +6533,19 @@ function render() {
     return;
   }
   const user = me();
-  const current = route();
+  let current = route();
   if (!user) {
     lastRouteKey = "";
+    if (current.name === "landing" || !landingSeen()) {
+      app.append(landingView());
+      return;
+    }
     app.append(authView());
     return;
+  }
+  if (current.name === "landing") {
+    history.replaceState(null, "", "/#/");
+    current = route();
   }
   document.title = "Leafrown";
   if (current.name !== "profile") editingProfile = false;
