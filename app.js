@@ -1279,12 +1279,17 @@ function markLandingSeen() {
   }
 }
 
-function landingView() {
+function landingView(user) {
+  const signedIn = !!user;
   const startAuth = (mode) => {
     markLandingSeen();
     authMode = mode;
     authError = "";
     signupStartedAt = Date.now();
+    go("#/");
+    render();
+  };
+  const openApp = () => {
     go("#/");
     render();
   };
@@ -1309,13 +1314,9 @@ function landingView() {
     el(
       "header",
       { class: "landing-top" },
-      el(
-        "span",
-        { class: "landing-brand" },
-        el("span", { class: "landing-brand-mark", "aria-hidden": "true" }, bootLeaf()),
-        "Leafrown"
-      ),
-      el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+      signedIn
+        ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
+        : el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
     ),
     el(
       "main",
@@ -1332,8 +1333,12 @@ function landingView() {
         el(
           "div",
           { class: "landing-cta" },
-          el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
-          el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+          signedIn
+            ? el("button", { class: "btn primary", type: "button", text: "Open Leafrown", onclick: openApp })
+            : [
+                el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
+                el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") }),
+              ]
         )
       ),
       el(
@@ -6546,6 +6551,12 @@ function render() {
     return;
   }
   if (current.name === "landing") {
+    /* Staff can look at the landing page while signed in. */
+    if (user.staff) {
+      lastRouteKey = "";
+      app.append(landingView(user));
+      return;
+    }
     history.replaceState(null, "", "/#/");
     current = route();
   }

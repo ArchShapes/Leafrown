@@ -1447,27 +1447,12 @@ textarea.field {
   padding: 22px 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
 }
 
-.landing-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-
-.landing-brand-mark .boot-leaf,
 .landing-mark .boot-leaf {
   animation: none;
-}
-
-.landing-brand-mark .boot-leaf {
-  width: 26px;
-  height: 26px;
 }
 
 .landing-main {
