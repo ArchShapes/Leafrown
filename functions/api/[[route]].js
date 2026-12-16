@@ -2360,9 +2360,9 @@ async function searchGifs(request, env) {
       /* downsized is the small, fast one. Its real size keeps the true
          shape. Do not force a box on it. */
       const small = item.images?.fixed_width_small || item.images?.fixed_width || item.images?.downsized_small || item.images?.downsized;
-      /* The posted GIF uses the small fast version too. It looks the same
-         on a phone and loads much sooner. */
-      const posted = item.images?.downsized_small || small || item.images?.downsized || item.images?.fixed_width;
+      /* The posted GIF uses the bigger version so it is not tiny in
+         comments. downsized stays under 2 MB. */
+      const posted = item.images?.downsized || item.images?.downsized_medium || item.images?.fixed_width || item.images?.downsized_small || small;
       const original = item.images?.original;
       const imageUrl = safeGifUrl(small?.url) || safeGifUrl(original?.url);
       const gifUrl = safeGifUrl(posted?.url) || imageUrl;

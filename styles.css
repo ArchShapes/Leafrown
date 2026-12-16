@@ -4156,13 +4156,13 @@ textarea.field {
    corners. They are not inside the bubble any more. */
 .comment-main .comment-gif {
   display: block;
-  width: auto;
+  width: 100%;
   height: auto;
   max-width: min(420px, 100%);
-  max-height: none;
+  max-height: 420px;
   margin: 8px 0 0;
   border-radius: 14px;
-  object-fit: fill;
+  object-fit: contain;
   background: transparent;
 }
 @media (max-width: 640px) {
