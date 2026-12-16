@@ -54,9 +54,8 @@ const RESERVED_WORDS = [
 // Accounts that show the Staff badge.
 const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
 
-// Accounts that show the Verified badge. Staff also get it, even when
-// they are not in this list.
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews", "itsshadowgmd"];
+// Accounts that show the Verified badge. Staff have the shield only.
+const VERIFIED_NAMES = ["inferno", "bjeoui", "leafrown", "absolutenews", "itsshadowgmd", "shark"];
 /* These accounts keep one display name. The name cannot be changed. */
 const FIXED_NAMES = { nobubble: "nobubble", leafrown: "Leafrown" };
 
@@ -98,7 +97,7 @@ function isStaff(fields) {
 function isVerified(fields) {
   if (!fields) return false;
   if (fields.verified !== undefined && fields.verified !== null) return !!fields.verified;
-  return isStaff(fields) || VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
+  return VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
 }
 
 /* ---------- discussions ---------- */

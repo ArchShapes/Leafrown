@@ -505,13 +505,12 @@ function saySendButton(input, picker, label) {
   return { button, sync };
 }
 
-/* The check badge for verified accounts: the five below, and every
-   staff account. It sits to the right of the staff shield. */
-const VERIFIED_NAMES = ["zolgomoth", "archshapes", "nobubble", "inferno", "bjeoui", "leafrown", "absolutenews", "itsshadowgmd"];
+/* The check badge for verified accounts. Staff have the shield only. */
+const VERIFIED_NAMES = ["inferno", "bjeoui", "leafrown", "absolutenews", "itsshadowgmd", "shark"];
 function isVerified(user) {
   if (!user) return false;
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
-  return !!user.staff || VERIFIED_NAMES.includes(String(user.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(user.name || "").toLowerCase());
+  return VERIFIED_NAMES.includes(String(user.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(user.name || "").toLowerCase());
 }
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
@@ -1936,7 +1935,7 @@ function currentSource() {
 }
 
 function postHref(postId, source, extra = "") {
-  const base = "/post/" + encodeURIComponent(postId);
+  const base = "#/post/" + encodeURIComponent(postId);
   const params = [];
   if (source) params.push("source=" + encodeURIComponent(source));
   if (extra) params.push(extra);
@@ -2790,7 +2789,7 @@ function toggleLeafrownMode() {
 function commentItem(comment, post) {
   const commenter = userById(comment.userId);
   const viewer = me();
-  const href = commenter ? "/u/" + encodeURIComponent(commenter.username) : "/home";
+  const href = commenter ? "#/u/" + encodeURIComponent(commenter.username) : "#/";
   const name = commenter ? commenter.name || commenter.username : "Someone";
   const mayDelete =
     !!viewer && (comment.userId === viewer.id || (post && post.userId === viewer.id) || viewer.staff);
@@ -3340,7 +3339,7 @@ function notificationHref(n) {
     return postHref(n.postId, "notifications", n.commentId ? "c=" + encodeURIComponent(n.commentId) : "");
   }
   const actor = userById(n.actorId);
-  return actor ? "/u/" + encodeURIComponent(actor.username) : "/notifications";
+  return actor ? "#/u/" + encodeURIComponent(actor.username) : "#/notifications";
 }
 
 let feedbackDraft = { text: "", image: null };
@@ -3390,7 +3389,7 @@ async function pollNotifications() {
   }
   if (!me()) return;
   checkNewNotifications();
-  const link = document.querySelector('.navlink[href="/notifications"]');
+  const link = document.querySelector('.navlink[href="#/notifications"]');
   if (!link) return;
   const count = unreadCount();
   let badge = link.querySelector(".nav-badge");
@@ -3423,7 +3422,7 @@ function searchField(placeholder, value, onInput, enterHint) {
 }
 
 function personRow(user, actions) {
-  const href = "/u/" + encodeURIComponent(user.username);
+  const href = "#/u/" + encodeURIComponent(user.username);
   const viewer = data.user;
   const ban = banButtons(user, viewer);
   const all = [...(actions || []), ...(ban ? [ban] : [])];
@@ -3774,7 +3773,7 @@ function notificationNudge(user) {
 function feedTabs(active) {
   const tab = (href, label, name) =>
     el("a", { class: "btn feed-tab" + (active === name ? " primary" : ""), href, title: label, "aria-label": label, "aria-current": active === name ? "page" : null }, el("span", { text: label }));
-  return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("/", "Home", "home"), tab("/global", "Global posts", "global"), tab("/discussions", "Discussions", "discussions"));
+  return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
 }
 
 function homeView(user, globalOnly = false) {
@@ -5013,7 +5012,7 @@ function createView(user, forDiscussion = null, options = {}) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? discussionHref(forDiscussion) : "/", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
+      el("a", { class: "link-btn", href: forDiscussion ? "#" + discussionHref(forDiscussion) : "#", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
       submit
     )
   );
