@@ -1326,6 +1326,13 @@ textarea.field {
   color: var(--danger);
 }
 
+.btn.danger:hover,
+.btn.danger:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -4635,9 +4642,16 @@ textarea.field {
 }
 .create-foot .create-foot-spacer { flex: 1 1 auto; }
 .link-btn.danger-link { color: var(--danger); }
+.link-btn.danger-link:hover,
+.link-btn.danger-link:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 .btn.icon-only.danger-btn:hover, .btn.icon-only.danger-btn:focus-visible {
-  color: var(--danger);
-  border-color: var(--danger);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 /* v1348: doomscrolling. The sentinel is invisible and 1px tall. The
