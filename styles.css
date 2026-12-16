@@ -1432,6 +1432,49 @@ textarea.field {
 
 /* Landing */
 
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(5deg);
+  }
+}
+
+@keyframes landing-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes landing-glow {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
 .landing {
   position: relative;
   min-height: 100vh;
@@ -1439,6 +1482,41 @@ textarea.field {
   flex-direction: column;
   width: 100%;
   padding: 0 22px;
+  overflow: hidden;
+}
+
+/* Soft warm glows in the corners. They breathe slowly. */
+.landing::before,
+.landing::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--halo) 0%, transparent 70%);
+  pointer-events: none;
+  animation: landing-glow 7s ease-in-out infinite;
+}
+
+.landing::before {
+  top: -200px;
+  right: -140px;
+  width: 620px;
+  height: 620px;
+}
+
+.landing::after {
+  bottom: -240px;
+  left: -180px;
+  width: 560px;
+  height: 560px;
+  animation-duration: 9s;
+  animation-delay: -3s;
+}
+
+.landing-top,
+.landing-main,
+.landing-foot {
+  position: relative;
+  z-index: 1;
 }
 
 .landing-top {
@@ -1450,8 +1528,14 @@ textarea.field {
   gap: 12px;
 }
 
+.landing-top .btn {
+  animation: landing-rise 0.6s var(--ease) 0.1s backwards;
+}
+
 .landing-mark .boot-leaf {
-  animation: none;
+  width: 76px;
+  height: 76px;
+  animation: landing-float 5.5s ease-in-out infinite;
 }
 
 .landing-main {
@@ -1460,26 +1544,49 @@ textarea.field {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 54px;
+  gap: 64px;
   padding: 28px 0 56px;
 }
 
 .landing-hero {
-  max-width: 620px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 56px;
+}
+
+.landing-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* Hero pieces rise in one after another. */
+.landing-copy > * {
+  animation: landing-rise 0.7s var(--ease) backwards;
+}
+
+.landing-copy > *:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.landing-copy > *:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.landing-copy > *:nth-child(4) {
+  animation-delay: 0.24s;
 }
 
 .landing-mark {
   margin-bottom: 20px;
 }
 
-.landing-mark .boot-leaf {
-  width: 76px;
-  height: 76px;
-}
-
 .landing-title {
   margin: 0 0 14px;
-  font-size: clamp(36px, 6vw, 58px);
+  font-size: clamp(36px, 5.6vw, 60px);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.02em;
@@ -1505,6 +1612,168 @@ textarea.field {
   font-size: 15.5px;
 }
 
+/* A small fake post card, so the hero has a picture on the right. */
+.landing-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 12px;
+  animation: landing-rise 0.8s var(--ease) 0.3s backwards;
+}
+
+.landing-glow {
+  position: absolute;
+  inset: -10px;
+  background: radial-gradient(circle at 50% 50%, var(--halo), transparent 68%);
+  pointer-events: none;
+  animation: landing-glow 6s ease-in-out infinite;
+}
+
+.landing-demo {
+  position: relative;
+  width: min(100%, 380px);
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 26px 60px -30px rgba(52, 49, 44, 0.4);
+  animation: landing-bob 6s ease-in-out 0.9s infinite;
+}
+
+.landing-demo-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.landing-demo-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--halo);
+}
+
+.landing-demo-avatar .boot-leaf,
+.landing-demo-media .boot-leaf {
+  animation: none;
+}
+
+.landing-demo-avatar .boot-leaf {
+  width: 24px;
+  height: 24px;
+}
+
+.landing-demo-who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.landing-demo-who strong {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.landing-demo-who span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.landing-demo-tag {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--halo);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.landing-demo-text {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.landing-demo-media {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f6dccb, #eab696);
+}
+
+.landing-demo-media .boot-leaf {
+  width: 66px;
+  height: 66px;
+}
+
+.landing-demo-acts {
+  display: flex;
+  gap: 18px;
+  padding-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.landing-demo-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.landing-demo-act .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.landing-demo-act:first-child {
+  color: var(--accent);
+}
+
+.landing-demo-act:first-child .icon {
+  fill: currentColor;
+}
+
+.landing-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 12px 26px -16px rgba(52, 49, 44, 0.45);
+  animation: landing-bob 5s ease-in-out infinite;
+}
+
+.landing-chip .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+.landing-chip-top {
+  top: 0;
+  left: 0;
+  animation-delay: 0.5s;
+}
+
+.landing-chip-bottom {
+  right: 0;
+  bottom: 4px;
+  animation-delay: 1.3s;
+}
+
 .landing-features {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1516,6 +1785,29 @@ textarea.field {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease);
+  animation: landing-rise 0.65s var(--ease) backwards;
+}
+
+.landing-features .landing-feature:nth-child(1) {
+  animation-delay: 0.36s;
+}
+
+.landing-features .landing-feature:nth-child(2) {
+  animation-delay: 0.44s;
+}
+
+.landing-features .landing-feature:nth-child(3) {
+  animation-delay: 0.52s;
+}
+
+.landing-features .landing-feature:nth-child(4) {
+  animation-delay: 0.6s;
+}
+
+.landing-feature:hover {
+  transform: translateY(-5px);
+  border-color: var(--border-strong);
 }
 
 .landing-feature-icon {
@@ -1528,6 +1820,13 @@ textarea.field {
   border-radius: var(--radius-md);
   background: var(--halo);
   color: var(--accent);
+  transition: transform 0.28s var(--ease), background-color 0.28s var(--ease), color 0.28s var(--ease);
+}
+
+.landing-feature:hover .landing-feature-icon {
+  transform: scale(1.1) rotate(-5deg);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .landing-feature-icon .icon {
@@ -1554,6 +1853,7 @@ textarea.field {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 13px;
+  animation: landing-rise 0.6s var(--ease) 0.66s backwards;
 }
 
 /* The leaf spinner sits over the landing page and fades away. */
@@ -1585,13 +1885,40 @@ textarea.field {
   }
 }
 
+@media (max-width: 780px) {
+  .landing-hero {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .landing-preview {
+    padding: 16px 4px;
+  }
+}
+
 @media (max-width: 640px) {
   .landing-features {
     grid-template-columns: 1fr;
   }
   .landing-main {
-    gap: 40px;
+    gap: 44px;
     padding-top: 16px;
+  }
+}
+
+/* Reduced motion: the page is still there, it just stops moving. */
+@media (prefers-reduced-motion: reduce) {
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Sidebar choice is for wide screens only. Phones always use the bottom bar. */
+@media (max-width: 780px) {
+  .set-card-nav {
+    display: none;
   }
 }
 
