@@ -1308,31 +1308,6 @@ function landingView(user) {
         { class: "landing-loader", role: "status", "aria-label": "Loading Leafrown" },
         el("span", { "aria-hidden": "true" }, bootLeaf())
       );
-  const demo = el(
-    "div",
-    { class: "landing-demo", "aria-hidden": "true" },
-    el(
-      "div",
-      { class: "landing-demo-head" },
-      el("span", { class: "landing-demo-avatar" }, bootLeaf()),
-      el(
-        "div",
-        { class: "landing-demo-who" },
-        el("strong", { text: "Leafrown" }),
-        el("span", { text: "@leafrown" })
-      ),
-      el("span", { class: "landing-demo-tag", text: "New" })
-    ),
-    el("p", { class: "landing-demo-text", text: "A small place to share posts, photos and GIFs." }),
-    el("div", { class: "landing-demo-media" }, bootLeaf()),
-    el(
-      "div",
-      { class: "landing-demo-acts" },
-      el("span", { class: "landing-demo-act" }, icon("heart"), "128"),
-      el("span", { class: "landing-demo-act" }, icon("comment"), "24"),
-      el("span", { class: "landing-demo-act" }, icon("share"))
-    )
-  );
   const page = el(
     "div",
     { class: "landing" },
@@ -1373,9 +1348,7 @@ function landingView(user) {
           "div",
           { class: "landing-preview", "aria-hidden": "true" },
           el("div", { class: "landing-glow" }),
-          demo,
-          el("div", { class: "landing-chip landing-chip-top" }, icon("heart"), "Cozy posts"),
-          el("div", { class: "landing-chip landing-chip-bottom" }, icon("hash"), "Topic spaces")
+          tickerPosts()
         )
       ),
       el(
