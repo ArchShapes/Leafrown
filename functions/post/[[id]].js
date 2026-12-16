@@ -123,7 +123,7 @@ export async function onRequest(context) {
       embedPage({
         title: "Leafrown",
         description: "Leafrown - a small place to share posts.",
-        image: origin + "/og-default.png",
+        image: "",
         appUrl: origin + "/",
         imageIsPhoto: false,
       })
@@ -150,7 +150,7 @@ export async function onRequest(context) {
       embedPage({
         title: "Leafrown",
         description: "Leafrown - a small place to share posts.",
-        image: origin + "/og-default.png",
+        image: "",
         appUrl: origin + "/",
         imageIsPhoto: false,
       })
@@ -164,7 +164,7 @@ export async function onRequest(context) {
   const hasPhoto = !!row.hasImage;
   const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
-    : origin + "/og-default.png";
+    : "";
 
   return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto }));
 }
