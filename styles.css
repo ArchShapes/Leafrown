@@ -2025,6 +2025,10 @@ textarea.field {
   margin-top: 20px;
 }
 
+.about-lines { margin-top: 12px; }
+.about-line { margin: 6px 0; font-size: 15px; }
+.about-label { color: var(--muted); font-weight: 500; }
+
 .toast {
   position: fixed;
   bottom: 26px;

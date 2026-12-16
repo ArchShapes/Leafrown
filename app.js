@@ -1,6 +1,8 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
+const APP_VERSION = "14.27";
+
 const EMPTY_DATA = {
   user: null,
   discussions: [],
@@ -405,6 +407,50 @@ function confirmDialog({ title, body = "", confirmText = "Delete", cancelText = 
     document.body.append(back);
     document.addEventListener("keydown", onKey);
     cancelButton.focus();
+  });
+}
+
+/* About box: shows app info. */
+function aboutDialog() {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let done = false;
+    const close = () => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      resolve();
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(); };
+
+    const start = new Date(2026, 11, 11); /* 12/11/2026 (MM/DD/YYYY) */
+    const now = new Date();
+    const days = Math.max(0, Math.floor((now - start) / 86400000));
+
+    const line = (label, value) => el("p", { class: "about-line" },
+      el("span", { class: "about-label", text: label }),
+      " " + value
+    );
+
+    const closeButton = el("button", { class: "btn primary", type: "button", text: "Close", onclick: close });
+    const dialog = el(
+      "div",
+      { class: "modal about-modal", role: "dialog", "aria-modal": "true", "aria-label": "About Leafrown" },
+      el("h2", { class: "modal-title", text: "Leafrown" }),
+      el("div", { class: "about-lines" },
+        line("Created with:", "JavaScript, HTML, and CSS"),
+        line("Version:", APP_VERSION),
+        line("Hosted with:", "Cloudflare Pages"),
+        line("Here since:", days + " day" + (days === 1 ? "" : "s"))
+      ),
+      el("div", { class: "modal-actions" }, closeButton)
+    );
+    const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(); } }, dialog);
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    closeButton.focus();
   });
 }
 
@@ -5576,6 +5622,13 @@ function settingsView() {
     }
     wrap.append(bannedCard);
   }
+
+  const aboutCard = el("div", { class: "card set-card" });
+  aboutCard.append(el("h2", { class: "section-title", text: "About" }));
+  const aboutBtn = el("button", { class: "btn", type: "button", text: "About Leafrown" });
+  aboutBtn.addEventListener("click", () => aboutDialog());
+  aboutCard.append(aboutBtn);
+  wrap.append(aboutCard);
 
   const viewer = me();
   if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
