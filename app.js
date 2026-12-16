@@ -1085,9 +1085,11 @@ function setFontPref(pref) {
 
 function route() {
   let raw = location.hash.replace(/^#\/?/, "");
-  if (!raw) {
+  /* A hash like #/ is the home page. Only a page with no hash at all
+     reads the path, like /landing. */
+  if (!raw && location.hash.length < 2) {
     const clean = location.pathname.replace(/^\//, "");
-    if (clean && !["index.html", "200.html"].includes(clean)) raw = clean + location.search;
+    if (clean && !["index.html", "200.html", "landing.html"].includes(clean)) raw = clean + location.search;
   }
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
