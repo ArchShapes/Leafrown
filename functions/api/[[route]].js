@@ -484,11 +484,11 @@ function looksRandomName(value) {
 
 function usernameProblem(value) {
   const wanted = String(value || "").trim().toLowerCase();
-  if (!USERNAME_OK_SERVER.test(wanted)) return "The username must be 3 to 20 characters: letters, numbers, underscores or dots.";
-  if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
-  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
-  if (hasProfanity(wanted)) return blockedWordText("username");
-  if (looksRandomName(wanted)) return "Use a username that reads like a word. Do not use long rows of random letters or many numbers.";
+  if (!USERNAME_OK_SERVER.test(wanted)) return "This username is unavailable.";
+  if ((wanted.match(/[a-z]/g) || []).length < 3) return "This username is unavailable.";
+  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "This username is unavailable.";
+  if (hasProfanity(wanted)) return "This username is unavailable.";
+  if (looksRandomName(wanted)) return "This username is unavailable.";
   return "";
 }
 
@@ -1468,7 +1468,7 @@ async function signup(request, env) {
     if (await aiSaysBlocked(env, name)) return fail(blockedWordText("display name"));
   }
   const reservedDefault = reservedNameError(username, null);
-  if (reservedDefault) return fail(reservedDefault);
+  if (reservedDefault) return fail("This username is unavailable.");
   const ip = clientIp(request);
   const ipHash = ip ? await sha256ForIp(ip) : null;
   /* Spam bot checks. Each one fails quiet, like a normal error. */
@@ -1507,7 +1507,7 @@ async function signup(request, env) {
   }
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
-  if (exists) return fail("This username is not available.", 409);
+  if (exists) return fail("This username is unavailable.", 409);
 
   const id = crypto.randomUUID();
   const createdAt = Date.now();
@@ -1526,7 +1526,7 @@ async function signup(request, env) {
   } catch (err) {
     console.error("signup insert failed", err && err.message, err && err.cause);
     if (/UNIQUE/i.test(String((err && err.message) || ""))) {
-      return fail("This username is not available.", 409);
+      return fail("This username is unavailable.", 409);
     }
     return fail("Could not create the account. Try again.", 500);
   }
@@ -1724,7 +1724,7 @@ async function updateMe(request, env, user) {
     const newUserProblem = usernameProblem(wanted);
     if (newUserProblem) return fail(newUserProblem);
     const reservedUser = reservedNameError(wanted, user);
-    if (reservedUser) return fail(reservedUser);
+    if (reservedUser) return fail("This username is unavailable.");
     if (usernameChangedAt) {
       const wait = usernameChangedAt + USERNAME_CHANGE_MS - Date.now();
       if (wait > 0) {
@@ -1735,7 +1735,7 @@ async function updateMe(request, env, user) {
     const taken = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND id <> ?")
       .bind(wanted, user.id)
       .first();
-    if (taken) return fail("This username is not available.", 409);
+    if (taken) return fail("This username is unavailable.", 409);
     username = wanted;
     usernameChangedAt = Date.now();
   }

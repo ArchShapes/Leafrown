@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.27";
+const APP_VERSION = "14.28";
 
 const EMPTY_DATA = {
   user: null,
@@ -38,6 +38,7 @@ let popCommentId = null;
 let lastRouteKey = "";
 let bootChecked = false; // false until the first login check ends
 let captchaKey = ""; // Turnstile site key, from /api/config
+let captchaChallenge = false; // full-screen captcha gate for spam/weird activity
 let captchaToken = ""; // the answer the captcha widget gives
 let captchaWidget = null;
 let captchaLoading = null;
@@ -68,6 +69,10 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const error = new Error(payload?.error || "Something went wrong. Try again.");
     error.status = response.status;
+    if (response.status === 429 || (response.status === 403 && /blocked/i.test(payload?.error || ""))) {
+      captchaChallenge = true;
+      setTimeout(() => { try { render(); } catch (e) {} }, 0);
+    }
     throw error;
   }
   return payload;
@@ -756,12 +761,12 @@ function nameLooksBlocked(value) {
 }
 function checkUsername(value, self) {
   const wanted = String(value || "").trim().toLowerCase();
-  if (!USERNAME_OK.test(wanted)) return "Use 3 to 20 characters for the username: letters, numbers, underscores or dots.";
-  if ((wanted.match(/[a-z]/g) || []).length < 3) return "The username must have at least 3 letters.";
-  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "The username cannot start or end with a dot, and cannot have two dots in a row.";
-  if (nameLooksBlocked(wanted) && !STAFF_NAME_WORDS.includes(wanted)) return "That username is not allowed.";
+  if (!USERNAME_OK.test(wanted)) return "This username is unavailable.";
+  if ((wanted.match(/[a-z]/g) || []).length < 3) return "This username is unavailable.";
+  if (wanted.startsWith(".") || wanted.endsWith(".") || wanted.includes("..")) return "This username is unavailable.";
+  if (nameLooksBlocked(wanted) && !STAFF_NAME_WORDS.includes(wanted)) return "This username is unavailable.";
   if (nameIsStaffWord(wanted, self) && !(self && String(self.username || "").toLowerCase() === wanted)) {
-    return "That username is for Leafrown staff. Pick a different one.";
+    return "This username is unavailable.";
   }
   return "";
 }
@@ -1302,6 +1307,28 @@ function captchaBox() {
   return el("div", { class: "captcha-box", hidden: !captchaKey });
 }
 
+/* Full-screen captcha gate for unusual activity. */
+function captchaGateView() {
+  const wrap = el("div", { class: "auth" });
+  const card = el("div", { class: "auth-card captcha-gate-card" });
+  const msg = el("p", { class: "notice", text: "We noticed unusual activity. Finish the captcha to continue." });
+  const err = el("p", { class: "err", role: "alert", text: "", hidden: true });
+  const box = captchaBox();
+  const go = el("button", { class: "btn primary block", type: "button", text: "Continue" });
+  go.addEventListener("click", () => {
+    if (!captchaKey) { captchaChallenge = false; render(); return; }
+    if (!captchaToken) { err.textContent = "Finish the captcha first, then try again."; err.hidden = false; return; }
+    err.textContent = ""; err.hidden = true;
+    captchaChallenge = false;
+    resetCaptcha();
+    render();
+  });
+  card.append(el("h1", { class: "auth-brand", text: "Leafrown" }), msg, box, err, go);
+  wrap.append(card);
+  setTimeout(() => mountCaptcha(box), 0);
+  return wrap;
+}
+
 /* ---------- landing ---------- */
 
 /* The landing page shows to logged-out people who are new here.
@@ -1627,7 +1654,7 @@ async function submitAuth(form, isIn) {
     if (nameProblem) return fail(nameProblem);
     const userProblem = checkUsername(username, null);
     if (userProblem) return fail(userProblem);
-    if (usernameTaken(username, null)) return fail("This username is not available.");
+    if (usernameTaken(username, null)) return fail("This username is unavailable.");
   } else if (!username) {
     return fail("Type your username.");
   }
@@ -4624,7 +4651,7 @@ function editProfileForm(user) {
     if (username !== user.username.toLowerCase()) {
       const userProblem = checkUsername(username, self);
       if (userProblem) { toast(userProblem); return; }
-      if (usernameTaken(username, user.id)) { toast("This username is not available."); return; }
+      if (usernameTaken(username, user.id)) { toast("This username is unavailable."); return; }
     }
     let result;
     spin(saveButton, true);
@@ -6601,6 +6628,10 @@ function render() {
   app.replaceChildren();
   if (!bootChecked) {
     app.append(bootView());
+    return;
+  }
+  if (captchaChallenge) {
+    app.append(captchaGateView());
     return;
   }
   const user = me();
