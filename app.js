@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.38";
+const APP_VERSION = "14.39";
 
 const EMPTY_DATA = {
   user: null,
@@ -602,6 +602,45 @@ function banButtons(target, viewer) {
       });
     },
   }, icon(banned ? "unban" : "ban"));
+}
+
+/* Staff can delete another account from People, the profile page, or the
+   banned list. The server removes the account row, so the username is
+   free at once. */
+function staffDeleteButton(target, viewer) {
+  if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
+  if (String(target.username || "").toLowerCase() === "leafrown") return null;
+  const handle = String(target.username || "");
+  return el("button", {
+    class: "btn icon-only danger-btn",
+    type: "button",
+    title: "Delete " + target.name + "'s account",
+    "aria-label": "Delete " + target.name + "'s account",
+    onclick: async (event) => {
+      const ok = await confirmDialog({
+        title: "Delete @" + handle + "?",
+        body: "This deletes the account, its posts, comments and feedback. It cannot be undone. The username @" + handle + " becomes free at once.",
+        confirmText: "Delete Account",
+        cancelText: "Cancel",
+      });
+      if (!ok) return;
+      await withSpinner(event.currentTarget, async () => {
+        try {
+          await api("/admin/delete", { method: "POST", body: { userId: target.id } });
+        } catch (err) {
+          toast(err.message);
+          return;
+        }
+        toast("Account deleted. @" + handle + " is free.");
+        const here = route();
+        if (here.name === "profile" && String(here.username || "").toLowerCase() === handle.toLowerCase()) {
+          go("#/");
+          return;
+        }
+        await reload();
+      });
+    },
+  }, icon("trash"));
 }
 
 function timeAgo(ts) {
@@ -3858,7 +3897,8 @@ function personRow(user, actions) {
   const href = "#/u/" + encodeURIComponent(user.username);
   const viewer = data.user;
   const ban = banButtons(user, viewer);
-  const all = [...(actions || []), ...(ban ? [ban] : [])];
+  const del = staffDeleteButton(user, viewer);
+  const all = [...(actions || []), ...(ban ? [ban] : []), ...(del ? [del] : [])];
   return el(
     "div",
     { class: "person" },
@@ -4655,6 +4695,7 @@ function profileView(viewer, username) {
         }, icon("heart")),
         friendButtons(user, viewer),
         banButtons(user, viewer),
+        staffDeleteButton(user, viewer),
         follow
           ? el(
               "div",

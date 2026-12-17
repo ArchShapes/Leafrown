@@ -762,6 +762,7 @@ const RATE_LIMITS = [
   { prefix: "/me", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/settings", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/admin/delete", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/signin", method: "POST", limit: 20, windowMs: 10 * 60 * 1000 },
@@ -3051,6 +3052,25 @@ async function setBan(request, env, user) {
   return json({ ok: true, banned, userId: target.id });
 }
 
+/* Staff can delete any account that is not staff and not @leafrown.
+   Like self deletion, the account row goes away, so the username is free
+   at once and can be used for a new account right away. */
+async function staffDeleteAccount(request, env, user) {
+  if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
+  const body = await readJson(request);
+  const targetId = String(body?.userId || "");
+  if (!targetId) return fail("Pick a person first.");
+  const target = await env.DB.prepare("SELECT id, username, name FROM users WHERE id = ?").bind(targetId).first();
+  if (!target) return fail("That account is not here anymore.", 404);
+  if (target.id === user.id) return fail("Use Settings to delete your own account.", 403);
+  if (String(target.username || "").toLowerCase() === "leafrown") return fail("You cannot delete @leafrown.", 403);
+  if (isStaff(target)) return fail("You cannot delete a Leafrown staff member.", 403);
+  await wipeAccount(env, target.id);
+  const left = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(target.id).first();
+  if (left) return fail("The account did not delete. Try again.", 500);
+  return json({ ok: true, userId: target.id, username: target.username });
+}
+
 async function notificationsList(env, user) {
   const rows = await env.DB.prepare(
     `SELECT id, actor_id AS actorId, kind, post_id AS postId, comment_id AS commentId,
@@ -3304,6 +3324,11 @@ export async function onRequest(context) {
     if (path === "/admin/ban" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await setBan(request, env, user);
+    }
+
+    if (path === "/admin/delete" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await staffDeleteAccount(request, env, user);
     }
 
     if (path === "/me" && method === "PATCH") {
