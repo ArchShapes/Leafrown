@@ -3,6 +3,7 @@
 
 const SESSION_COOKIE = "lf_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const TERMS_VERSION = 1;
 const MAX_IMAGE_CHARS = 900000;
 const MAX_AVATAR_CHARS = 400000;
 const USERNAME_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -760,6 +761,7 @@ const RATE_LIMITS = [
   { prefix: "/friends/", method: "DELETE", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/follow", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/me", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/terms/accept", method: "POST", limit: 30, windowMs: 10 * 60 * 1000 },
   { prefix: "/settings", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/delete", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
@@ -910,7 +912,7 @@ async function currentUser(request, env) {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
             u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt,
-            u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil
+            u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil, COALESCE(u.terms_version, 0) AS termsVersion
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN avatars a ON a.user_id = u.id
@@ -930,6 +932,7 @@ async function currentUser(request, env) {
       usernameChangedAt: row.usernameChangedAt || null,
       avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
       staff: isStaff(row), verified: isVerified(row), banned: false, timedOutUntil: row.timedOutUntil,
+      termsVersion: row.termsVersion || 0,
     };
   }
   return {
@@ -944,6 +947,7 @@ async function currentUser(request, env) {
     staff: isStaff(row), verified: isVerified(row),
     banned: false,
     timedOutUntil: row.timedOutUntil || null,
+    termsVersion: row.termsVersion || 0,
   };
 }
 
@@ -1002,6 +1006,9 @@ async function ensureSchema(env) {
   }
   if (!userColumns.includes("email")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN email TEXT").run();
+  }
+  if (!userColumns.includes("terms_version")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN terms_version INTEGER NOT NULL DEFAULT 0").run();
   }
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS password_resets (
@@ -1458,6 +1465,7 @@ async function signup(request, env) {
   const username = String(body.username || "").trim().toLowerCase();
   const name = cleanText(String(body.name || "")).trim();
   const password = String(body.password || "");
+  if (body.acceptedTerms !== true) return fail("Accept the terms to create an account.");
 
   /* The server checks the names. A person cannot skip these rules. */
   const userProblem = usernameProblem(username);
@@ -1514,9 +1522,9 @@ async function signup(request, env) {
   const createdAt = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, email) VALUES (?, ?, ?, '', ?, ?, ?, ?)"
+      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, email, terms_version) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)"
     )
-      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, cleanEmail(body.email) || null)
+      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, cleanEmail(body.email) || null, TERMS_VERSION)
       .run();
     if (ipHash) {
       await env.DB.prepare(
@@ -1543,6 +1551,7 @@ async function signup(request, env) {
     usernameChangedAt: null,
     avatarUrl: null,
     staff: isStaff({ username, name }), verified: isVerified({ username, name }),
+    termsVersion: TERMS_VERSION,
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -1561,6 +1570,7 @@ async function signin(request, env) {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
             u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil,
+            COALESCE(u.terms_version, 0) AS termsVersion,
             (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
       WHERE u.username = ?`
@@ -1585,6 +1595,7 @@ async function signin(request, env) {
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
     staff: isStaff(row), verified: isVerified(row),
+    termsVersion: row.termsVersion || 0,
   };
   return json({ user }, 200, { "set-cookie": cookie });
 }
@@ -1697,6 +1708,12 @@ async function signout(request, env) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
   }
   return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
+}
+
+async function acceptTerms(request, env, user) {
+  await env.DB.prepare("UPDATE users SET terms_version = ? WHERE id = ?")
+    .bind(TERMS_VERSION, user.id).run();
+  return json({ ok: true, termsVersion: TERMS_VERSION });
 }
 
 async function updateMe(request, env, user) {
@@ -3334,6 +3351,11 @@ export async function onRequest(context) {
     if (path === "/me" && method === "PATCH") {
       if (!user) return fail("Sign in first.", 401);
       return await updateMe(request, env, user);
+    }
+
+    if (path === "/terms/accept" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await acceptTerms(request, env, user);
     }
 
     if (path === "/me/password" && method === "POST") {

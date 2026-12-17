@@ -1,7 +1,8 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.39";
+const APP_VERSION = "14.40";
+const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
   user: null,
@@ -1409,6 +1410,85 @@ function cursorPromptDialog() {
   });
 }
 
+/* ---------- terms ---------- */
+
+let termsModalOpen = false;
+
+function termsBody() {
+  return el(
+    "div",
+    { class: "terms-body" },
+    el("h3", { class: "terms-h", text: "Terms of Service" }),
+    el("p", { class: "terms-p", text: "Leafrown is a small social app for sharing posts and talking with people. You may use it only if you follow these terms." }),
+    el("p", { class: "terms-p", text: "You are responsible for what you post. Do not post anything illegal, hateful, or that harms other people." }),
+    el("p", { class: "terms-p", text: "We may remove content or accounts that break these terms. Staff may delete accounts when needed." }),
+    el("p", { class: "terms-p", text: "The service is given as is. We do not promise that it will always work or that no data will be lost." }),
+    el("h3", { class: "terms-h", text: "Terms of Use" }),
+    el("p", { class: "terms-p", text: "Use a respectful name and avatar. Do not spam, scam, or pretend to be someone else." }),
+    el("p", { class: "terms-p", text: "Do not try to break the app, read other people's data, or send harmful files." }),
+    el("p", { class: "terms-p", text: "You must be old enough to use the app where you live." }),
+    el("p", { class: "terms-p", text: "By creating an account you agree to both sets of terms." })
+  );
+}
+
+function termsDialog(options) {
+  options = options || {};
+  const onAccept = options.onAccept || null;
+  if (termsModalOpen) return;
+  termsModalOpen = true;
+  const previous = document.activeElement;
+  let done = false;
+  const close = (accepted) => {
+    if (done) return;
+    done = true;
+    document.removeEventListener("keydown", onKey);
+    back.remove();
+    termsModalOpen = false;
+    if (previous && previous.focus) previous.focus();
+    if (accepted && onAccept) onAccept();
+  };
+  const onKey = (event) => { if (event.key === "Escape" && !onAccept) close(false); };
+  const acceptButton = onAccept
+    ? el("button", { class: "btn primary", type: "button", text: "I have read and accept", onclick: () => close(true) })
+    : null;
+  const closeButton = !onAccept
+    ? el("button", { class: "btn", type: "button", text: "Close", onclick: () => close(false) })
+    : null;
+  const dialog = el(
+    "div",
+    { class: "modal terms-modal", role: "dialog", "aria-modal": "true", "aria-label": "Terms of Service and Terms of Use" },
+    el("h2", { class: "modal-title", text: "Terms of Service and Terms of Use" }),
+    termsBody(),
+    el("div", { class: "modal-actions" + (onAccept ? " center" : ""), }, acceptButton, closeButton)
+  );
+  const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back && !onAccept) close(false); } }, dialog);
+  document.body.append(back);
+  document.addEventListener("keydown", onKey);
+  if (acceptButton) acceptButton.focus();
+  else if (closeButton) closeButton.focus();
+}
+
+function maybeTermsPrompt() {
+  const user = me();
+  if (!user) return;
+  if (route().name === "landing") return;
+  if ((user.termsVersion || 0) >= TERMS_VERSION) return;
+  termsDialog({
+    onAccept: async () => {
+      try {
+        const res = await api("/terms/accept", { method: "POST" });
+        if (data.user) data.user.termsVersion = (res && res.termsVersion) || TERMS_VERSION;
+        const row = viewerRow();
+        if (row) row.termsVersion = TERMS_VERSION;
+        toast("Thanks. You accepted the terms.");
+      } catch (err) {
+        toast(err && err.message ? err.message : "Could not accept the terms.");
+      }
+      render();
+    },
+  });
+}
+
 /* ---------- routing ---------- */
 
 function route() {
@@ -1782,6 +1862,17 @@ function authView() {
         })
       )
     );
+    form.append(
+      el(
+        "div",
+        { class: "terms-accept" },
+        el("label", { class: "terms-check" },
+          el("input", { type: "checkbox", id: "auth-terms", name: "acceptedTerms" }),
+          el("span", { text: "I agree to the Terms of Service and Terms of Use." })
+        ),
+        el("button", { class: "link-btn", type: "button", text: "Read them", onclick: () => termsDialog({}) })
+      )
+    );
   }
 
   form.append(
@@ -1931,6 +2022,8 @@ async function submitAuth(form, isIn) {
     const userProblem = checkUsername(username, null);
     if (userProblem) return fail(userProblem);
     if (usernameTaken(username, null)) return fail("This username is unavailable.");
+    const termsBox = form.querySelector("#auth-terms");
+    if (!termsBox || !termsBox.checked) return fail("Accept the terms to create an account.");
   } else if (!username) {
     return fail("Type your username.");
   }
@@ -1944,6 +2037,7 @@ async function submitAuth(form, isIn) {
   if (!isIn) {
     body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
     body.startedMs = signupStartedAt;
+    body.acceptedTerms = !!(form.querySelector("#auth-terms") && form.querySelector("#auth-terms").checked);
   }
   try {
     await api(isIn ? "/signin" : "/signup", { method: "POST", body });
@@ -6985,6 +7079,7 @@ function render() {
   );
   if (current.name === "notifications") markAlertsSeen();
   maybeCursorPrompt();
+  maybeTermsPrompt();
   setTimeout(updateCursorMode, 0);
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and

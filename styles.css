@@ -4963,3 +4963,12 @@ html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
 
 /* A small press effect. */
 #lc-cursor.lc-down .lc-ring { transform: scale(0.9); }
+
+/* Terms modal */
+.terms-modal { max-width: 560px; max-height: 80vh; overflow: auto; }
+.terms-body { margin: 8px 0 12px; }
+.terms-h { margin: 12px 0 4px; font-size: 1rem; }
+.terms-p { margin: 6px 0; line-height: 1.5; font-size: 0.95rem; }
+.terms-accept { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+.terms-check { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; cursor: pointer; }
+.terms-check input { width: 16px; height: 16px; }

@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
   svg_strikes         INTEGER NOT NULL DEFAULT 0,
   svg_window_start    INTEGER,
   timed_out_until     INTEGER,
-  email               TEXT
+  email               TEXT,
+  terms_version       INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL;
 
