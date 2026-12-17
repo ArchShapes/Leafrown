@@ -1460,16 +1460,6 @@ textarea.field {
   }
 }
 
-@keyframes landing-glow {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.8;
-  }
-}
-
 .landing {
   position: relative;
   min-height: 100vh;
@@ -1478,8 +1468,6 @@ textarea.field {
   width: 100%;
   padding: 0 22px;
   overflow: hidden;
-  /* One soft warm wash at the top. No hard blobs. */
-  background: radial-gradient(ellipse 75% 60% at 85% 0%, var(--halo) 0%, transparent 65%);
 }
 
 .landing-top,
@@ -1588,14 +1576,6 @@ textarea.field {
   min-width: 0;
   width: 100%;
   animation: landing-rise 0.8s var(--ease) 0.3s backwards;
-}
-
-.landing-glow {
-  position: absolute;
-  inset: 8px -6px;
-  background: radial-gradient(ellipse at 50% 50%, var(--halo) 0%, transparent 70%);
-  pointer-events: none;
-  animation: landing-glow 6s ease-in-out infinite;
 }
 
 .landing-preview .create-ticker {

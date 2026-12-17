@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.28";
+const APP_VERSION = "14.29";
 
 const EMPTY_DATA = {
   user: null,
@@ -1420,7 +1420,6 @@ function landingView(user) {
         el(
           "div",
           { class: "landing-preview", "aria-hidden": "true" },
-          el("div", { class: "landing-glow" }),
           tickerPosts()
         )
       ),
