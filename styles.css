@@ -4845,8 +4845,11 @@ textarea.field {
 /* Custom cursor looks. "default" keeps the system cursor.
    "dot" is an orange outline ring with a tiny orange circle inside,
    plus a soft dark shadow at 30% opacity behind it.
-   The shapes are PNG images, so every browser can show them. */
+   The shapes are PNG images, so every browser can show them.
+   Only PC devices with a mouse get the custom cursor. Touch screens keep
+   their normal cursor. */
 
+@media (hover: hover) and (pointer: fine) {
 html[data-cursor="dot"],
 html[data-cursor="dot"] body,
 html[data-cursor="dot"] body * {
@@ -4875,3 +4878,4 @@ html[data-cursor] body .zoom-frame.dragging { cursor: grabbing !important; }
 html[data-cursor] body .locked-opt,
 html[data-cursor] body .locked-opt * { cursor: not-allowed !important; }
 html[data-cursor] body :disabled { cursor: default !important; }
+}

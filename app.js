@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.34";
+const APP_VERSION = "14.35";
 
 const EMPTY_DATA = {
   user: null,
@@ -1134,10 +1134,15 @@ function setFontPref(pref) {
 
 /* ---------- cursor ---------- */
 
-/* "default" is the normal system cursor. The other looks are SVG shapes in styles.css. */
+/* "default" is the normal system cursor. "dot" is a PNG shape in styles.css.
+   Only PC devices with a mouse get the custom cursor. */
 const CURSOR_KEY = "leafrown-cursor";
 const CURSOR_PREFS = ["default", "dot"];
 const CURSOR_NAMES = { default: "Default", dot: "Dot" };
+
+function cursorOnPc() {
+  return !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+}
 
 function cursorPref() {
   let saved = null;
@@ -1151,7 +1156,7 @@ function cursorPref() {
 
 function applyCursor(pref) {
   const next = CURSOR_PREFS.includes(pref) ? pref : "default";
-  if (next === "default") delete document.documentElement.dataset.cursor;
+  if (next === "default" || !cursorOnPc()) delete document.documentElement.dataset.cursor;
   else document.documentElement.dataset.cursor = next;
   return next;
 }
@@ -5417,6 +5422,7 @@ function settingsView() {
   fontCard.append(fontGroup);
   wrap.append(fontCard);
 
+  if (cursorOnPc()) {
   const cursorCard = el("div", { class: "card set-card" });
   cursorCard.append(el("h2", { class: "section-title", text: "Cursor" }));
   cursorCard.append(el("p", { class: "notice", text: "Choose the look of your mouse pointer." }));
@@ -5443,6 +5449,7 @@ function settingsView() {
   }
   cursorCard.append(cursorGroup);
   wrap.append(cursorCard);
+  }
 
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
