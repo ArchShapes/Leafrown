@@ -4864,38 +4864,12 @@ html[data-cursor="dot"] body :is(a, button, label, summary, select, [role="butto
   cursor: url("data:image/png;base64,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") 16 16, pointer !important;
 }
 
-/* Text fields still show the text bar. Shown censored words are plain text. */
-html[data-cursor] body input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]),
-html[data-cursor] body textarea,
-html[data-cursor] body [contenteditable="true"],
-html[data-cursor] body .censored-word.shown,
-html[data-cursor] body .censored-word.locked {
-  cursor: text !important;
-}
-
-/* Image zoom keeps its own cursors. */
-html[data-cursor] body .zoom-img { cursor: zoom-in !important; }
-html[data-cursor] body .zoom-frame { cursor: grab !important; }
-html[data-cursor] body .zoom-frame.dragging { cursor: grabbing !important; }
-
-html[data-cursor] body .locked-opt,
-html[data-cursor] body .locked-opt * { cursor: not-allowed !important; }
-html[data-cursor] body :disabled { cursor: default !important; }
-
-/* Smooth cursor: hide the system cursor when the DOM cursor is ready. */
+/* Smooth cursor: hide the system cursor when the DOM cursor is ready.
+   Every place uses the custom cursor: the circle on normal areas, the
+   bigger circle on buttons and links, and the typing bar in text fields.
+   No system cursor shows when the Dot cursor is on. */
 html.lc-ready[data-cursor="dot"] body,
 html.lc-ready[data-cursor="dot"] body * { cursor: none !important; }
-html.lc-ready[data-cursor="dot"] body input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]),
-html.lc-ready[data-cursor="dot"] body textarea,
-html.lc-ready[data-cursor="dot"] body [contenteditable="true"],
-html.lc-ready[data-cursor="dot"] body .censored-word.shown,
-html.lc-ready[data-cursor="dot"] body .censored-word.locked { cursor: none !important; }
-html.lc-ready[data-cursor="dot"] body .zoom-img { cursor: zoom-in !important; }
-html.lc-ready[data-cursor="dot"] body .zoom-frame { cursor: grab !important; }
-html.lc-ready[data-cursor="dot"] body .zoom-frame.dragging { cursor: grabbing !important; }
-html.lc-ready[data-cursor="dot"] body .locked-opt,
-html.lc-ready[data-cursor="dot"] body .locked-opt * { cursor: not-allowed !important; }
-html.lc-ready[data-cursor="dot"] body :disabled { cursor: default !important; }
 }
 
 /* Smooth cursor element (PC only). The ring and dot follow the mouse with
@@ -4911,8 +4885,7 @@ html.lc-ready[data-cursor="dot"] body :disabled { cursor: default !important; }
   pointer-events: none;
 }
 html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
-#lc-cursor.lc-away,
-#lc-cursor[data-mode="system"] { opacity: 0; }
+#lc-cursor.lc-away { opacity: 0; }
 #lc-cursor .lc-layer {
   position: absolute;
   left: 0;
@@ -4948,11 +4921,11 @@ html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
 }
 #lc-cursor .lc-bar {
   position: absolute;
-  left: -1.1px;
-  top: -8px;
-  width: 2.2px;
-  height: 16px;
-  border-radius: 1px;
+  left: -1.3px;
+  top: -9px;
+  width: 2.6px;
+  height: 18px;
+  border-radius: 1.2px;
   background: #c96442;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
   opacity: 0;
@@ -4962,10 +4935,10 @@ html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
 #lc-cursor .lc-bar::after {
   content: "";
   position: absolute;
-  left: -2px;
-  width: 6.2px;
-  height: 2.2px;
-  border-radius: 1px;
+  left: -2.3px;
+  width: 7.2px;
+  height: 2.6px;
+  border-radius: 1.2px;
   background: #c96442;
 }
 #lc-cursor .lc-bar::before { top: 0; }

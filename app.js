@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.36";
+const APP_VERSION = "14.37";
 
 const EMPTY_DATA = {
   user: null,
@@ -1178,13 +1178,29 @@ function cursorLayer(extra) {
   );
 }
 
+/* Every place gets the custom cursor. Text fields get the typing bar.
+   Links, buttons and other clickable things get the bigger circle. All
+   other places get the normal circle. There is no system cursor fallback. */
+const CURSOR_TEXT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea, [contenteditable="true"], [contenteditable="plaintext-only"], .censored-word.shown, .censored-word.locked';
+const CURSOR_POINTER_SELECTOR = 'a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"], .zoom-img, .zoom-frame';
+
 function cursorModeFor(target) {
   if (!(target && target.closest)) return "default";
-  if (target.closest(".zoom-img, .zoom-frame, .locked-opt, :disabled")) return "system";
-  if (target.closest(".censored-word.shown, .censored-word.locked")) return "text";
-  if (target.closest('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea, [contenteditable="true"]')) return "text";
-  if (target.closest('a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"]')) return "pointer";
+  if (target.closest(CURSOR_TEXT_SELECTOR)) return "text";
+  if (target.closest(CURSOR_POINTER_SELECTOR)) return "pointer";
   return "default";
+}
+
+/* Find the element under the mouse again. The page can change under a
+   still mouse, for example when a new field opens. */
+function updateCursorMode(target) {
+  if (!cursorDom) return;
+  let node = target;
+  if (!(node && node.closest)) {
+    node = document.elementFromPoint(cursorTX, cursorTY);
+  }
+  const mode = cursorModeFor(node);
+  if (cursorDom.root.dataset.mode !== mode) cursorDom.root.dataset.mode = mode;
 }
 
 function initCursor() {
@@ -1210,14 +1226,23 @@ function initCursor() {
       cursorHistory = [];
       root.classList.remove("lc-away");
     }
-    const mode = cursorModeFor(event.target);
-    if (root.dataset.mode !== mode) root.dataset.mode = mode;
+    updateCursorMode(event.target);
     startCursorLoop();
   }, { passive: true });
   document.documentElement.addEventListener("mouseleave", () => root.classList.add("lc-away"));
   document.documentElement.addEventListener("mouseenter", () => root.classList.remove("lc-away"));
-  document.addEventListener("mousedown", () => root.classList.add("lc-down"));
-  document.addEventListener("mouseup", () => root.classList.remove("lc-down"));
+  document.addEventListener("mousedown", (event) => {
+    root.classList.add("lc-down");
+    updateCursorMode(event.target);
+  });
+  document.addEventListener("mouseup", (event) => {
+    root.classList.remove("lc-down");
+    updateCursorMode(event.target);
+  });
+  /* The field or button under the mouse can change without a mouse move. */
+  document.addEventListener("focusin", (event) => updateCursorMode(event.target));
+  document.addEventListener("scroll", () => updateCursorMode(), true);
+  window.addEventListener("resize", () => updateCursorMode());
 }
 
 function startCursorLoop() {
@@ -1280,6 +1305,7 @@ function applyCursor(pref) {
     initCursor();
     document.documentElement.dataset.cursor = next;
     document.documentElement.classList.add("lc-ready");
+    updateCursorMode();
     startCursorLoop();
   } else {
     delete document.documentElement.dataset.cursor;
@@ -6918,6 +6944,7 @@ function render() {
   );
   if (current.name === "notifications") markAlertsSeen();
   maybeCursorPrompt();
+  setTimeout(updateCursorMode, 0);
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and
      never let you tap a person or the search box. */
