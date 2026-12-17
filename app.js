@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.29";
+const APP_VERSION = "14.30";
 
 const EMPTY_DATA = {
   user: null,
@@ -1130,6 +1130,41 @@ function setFontPref(pref) {
     /* Private mode may block storage. The font still works for this visit. */
   }
   applyFont(pref);
+}
+
+/* ---------- cursor ---------- */
+
+/* "default" is the normal system cursor. The other looks are SVG shapes in styles.css. */
+const CURSOR_KEY = "leafrown-cursor";
+const CURSOR_PREFS = ["default", "leaf", "dot", "ring", "sparkle"];
+const CURSOR_NAMES = { default: "Default", leaf: "Leaf", dot: "Dot", ring: "Ring", sparkle: "Sparkle" };
+
+function cursorPref() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(CURSOR_KEY);
+  } catch (err) {
+    saved = null;
+  }
+  return CURSOR_PREFS.includes(saved) ? saved : "default";
+}
+
+function applyCursor(pref) {
+  const next = CURSOR_PREFS.includes(pref) ? pref : "default";
+  if (next === "default") delete document.documentElement.dataset.cursor;
+  else document.documentElement.dataset.cursor = next;
+  return next;
+}
+
+function setCursorPref(pref) {
+  if (!CURSOR_PREFS.includes(pref)) return;
+  try {
+    if (pref === "default") localStorage.removeItem(CURSOR_KEY);
+    else localStorage.setItem(CURSOR_KEY, pref);
+  } catch (err) {
+    /* Private mode may block storage. The cursor still changes for this visit. */
+  }
+  applyCursor(pref);
 }
 
 /* ---------- routing ---------- */
@@ -5382,6 +5417,33 @@ function settingsView() {
   fontCard.append(fontGroup);
   wrap.append(fontCard);
 
+  const cursorCard = el("div", { class: "card set-card" });
+  cursorCard.append(el("h2", { class: "section-title", text: "Cursor" }));
+  cursorCard.append(el("p", { class: "notice", text: "Choose the look of your mouse pointer." }));
+  const cursorGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Cursor" });
+  for (const value of CURSOR_PREFS) {
+    const on = cursorPref() === value;
+    cursorGroup.append(
+      el(
+        "label",
+        { class: "set-opt" + (on ? " on" : "") },
+        el("input", {
+          type: "radio",
+          name: "cursor",
+          value,
+          checked: on ? true : null,
+          onchange: () => {
+            setCursorPref(value);
+            render();
+          },
+        }),
+        el("span", { class: "set-opt-name", text: CURSOR_NAMES[value] + (value === "default" ? " (Default)" : "") })
+      )
+    );
+  }
+  cursorCard.append(cursorGroup);
+  wrap.append(cursorCard);
+
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
 
@@ -6821,6 +6883,7 @@ async function boot() {
   applyTheme();
   applyNav();
   applyFont(fontPref());
+  applyCursor(cursorPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}
   if ("serviceWorker" in navigator) {

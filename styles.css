@@ -4841,3 +4841,55 @@ textarea.field {
 .edit-modal-body .edit-form > div + div {
   margin-top: 2px;
 }
+
+/* Custom cursor looks. "default" keeps the system cursor.
+   Each look has an arrow for the page and a larger pointer for links and buttons.
+   The shapes are orange with a white edge, so they show on light and dark themes. */
+
+html[data-cursor="leaf"] {
+  --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 2.5C23.5 6.5 27.5 14 16 29.5 4.5 14 8.5 6.5 16 2.5Z' fill='%23c96442' stroke='%23fff' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M16 9V24' stroke='%23fff' stroke-width='1.2' stroke-linecap='round' opacity='.7'/%3E%3C/svg%3E") 16 16, auto;
+  --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 1.2C26 5.8 30.6 14.5 16 30.8 1.4 14.5 6 5.8 16 1.2Z' fill='%23c96442' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M16 8V25' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' opacity='.75'/%3E%3C/svg%3E") 16 16, pointer;
+}
+
+html[data-cursor="dot"] {
+  --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c96442' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E") 16 16, auto;
+  --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='8.5' fill='%23c96442' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") 16 16, pointer;
+}
+
+html[data-cursor="ring"] {
+  --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23fff' stroke-width='4.4'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23c96442' stroke-width='2.4'/%3E%3C/svg%3E") 16 16, auto;
+  --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23c96442' stroke-width='2.8'/%3E%3C/svg%3E") 16 16, pointer;
+}
+
+html[data-cursor="sparkle"] {
+  --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 2L19.2 12.8 30 16 19.2 19.2 16 30 12.8 19.2 2 16 12.8 12.8Z' fill='%23c96442' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, auto;
+  --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 0.9L19.6 12.4 31.1 16 19.6 19.6 16 31.1 12.4 19.6 0.9 16 12.4 12.4Z' fill='%23c96442' stroke='%23fff' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, pointer;
+}
+
+html[data-cursor] body,
+html[data-cursor] body * {
+  cursor: var(--cursor-arrow) !important;
+}
+
+html[data-cursor] body :is(a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"]),
+html[data-cursor] body :is(a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"]) * {
+  cursor: var(--cursor-link) !important;
+}
+
+/* Text fields still show the text bar. Shown censored words are plain text. */
+html[data-cursor] body input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]),
+html[data-cursor] body textarea,
+html[data-cursor] body [contenteditable="true"],
+html[data-cursor] body .censored-word.shown,
+html[data-cursor] body .censored-word.locked {
+  cursor: text !important;
+}
+
+/* Image zoom keeps its own cursors. */
+html[data-cursor] body .zoom-img { cursor: zoom-in !important; }
+html[data-cursor] body .zoom-frame { cursor: grab !important; }
+html[data-cursor] body .zoom-frame.dragging { cursor: grabbing !important; }
+
+html[data-cursor] body .locked-opt,
+html[data-cursor] body .locked-opt * { cursor: not-allowed !important; }
+html[data-cursor] body :disabled { cursor: default !important; }
