@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.31";
+const APP_VERSION = "14.32";
 
 const EMPTY_DATA = {
   user: null,
@@ -1136,8 +1136,8 @@ function setFontPref(pref) {
 
 /* "default" is the normal system cursor. The other looks are SVG shapes in styles.css. */
 const CURSOR_KEY = "leafrown-cursor";
-const CURSOR_PREFS = ["default", "leaf", "dot", "ring", "sparkle"];
-const CURSOR_NAMES = { default: "Default", leaf: "Leaf", dot: "Dot", ring: "Ring", sparkle: "Sparkle" };
+const CURSOR_PREFS = ["default", "dot"];
+const CURSOR_NAMES = { default: "Default", dot: "Dot" };
 
 function cursorPref() {
   let saved = null;
