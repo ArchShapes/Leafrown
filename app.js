@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.35";
+const APP_VERSION = "14.36";
 
 const EMPTY_DATA = {
   user: null,
@@ -1134,9 +1134,10 @@ function setFontPref(pref) {
 
 /* ---------- cursor ---------- */
 
-/* "default" is the normal system cursor. "dot" is a PNG shape in styles.css.
+/* "default" is the normal system cursor. "dot" is the custom cursor.
    Only PC devices with a mouse get the custom cursor. */
 const CURSOR_KEY = "leafrown-cursor";
+const CURSOR_PROMPT_KEY = "leafrown-cursor-prompt";
 const CURSOR_PREFS = ["default", "dot"];
 const CURSOR_NAMES = { default: "Default", dot: "Dot" };
 
@@ -1154,22 +1155,193 @@ function cursorPref() {
   return CURSOR_PREFS.includes(saved) ? saved : "default";
 }
 
+/* The smooth cursor: a DOM element that follows the mouse with easing and a
+   soft motion blur. Text fields get a typing bar. The PNG cursor in
+   styles.css is the fallback until this element is ready. */
+const CURSOR_GHOSTS = 3;
+let cursorDom = null;
+let cursorRaf = 0;
+let cursorX = -200;
+let cursorY = -200;
+let cursorTX = -200;
+let cursorTY = -200;
+let cursorLastT = 0;
+let cursorHistory = [];
+
+function cursorLayer(extra) {
+  return el(
+    "div",
+    { class: "lc-layer" + (extra ? " " + extra : "") },
+    el("span", { class: "lc-ring" }),
+    el("span", { class: "lc-dot" }),
+    el("span", { class: "lc-bar" })
+  );
+}
+
+function cursorModeFor(target) {
+  if (!(target && target.closest)) return "default";
+  if (target.closest(".zoom-img, .zoom-frame, .locked-opt, :disabled")) return "system";
+  if (target.closest(".censored-word.shown, .censored-word.locked")) return "text";
+  if (target.closest('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea, [contenteditable="true"]')) return "text";
+  if (target.closest('a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"]')) return "pointer";
+  return "default";
+}
+
+function initCursor() {
+  if (!cursorOnPc() || cursorDom) return;
+  const root = el("div", { id: "lc-cursor", class: "lc-away", "aria-hidden": "true" });
+  const ghosts = [];
+  for (let i = 0; i < CURSOR_GHOSTS; i++) {
+    const ghost = cursorLayer("lc-ghost");
+    root.append(ghost);
+    ghosts.push(ghost);
+  }
+  const main = cursorLayer("lc-main");
+  root.append(main);
+  document.body.append(root);
+  cursorDom = { root, main, ghosts };
+
+  document.addEventListener("mousemove", (event) => {
+    cursorTX = event.clientX;
+    cursorTY = event.clientY;
+    if (root.classList.contains("lc-away")) {
+      cursorX = cursorTX;
+      cursorY = cursorTY;
+      cursorHistory = [];
+      root.classList.remove("lc-away");
+    }
+    const mode = cursorModeFor(event.target);
+    if (root.dataset.mode !== mode) root.dataset.mode = mode;
+    startCursorLoop();
+  }, { passive: true });
+  document.documentElement.addEventListener("mouseleave", () => root.classList.add("lc-away"));
+  document.documentElement.addEventListener("mouseenter", () => root.classList.remove("lc-away"));
+  document.addEventListener("mousedown", () => root.classList.add("lc-down"));
+  document.addEventListener("mouseup", () => root.classList.remove("lc-down"));
+}
+
+function startCursorLoop() {
+  if (cursorRaf) return;
+  cursorLastT = 0;
+  cursorRaf = requestAnimationFrame(cursorFrame);
+}
+
+function cursorFrame(now) {
+  cursorRaf = 0;
+  if (!cursorDom || document.documentElement.dataset.cursor !== "dot") return;
+  const dt = cursorLastT ? Math.min(64, now - cursorLastT) : 16;
+  cursorLastT = now;
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const k = reduce ? 1 : 1 - Math.exp(-dt / 34);
+  const px = cursorX;
+  const py = cursorY;
+  cursorX += (cursorTX - cursorX) * k;
+  cursorY += (cursorTY - cursorY) * k;
+  const speed = Math.hypot(cursorX - px, cursorY - py) * (16 / dt);
+  const moving = !reduce && speed > 1.5;
+  const { main, ghosts } = cursorDom;
+
+  cursorHistory.push({ x: cursorX, y: cursorY });
+  if (cursorHistory.length > CURSOR_GHOSTS * 2 + 2) cursorHistory.shift();
+
+  main.style.transform = "translate3d(" + cursorX.toFixed(2) + "px," + cursorY.toFixed(2) + "px,0)";
+  main.style.filter = moving ? "blur(" + Math.min(speed * 0.045, 1.3).toFixed(2) + "px)" : "";
+
+  const fade = moving ? Math.min(speed / 26, 1) : 0;
+  for (let i = 0; i < ghosts.length; i++) {
+    const ghost = ghosts[i];
+    const at = cursorHistory.length - 1 - (i + 1) * 2;
+    const point = at >= 0 ? cursorHistory[at] : { x: cursorX, y: cursorY };
+    ghost.style.transform = "translate3d(" + point.x.toFixed(2) + "px," + point.y.toFixed(2) + "px,0)";
+    ghost.style.opacity = (fade * (0.34 - i * 0.09)).toFixed(3);
+    ghost.style.filter = moving ? "blur(" + (Math.min(speed * 0.1, 2.6) + i * 0.5).toFixed(2) + "px)" : "none";
+  }
+
+  const still = Math.abs(cursorTX - cursorX) < 0.05 && Math.abs(cursorTY - cursorY) < 0.05;
+  if (!still) {
+    cursorRaf = requestAnimationFrame(cursorFrame);
+    return;
+  }
+  cursorX = cursorTX;
+  cursorY = cursorTY;
+  cursorHistory = [];
+  main.style.transform = "translate3d(" + cursorX + "px," + cursorY + "px,0)";
+  main.style.filter = "";
+  for (const ghost of ghosts) {
+    ghost.style.opacity = "0";
+    ghost.style.filter = "none";
+  }
+}
+
 function applyCursor(pref) {
   const next = CURSOR_PREFS.includes(pref) ? pref : "default";
-  if (next === "default" || !cursorOnPc()) delete document.documentElement.dataset.cursor;
-  else document.documentElement.dataset.cursor = next;
+  const on = next !== "default" && cursorOnPc();
+  if (on) {
+    initCursor();
+    document.documentElement.dataset.cursor = next;
+    document.documentElement.classList.add("lc-ready");
+    startCursorLoop();
+  } else {
+    delete document.documentElement.dataset.cursor;
+    document.documentElement.classList.remove("lc-ready");
+  }
   return next;
 }
 
 function setCursorPref(pref) {
   if (!CURSOR_PREFS.includes(pref)) return;
   try {
-    if (pref === "default") localStorage.removeItem(CURSOR_KEY);
-    else localStorage.setItem(CURSOR_KEY, pref);
+    localStorage.setItem(CURSOR_KEY, pref);
   } catch (err) {
     /* Private mode may block storage. The cursor still changes for this visit. */
   }
   applyCursor(pref);
+}
+
+/* Old users who never picked a cursor get one popup that offers the new cursor. */
+function maybeCursorPrompt() {
+  if (!cursorOnPc() || !me()) return;
+  if (route().name === "landing") return;
+  try {
+    if (localStorage.getItem(CURSOR_KEY) !== null) return;
+    if (localStorage.getItem(CURSOR_PROMPT_KEY)) return;
+    localStorage.setItem(CURSOR_PROMPT_KEY, "1");
+  } catch (err) {
+    return;
+  }
+  cursorPromptDialog();
+}
+
+function cursorPromptDialog() {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let done = false;
+    const close = (enable) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      if (enable) {
+        setCursorPref("dot");
+        toast("Cursor enabled.");
+      }
+      resolve();
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(false); };
+    const enableButton = el("button", { class: "btn primary", type: "button", text: "Enable", onclick: () => close(true) });
+    const dialog = el(
+      "div",
+      { class: "modal cursor-modal", role: "dialog", "aria-modal": "true", "aria-label": "Try the new cursor" },
+      el("h2", { class: "modal-title", text: "Try the new cursor" }),
+      el("p", { class: "modal-body", text: "A new cursor is here. Try it!" }),
+      el("div", { class: "modal-actions center" }, enableButton)
+    );
+    const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    enableButton.focus();
+  });
 }
 
 /* ---------- routing ---------- */
@@ -6745,6 +6917,7 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
+  maybeCursorPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and
      never let you tap a person or the search box. */

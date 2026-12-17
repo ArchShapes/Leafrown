@@ -2005,6 +2005,9 @@ textarea.field {
   margin-top: 20px;
 }
 
+.modal-actions.center { justify-content: center; }
+.cursor-modal { text-align: center; }
+
 .about-lines { margin-top: 12px; }
 .about-line { margin: 6px 0; font-size: 15px; }
 .about-label { color: var(--muted); font-weight: 500; }
@@ -4845,7 +4848,7 @@ textarea.field {
 /* Custom cursor looks. "default" keeps the system cursor.
    "dot" is an orange outline ring with a tiny orange circle inside,
    plus a soft dark shadow at 30% opacity behind it.
-   The shapes are PNG images, so every browser can show them.
+   The PNG shapes are the fallback until the smooth cursor starts.
    Only PC devices with a mouse get the custom cursor. Touch screens keep
    their normal cursor. */
 
@@ -4878,4 +4881,112 @@ html[data-cursor] body .zoom-frame.dragging { cursor: grabbing !important; }
 html[data-cursor] body .locked-opt,
 html[data-cursor] body .locked-opt * { cursor: not-allowed !important; }
 html[data-cursor] body :disabled { cursor: default !important; }
+
+/* Smooth cursor: hide the system cursor when the DOM cursor is ready. */
+html.lc-ready[data-cursor="dot"] body,
+html.lc-ready[data-cursor="dot"] body * { cursor: none !important; }
+html.lc-ready[data-cursor="dot"] body input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]),
+html.lc-ready[data-cursor="dot"] body textarea,
+html.lc-ready[data-cursor="dot"] body [contenteditable="true"],
+html.lc-ready[data-cursor="dot"] body .censored-word.shown,
+html.lc-ready[data-cursor="dot"] body .censored-word.locked { cursor: none !important; }
+html.lc-ready[data-cursor="dot"] body .zoom-img { cursor: zoom-in !important; }
+html.lc-ready[data-cursor="dot"] body .zoom-frame { cursor: grab !important; }
+html.lc-ready[data-cursor="dot"] body .zoom-frame.dragging { cursor: grabbing !important; }
+html.lc-ready[data-cursor="dot"] body .locked-opt,
+html.lc-ready[data-cursor="dot"] body .locked-opt * { cursor: not-allowed !important; }
+html.lc-ready[data-cursor="dot"] body :disabled { cursor: default !important; }
 }
+
+/* Smooth cursor element (PC only). The ring and dot follow the mouse with
+   easing. A typing bar shows over text fields. */
+#lc-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2147483647;
+  display: none;
+  pointer-events: none;
+}
+html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
+#lc-cursor.lc-away,
+#lc-cursor[data-mode="system"] { opacity: 0; }
+#lc-cursor .lc-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform, opacity, filter;
+}
+#lc-cursor .lc-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  box-sizing: border-box;
+  border: 2.2px solid #c96442;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+  transition: width 0.16s ease, height 0.16s ease, margin 0.16s ease, opacity 0.12s ease;
+}
+#lc-cursor .lc-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4.2px;
+  height: 4.2px;
+  margin: -2.1px 0 0 -2.1px;
+  border-radius: 50%;
+  background: #c96442;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+  transition: width 0.16s ease, height 0.16s ease, margin 0.16s ease, opacity 0.12s ease;
+}
+#lc-cursor .lc-bar {
+  position: absolute;
+  left: -1.1px;
+  top: -8px;
+  width: 2.2px;
+  height: 16px;
+  border-radius: 1px;
+  background: #c96442;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+#lc-cursor .lc-bar::before,
+#lc-cursor .lc-bar::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  width: 6.2px;
+  height: 2.2px;
+  border-radius: 1px;
+  background: #c96442;
+}
+#lc-cursor .lc-bar::before { top: 0; }
+#lc-cursor .lc-bar::after { bottom: 0; }
+
+/* Pointer state: a larger ring. */
+#lc-cursor[data-mode="pointer"] .lc-ring {
+  width: 21px;
+  height: 21px;
+  margin: -10.5px 0 0 -10.5px;
+}
+#lc-cursor[data-mode="pointer"] .lc-dot {
+  width: 5.4px;
+  height: 5.4px;
+  margin: -2.7px 0 0 -2.7px;
+}
+
+/* Text state: the typing bar. */
+#lc-cursor[data-mode="text"] .lc-ring,
+#lc-cursor[data-mode="text"] .lc-dot { opacity: 0; }
+#lc-cursor[data-mode="text"] .lc-bar { opacity: 1; }
+
+/* A small press effect. */
+#lc-cursor.lc-down .lc-ring { transform: scale(0.9); }
