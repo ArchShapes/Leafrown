@@ -1479,8 +1479,9 @@ textarea.field {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(1200px 600px at 12% 8%, rgba(201, 100, 66, 0.10), transparent 60%),
-    radial-gradient(900px 500px at 92% 95%, rgba(201, 100, 66, 0.06), transparent 60%);
+    radial-gradient(1200px 600px at 12% 8%, rgba(201, 100, 66, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 92% 95%, rgba(201, 100, 66, 0.07), transparent 60%),
+    radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.05) 100%);
 }
 
 .landing-top,
@@ -1528,7 +1529,7 @@ textarea.field {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
   align-items: center;
-  gap: 64px;
+  gap: 72px;
 }
 
 .landing-copy {
@@ -1555,30 +1556,31 @@ textarea.field {
 }
 
 .landing-eyebrow {
-  margin: 0 0 16px;
-  font-size: 12px;
+  margin: 0 0 20px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
   color: var(--accent);
   animation: landing-rise 0.7s var(--ease) backwards;
 }
 
 .landing-title {
-  margin: 0 0 18px;
+  margin: 0 0 22px;
   font-family: "Cormorant Garamond", "Times New Roman", serif;
-  font-size: clamp(52px, 8.4vw, 108px);
-  font-weight: 600;
-  line-height: 0.88;
-  letter-spacing: -0.02em;
+  font-size: clamp(64px, 11vw, 156px);
+  font-weight: 500;
+  line-height: 0.82;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .landing-lead {
-  margin: 0 0 32px;
-  max-width: 520px;
+  margin: 0 0 40px;
+  max-width: 560px;
   color: var(--muted);
-  font-size: 18px;
-  line-height: 1.6;
+  font-size: 19px;
+  line-height: 1.7;
 }
 
 .landing-cta {
