@@ -1439,6 +1439,8 @@ textarea.field {
 
 /* Landing */
 
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@300;400;500;700&display=swap");
+
 @keyframes landing-rise {
   from {
     opacity: 0;
@@ -1466,8 +1468,19 @@ textarea.field {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 0 22px;
+  padding: 0 24px;
   overflow: hidden;
+  font-family: "Manrope", "Lexend", ui-sans-serif, system-ui, sans-serif;
+}
+
+.landing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 600px at 12% 8%, rgba(201, 100, 66, 0.10), transparent 60%),
+    radial-gradient(900px 500px at 92% 95%, rgba(201, 100, 66, 0.06), transparent 60%);
 }
 
 .landing-top,
@@ -1479,7 +1492,7 @@ textarea.field {
 
 .landing-top {
   width: 100%;
-  padding: 22px 0;
+  padding: 24px 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1490,9 +1503,13 @@ textarea.field {
   animation: landing-rise 0.6s var(--ease) 0.1s backwards;
 }
 
+.landing-mark {
+  margin-bottom: 22px;
+}
+
 .landing-mark .boot-leaf {
-  width: 76px;
-  height: 76px;
+  width: 84px;
+  height: 84px;
   animation: landing-float 5.5s ease-in-out infinite;
 }
 
@@ -1502,8 +1519,8 @@ textarea.field {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 64px;
-  padding: 28px 0 56px;
+  gap: 72px;
+  padding: 24px 0 64px;
 }
 
 .landing-hero {
@@ -1511,7 +1528,7 @@ textarea.field {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
   align-items: center;
-  gap: 56px;
+  gap: 64px;
 }
 
 .landing-copy {
@@ -1521,7 +1538,6 @@ textarea.field {
   min-width: 0;
 }
 
-/* Hero pieces rise in one after another. */
 .landing-copy > * {
   animation: landing-rise 0.7s var(--ease) backwards;
 }
@@ -1538,35 +1554,42 @@ textarea.field {
   animation-delay: 0.24s;
 }
 
-.landing-mark {
-  margin-bottom: 20px;
+.landing-eyebrow {
+  margin: 0 0 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+  animation: landing-rise 0.7s var(--ease) backwards;
 }
 
 .landing-title {
-  margin: 0 0 14px;
-  font-size: clamp(36px, 5.6vw, 60px);
-  font-weight: 700;
-  line-height: 1.08;
+  margin: 0 0 18px;
+  font-family: "Cormorant Garamond", "Times New Roman", serif;
+  font-size: clamp(52px, 8.4vw, 108px);
+  font-weight: 600;
+  line-height: 0.88;
   letter-spacing: -0.02em;
 }
 
 .landing-lead {
-  margin: 0 0 28px;
+  margin: 0 0 32px;
   max-width: 520px;
   color: var(--muted);
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.6;
 }
 
 .landing-cta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 .landing-cta .btn {
-  min-height: 46px;
-  padding: 0 24px;
+  min-height: 48px;
+  padding: 0 26px;
   font-size: 15.5px;
 }
 
@@ -1578,6 +1601,15 @@ textarea.field {
   animation: landing-rise 0.8s var(--ease) 0.3s backwards;
 }
 
+.landing-preview-window {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: var(--surface);
+  padding: 22px;
+  overflow: hidden;
+}
+
 .landing-preview .create-ticker {
   position: relative;
   margin-top: 0;
@@ -1585,8 +1617,27 @@ textarea.field {
   min-height: 0;
   display: block;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+.landing-preview-badge {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 2;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+}
+
+html[data-theme="dark"] .landing-preview-badge {
+  background: rgba(38, 37, 35, 0.82);
 }
 
 .landing-features {
@@ -1599,8 +1650,8 @@ textarea.field {
   padding: 30px 28px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease);
+  border-radius: 18px;
+  transition: border-color 0.28s var(--ease), background-color 0.28s var(--ease);
   animation: landing-rise 0.65s var(--ease) backwards;
 }
 
@@ -1621,8 +1672,8 @@ textarea.field {
 }
 
 .landing-feature:hover {
-  transform: translateY(-5px);
   border-color: var(--border-strong);
+  background: var(--surface-soft);
 }
 
 .landing-feature-icon {
@@ -1632,14 +1683,13 @@ textarea.field {
   width: 52px;
   height: 52px;
   margin-bottom: 18px;
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   background: var(--halo);
   color: var(--accent);
-  transition: transform 0.28s var(--ease), background-color 0.28s var(--ease), color 0.28s var(--ease);
+  transition: background-color 0.28s var(--ease), color 0.28s var(--ease);
 }
 
 .landing-feature:hover .landing-feature-icon {
-  transform: scale(1.1) rotate(-5deg);
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -1703,7 +1753,10 @@ textarea.field {
 @media (max-width: 780px) {
   .landing-hero {
     grid-template-columns: 1fr;
-    gap: 36px;
+    gap: 40px;
+  }
+  .landing-preview {
+    order: -1;
   }
 }
 
@@ -1712,8 +1765,11 @@ textarea.field {
     grid-template-columns: 1fr;
   }
   .landing-main {
-    gap: 44px;
+    gap: 48px;
     padding-top: 16px;
+  }
+  .landing-title {
+    font-size: clamp(44px, 12vw, 60px);
   }
 }
 
