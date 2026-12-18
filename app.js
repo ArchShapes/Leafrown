@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.53";
+const APP_VERSION = "14.54";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1902,7 +1902,7 @@ function authView() {
         "p",
         { class: "switch", style: "white-space: nowrap; font-size: 12px;" },
         "By creating an account, you agree to the ",
-        el("a", { class: "text-link", href: "#", style: "text-decoration: none;", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
+        el("a", { class: "text-link terms-link", href: "#", style: "text-decoration: none;", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
       )
     );
   }
