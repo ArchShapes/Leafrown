@@ -1520,8 +1520,8 @@ textarea.field {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 72px;
-  padding: 24px 0 64px;
+  gap: 96px;
+  padding: 32px 0 80px;
 }
 
 .landing-hero {
@@ -1529,7 +1529,7 @@ textarea.field {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
   align-items: center;
-  gap: 72px;
+  gap: 96px;
 }
 
 .landing-copy {
@@ -1566,7 +1566,7 @@ textarea.field {
 }
 
 .landing-title {
-  margin: 0 0 22px;
+  margin: 0 0 26px;
   font-family: "Cormorant Garamond", "Times New Roman", serif;
   font-size: clamp(64px, 11vw, 156px);
   font-weight: 500;
@@ -1576,7 +1576,7 @@ textarea.field {
 }
 
 .landing-lead {
-  margin: 0 0 40px;
+  margin: 0 0 48px;
   max-width: 560px;
   color: var(--muted);
   font-size: 19px;
@@ -1645,11 +1645,11 @@ html[data-theme="dark"] .landing-preview-badge {
 .landing-features {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 28px;
 }
 
 .landing-feature {
-  padding: 30px 28px;
+  padding: 36px 32px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -5024,6 +5024,7 @@ html.lc-ready[data-cursor="dot"] #lc-cursor { display: block; }
 
 /* Terms modal */
 .terms-modal { max-width: 560px; max-height: 80vh; overflow: auto; }
+.terms-modal .modal-title { font-size: 22px; font-weight: 700; }
 .terms-body { margin: 8px 0 12px; }
 .terms-h { margin: 12px 0 4px; font-size: 1rem; }
 .terms-p { margin: 6px 0; line-height: 1.5; font-size: 0.95rem; }

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.42";
+const APP_VERSION = "14.43";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1866,17 +1866,6 @@ function authView() {
         })
       )
     );
-    form.append(
-      el(
-        "div",
-        { class: "terms-accept" },
-        el("label", { class: "terms-check" },
-          el("input", { type: "checkbox", id: "auth-terms", name: "acceptedTerms" }),
-          el("span", { text: "I agree to the Terms of Service and Terms of Use." })
-        ),
-        el("button", { class: "link-btn", type: "button", text: "Read them", onclick: () => termsDialog({}) })
-      )
-    );
   }
 
   form.append(
@@ -1896,6 +1885,19 @@ function authView() {
   );
 
   form.append(captchaBox());
+  if (!isIn) {
+    form.append(
+      el(
+        "div",
+        { class: "terms-accept" },
+        el("label", { class: "terms-check" },
+          el("input", { type: "checkbox", id: "auth-terms", name: "acceptedTerms" }),
+          el("span", { text: "I agree to the " }),
+          el("button", { class: "link-btn", type: "button", text: "Terms of Service & Terms of Use", onclick: () => termsDialog({}) })
+        )
+      )
+    );
+  }
   form.append(el("p", { class: "err", role: "alert", text: authError || "", hidden: !authError }));
 
   form.append(el("button", { class: "btn primary block", type: "submit", text: isIn ? "Sign in" : "Create account" }));
