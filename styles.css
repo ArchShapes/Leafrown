@@ -1569,7 +1569,7 @@ textarea.field {
 .landing-title {
   margin: 0 0 26px;
   font-family: "Cormorant Garamond", "Times New Roman", serif;
-  font-size: clamp(64px, 11vw, 156px);
+  font-size: clamp(44px, 8vw, 108px);
   font-weight: 500;
   line-height: 0.82;
   letter-spacing: -0.025em;
@@ -1772,7 +1772,7 @@ html[data-theme="dark"] .landing-preview-badge {
     padding-top: 16px;
   }
   .landing-title {
-    font-size: clamp(44px, 12vw, 60px);
+    font-size: clamp(32px, 10vw, 48px);
   }
 }
 

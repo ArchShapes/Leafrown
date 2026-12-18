@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.51";
+const APP_VERSION = "14.52";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1189,7 +1189,7 @@ function setFontPref(pref) {
 const CURSOR_KEY = "leafrown-cursor";
 const CURSOR_PROMPT_KEY = "leafrown-cursor-prompt";
 const CURSOR_PREFS = ["default", "dot"];
-const CURSOR_NAMES = { default: "Default", dot: "Dot" };
+const CURSOR_NAMES = { default: "Default", dot: "Oranger" };
 
 function cursorOnPc() {
   return !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
@@ -1790,7 +1790,6 @@ function landingView(user) {
             "div",
             { class: "landing-preview-window" },
             tickerPosts(),
-            el("span", { class: "landing-preview-badge", text: "Live sample posts" })
           )
         )
       ),
@@ -1904,7 +1903,7 @@ function authView() {
         "p",
         { class: "switch", style: "white-space: nowrap; font-size: 12px;" },
         "By creating an account, you agree to the ",
-        el("a", { class: "text-link", href: "#", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
+        el("a", { class: "text-link", href: "#", style: "text-decoration: none;", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
       )
     );
   }
@@ -6668,12 +6667,12 @@ function notFound(message) {
 /* ---------- sidebar ---------- */
 
 const TICKER_SAMPLES = [
-  { name: "Moss", username: "moss", caption: "New leaf, who dis?", img: "/sample-posts/moss.jpg" },
-  { name: "Pebble", username: "pebble", caption: "Show me your weekend walk.", img: "/sample-posts/pebble.jpg" },
-  { name: "Fern", username: "fern", caption: "Made this today. Thoughts?", img: "/sample-posts/fern.jpg" },
-  { name: "Juniper", username: "juniper", caption: "First post here. Hello everyone.", img: "/sample-posts/juniper.jpg" },
-  { name: "Cedar", username: "cedar", caption: "Small wins count too.", img: "/sample-posts/cedar.jpg" },
-  { name: "Rowan", username: "rowan", caption: "What are you making this week?", img: "/sample-posts/rowan.jpg" },
+  { name: "Moss", username: "moss", caption: "First sprout of spring.", img: "/sample-posts/moss.jpg" },
+  { name: "Pebble", username: "pebble", caption: "Morning walk through the garden.", img: "/sample-posts/pebble.jpg" },
+  { name: "Fern", username: "fern", caption: "New fronds unfurling.", img: "/sample-posts/fern.jpg" },
+  { name: "Juniper", username: "juniper", caption: "Planted this last weekend.", img: "/sample-posts/juniper.jpg" },
+  { name: "Cedar", username: "cedar", caption: "Sunlight through the canopy.", img: "/sample-posts/cedar.jpg" },
+  { name: "Rowan", username: "rowan", caption: "What is growing in your garden this week?", img: "/sample-posts/rowan.jpg" },
 ];
 
 function tickerPosts() {
