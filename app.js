@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.47";
+const APP_VERSION = "14.48";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1138,20 +1138,30 @@ function setNavPref(pref) {
 
 /* ---------- font ---------- */
 
-/* Geist Sans is the default. Lexend stays available for old saved settings. */
+/* Geist Sans is the default. Old Lexend users move to Geist automatically. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["geist", "lexend"];
-const FONT_NAMES = { geist: "Geist Sans", lexend: "Lexend" };
-const FONT_CSS = { geist: '"Geist"', lexend: '"Lexend"' };
+const FONT_PREFS = ["geist"];
+const FONT_NAMES = { geist: "Geist Sans" };
+const FONT_CSS = { geist: '"Geist"' };
 
 function fontPref() {
-  const fromServer = data.settings && FONT_PREFS.includes(data.settings.font) ? data.settings.font : null;
-  if (fromServer) return fromServer;
+  const fromServer = data.settings && data.settings.font ? data.settings.font : null;
+  if (fromServer === "lexend") {
+    /* Secretly move old Lexend users to Geist. */
+    try { if (data.settings) data.settings.font = "geist"; } catch (err) {}
+    if (me()) { try { api("/settings", { method: "PATCH", body: { font: "geist" } }); } catch (err) {} }
+    return "geist";
+  }
+  if (fromServer && FONT_PREFS.includes(fromServer)) return fromServer;
   let saved = null;
   try {
     saved = localStorage.getItem(FONT_KEY);
   } catch (err) {
     saved = null;
+  }
+  if (saved === "lexend") {
+    try { localStorage.setItem(FONT_KEY, "geist"); } catch (err) {}
+    return "geist";
   }
   return FONT_PREFS.includes(saved) ? saved : "geist";
 }
@@ -1888,13 +1898,10 @@ function authView() {
   if (!isIn) {
     form.append(
       el(
-        "div",
+        "p",
         { class: "terms-accept" },
-        el("label", { class: "terms-check" },
-          el("input", { type: "checkbox", id: "auth-terms", name: "acceptedTerms" }),
-          el("span", { text: "I agree to the " }),
-          el("button", { class: "link-btn", type: "button", text: "Terms of Service & Terms of Use", onclick: () => termsDialog({}) })
-        )
+        "By creating an account, you agree to the ",
+        el("a", { class: "text-link", href: "#", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
       )
     );
   }
@@ -2028,8 +2035,6 @@ async function submitAuth(form, isIn) {
     const userProblem = checkUsername(username, null);
     if (userProblem) return fail(userProblem);
     if (usernameTaken(username, null)) return fail("This username is unavailable.");
-    const termsBox = form.querySelector("#auth-terms");
-    if (!termsBox || !termsBox.checked) return fail("Accept the terms to create an account.");
   } else if (!username) {
     return fail("Type your username.");
   }
@@ -2043,7 +2048,7 @@ async function submitAuth(form, isIn) {
   if (!isIn) {
     body.leafrownField = form.elements.leafrownField ? form.elements.leafrownField.value : "";
     body.startedMs = signupStartedAt;
-    body.acceptedTerms = !!(form.querySelector("#auth-terms") && form.querySelector("#auth-terms").checked);
+    body.acceptedTerms = true;
   }
   try {
     await api(isIn ? "/signin" : "/signup", { method: "POST", body });
