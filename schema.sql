@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   dm_non_friends        INTEGER NOT NULL DEFAULT 1,
   private_followers     INTEGER NOT NULL DEFAULT 0,
   private_following     INTEGER NOT NULL DEFAULT 0,
-  font                  TEXT NOT NULL DEFAULT 'lexend'
+  font                  TEXT NOT NULL DEFAULT 'geist'
 );
 
 CREATE TABLE IF NOT EXISTS feedback (

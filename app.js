@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.46";
+const APP_VERSION = "14.47";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -19,7 +19,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
-  settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "lexend" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "geist" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -1138,11 +1138,11 @@ function setNavPref(pref) {
 
 /* ---------- font ---------- */
 
-/* Leafrown uses Lexend. This is kept so old saved settings still load. */
+/* Geist Sans is the default. Lexend stays available for old saved settings. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["lexend"];
-const FONT_NAMES = { lexend: "Lexend" };
-const FONT_CSS = { lexend: '"Lexend"' };
+const FONT_PREFS = ["geist", "lexend"];
+const FONT_NAMES = { geist: "Geist Sans", lexend: "Lexend" };
+const FONT_CSS = { geist: '"Geist"', lexend: '"Lexend"' };
 
 function fontPref() {
   const fromServer = data.settings && FONT_PREFS.includes(data.settings.font) ? data.settings.font : null;
@@ -1153,11 +1153,11 @@ function fontPref() {
   } catch (err) {
     saved = null;
   }
-  return FONT_PREFS.includes(saved) ? saved : "lexend";
+  return FONT_PREFS.includes(saved) ? saved : "geist";
 }
 
 function applyFont(pref) {
-  const next = FONT_PREFS.includes(pref) ? pref : "lexend";
+  const next = FONT_PREFS.includes(pref) ? pref : "geist";
   document.documentElement.dataset.font = next;
   return next;
 }
@@ -5735,7 +5735,7 @@ function settingsView() {
 
   const fontCard = el("div", { class: "card set-card" });
   fontCard.append(el("h2", { class: "section-title", text: "Font" }));
-  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Lexend is the default." }));
+  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Geist Sans is the default." }));
   const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Font" });
   for (const value of FONT_PREFS) {
     const on = fontPref() === value;
@@ -5754,7 +5754,7 @@ function settingsView() {
             else render();
           },
         }),
-        el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "lexend" ? " (Default)" : "") })
+                  el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "geist" ? " (Default)" : "") })
       )
     );
   }

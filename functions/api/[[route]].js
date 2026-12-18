@@ -1208,7 +1208,7 @@ const DEFAULT_SETTINGS = {
   dmNonFriends: 1,
   privateFollowers: 0,
   privateFollowing: 0,
-  font: "lexend",
+  font: "geist",
 };
 
 async function settingsFor(env, userId) {
@@ -1222,7 +1222,7 @@ async function settingsFor(env, userId) {
             COALESCE(dm_non_friends, 1) AS dmNonFriends,
             COALESCE(private_followers, 0) AS privateFollowers,
             COALESCE(private_following, 0) AS privateFollowing,
-            COALESCE(font, 'lexend') AS font
+            COALESCE(font, 'geist') AS font
        FROM user_settings WHERE user_id = ?`
   )
     .bind(userId)
@@ -1450,7 +1450,7 @@ async function buildState(env, user) {
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
-      font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "lexend",
+      font: ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "geist",
     },
   };
 }
@@ -3118,11 +3118,11 @@ async function updateSettings(request, env, user) {
     dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
     privateFollowers: body.privateFollowers === undefined ? !!current.privateFollowers : !!body.privateFollowers,
     privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
-    font: ["lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
+    font: ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
       ? body.font
-      : ["lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
+      : ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
         ? current.font
-        : "lexend",
+        : "geist",
   };
 
   if (next.hideFilteredWords) next.filterWords = true;
@@ -3238,7 +3238,7 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "lexend" },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "geist" },
         });
       }
       return json(await buildState(env, user));
