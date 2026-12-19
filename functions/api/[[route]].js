@@ -567,6 +567,16 @@ function clientIp(request) {
 
 async function sha256ForIp(text) { return sha256Hex(text); }
 
+/* An IP ban hides the site behind a plain error. Staff are never blocked,
+   so they can always lift a ban from Admin. */
+const IP_BAN_MESSAGE = "Something went wrong, try again later.";
+
+async function ipIsBanned(env, ip) {
+  if (!ip) return false;
+  const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first().catch(() => null);
+  return !!row;
+}
+
 function turnstileOn(env) {
   return !!(env && env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY);
 }
@@ -764,6 +774,7 @@ const RATE_LIMITS = [
   { prefix: "/terms/accept", method: "POST", limit: 30, windowMs: 10 * 60 * 1000 },
   { prefix: "/settings", method: "PATCH", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/admin/ip-ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/delete", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
@@ -992,6 +1003,9 @@ async function ensureSchema(env) {
   if (!userColumns.includes("banned_at")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN banned_at INTEGER").run();
   }
+  if (!userColumns.includes("last_ip")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN last_ip TEXT").run();
+  }
   if (!userColumns.includes("signup_ip_hash")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN signup_ip_hash TEXT").run();
   }
@@ -1025,6 +1039,11 @@ async function ensureSchema(env) {
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS signup_attempts (
        ip_hash TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS ip_bans (
+       ip TEXT PRIMARY KEY, banned_at INTEGER NOT NULL
      )`
   ).run();
 
@@ -1300,7 +1319,7 @@ async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email, u.last_ip AS lastIp,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch,
@@ -1406,6 +1425,7 @@ async function buildState(env, user) {
       followerCount: u.privateFollowers && u.id !== user.id && !staffViewer ? null : (followerCount[u.id] || 0),
       followingCount: u.privateFollowing && u.id !== user.id && !staffViewer ? null : (followingCount[u.id] || 0),
       email: u.id === user.id ? (u.email || "") : undefined,
+      lastIp: staffViewer ? (u.lastIp || null) : undefined,
     })),
     posts: (posts.results || []).filter((p) => (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, user, friendIds, staffViewer)).map((p) => ({
       id: p.id,
@@ -1441,6 +1461,9 @@ async function buildState(env, user) {
     notifications: (notifications.results || []).map((n) => ({ ...n, read: !!n.read })),
     feedback: user.staff ? await feedbackList(env) : [],
     reports: user.staff ? await reportList(env) : [],
+    ipBans: user.staff
+      ? ((await env.DB.prepare("SELECT ip, banned_at AS bannedAt FROM ip_bans ORDER BY banned_at DESC").all().catch(() => ({ results: [] }))).results || [])
+      : [],
     settings: {
       allowComments: !!settings.allowComments,
       hideComments: !!settings.hideComments,
@@ -1522,9 +1545,9 @@ async function signup(request, env) {
   const createdAt = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, email, terms_version) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)"
+      "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, last_ip, email, terms_version) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)"
     )
-      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, cleanEmail(body.email) || null, TERMS_VERSION)
+      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, ip, cleanEmail(body.email) || null, TERMS_VERSION)
       .run();
     if (ipHash) {
       await env.DB.prepare(
@@ -1584,6 +1607,10 @@ async function signin(request, env) {
   if (row.bannedAt) return fail("This account has been banned.", 403);
   if (row.timedOutUntil && row.timedOutUntil > Date.now()) return fail("This account is timed out for 1 day. Try again later.", 403);
 
+  const signinIp = clientIp(request);
+  if (signinIp) {
+    await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIp, row.id).run().catch(() => {});
+  }
   const cookie = await startSession(request, env, row.id);
   const user = {
     id: row.id,
@@ -3047,6 +3074,25 @@ async function wipeBannedUser(env, userId) {
   }
 }
 
+async function setIpBan(request, env, user) {
+  if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
+  const body = await readJson(request);
+  const ip = String(body?.ip || "").trim();
+  const banned = !!body?.banned;
+  if (!ip || ip.length > 64) return fail("Pick a person with a last IP first.");
+  if (banned && ip === clientIp(request)) return fail("You cannot ban your own IP.", 403);
+  if (banned) {
+    await env.DB.prepare(
+      "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
+    ).bind(ip, Date.now()).run();
+  } else {
+    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(ip).run();
+  }
+  const left = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first();
+  if (!!left !== banned) return fail("The IP ban did not save. Try again.", 500);
+  return json({ ok: true, ip, banned });
+}
+
 async function setBan(request, env, user) {
   if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
   const body = await readJson(request);
@@ -3194,6 +3240,11 @@ export async function onRequest(context) {
       return json({ turnstileSiteKey: turnstileOn(env) ? String(env.TURNSTILE_SITE_KEY) : "" });
     }
 
+    const requestIp = clientIp(request);
+    if (["/signup", "/signin", "/password/forgot", "/password/reset"].includes(path) && method === "POST") {
+      if (await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
+    }
+
     if (path === "/signup" && method === "POST") return await signup(request, env);
     if (path === "/signin" && method === "POST") return await signin(request, env);
     if (path === "/password/forgot" && method === "POST") return await forgotPassword(request, env);
@@ -3201,6 +3252,15 @@ export async function onRequest(context) {
     if (path === "/signout" && method === "POST") return await signout(request, env);
 
     const user = await currentUser(request, env);
+
+    /* A banned IP gets only a plain error. Staff can still get in. */
+    if (!isStaff(user) && await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
+
+    /* Keep the last IP current. Write only when it changes. */
+    if (user && requestIp) {
+      await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ? AND (last_ip IS NULL OR last_ip != ?)")
+        .bind(requestIp, user.id, requestIp).run().catch(() => {});
+    }
 
     /* Rate limit. A signed-in account gets a fixed number of writes
        in a window. Over it: 429, and nothing is written. */
@@ -3341,6 +3401,11 @@ export async function onRequest(context) {
     if (path === "/admin/ban" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await setBan(request, env, user);
+    }
+
+    if (path === "/admin/ip-ban" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await setIpBan(request, env, user);
     }
 
     if (path === "/admin/delete" && method === "POST") {

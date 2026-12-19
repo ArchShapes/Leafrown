@@ -3528,6 +3528,15 @@ html[data-theme="dark"] .landing-preview-badge {
 .sk-pill { border-radius: var(--radius-md); }
 .tag, .badge, .nav-badge { border-radius: var(--radius-sm); }
 
+/* Admin: last IP rows. The IP field is read-only. */
+.ip-list { display: flex; flex-direction: column; gap: 8px; }
+.ip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ip-who { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1 1 120px; min-width: 0; }
+.ip-who .sub { font-size: 13px; color: var(--muted); }
+.ip-field { flex: 1 1 180px; min-width: 0; font-variant-numeric: tabular-nums; }
+.ip-ban-title { margin-top: 18px; }
+.ban-actions { flex-wrap: wrap; }
+
 /* Ban and unban: orange button, white icon, like the follow button. */
 .ban-btn { color: #ffffff; }
 .ban-btn .icon { color: #ffffff; }

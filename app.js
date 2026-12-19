@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.56";
+const APP_VERSION = "14.57";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -19,6 +19,7 @@ const EMPTY_DATA = {
   notifications: [],
   feedback: [],
   reports: [],
+  ipBans: [],
       settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "geist" },
 };
 let data = { ...EMPTY_DATA };
@@ -587,6 +588,40 @@ function bannedTag(user, viewer) {
   return el("span", { class: "tag tag-banned", title: "This account is banned", "aria-label": "Banned account", text: "Banned" });
 }
 
+/* Ban button popup: ban the account or ban their last IP. */
+function banChoiceDialog(target, banned) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    let done = false;
+    const close = (answer) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (previous && previous.focus) previous.focus();
+      resolve(answer);
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(null); };
+    const cancelButton = el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => close(null) });
+    const ipButton = el("button", { class: "btn", type: "button", text: "Ban IP", onclick: () => close("ip") });
+    const accountButton = el("button", { class: "btn primary", type: "button", text: banned ? "Unban account" : "Ban account", onclick: () => close("account") });
+    const dialog = el(
+      "div",
+      { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Ban " + target.name },
+      el("h2", { class: "modal-title", text: "Ban " + target.name + "?" }),
+      el("p", { class: "modal-body", text: banned ? "Choose what to do with this account." : "Ban the account, or ban their last IP address." }),
+      el("div", { class: "modal-actions ban-actions" }, cancelButton, ipButton, accountButton)
+    );
+    const back = el("div", {
+      class: "modal-back",
+      onclick: (event) => { if (event.target === back) close(null); },
+    }, dialog);
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    cancelButton.focus();
+  });
+}
+
 function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
   if (String(target.username || "").toLowerCase() === "leafrown") return null;
@@ -597,11 +632,24 @@ function banButtons(target, viewer) {
     title: banned ? "Unban " + target.name : "Ban " + target.name,
     "aria-label": (banned ? "Unban " : "Ban ") + target.name,
     onclick: async (event) => {
-      const ok = await confirmDialog({
-        title: banned ? "Unban " + target.name + "?" : "Ban " + target.name + "?",
-        body: banned ? target.name + " will be able to sign in again." : target.name + " will be signed out. They will see \u201cThis account has been banned.\u201d when they try to sign in. Their posts, comments and feedback will be deleted and cannot be brought back.",        confirmText: banned ? "Unban" : "Ban",
-      });
-      if (!ok) return;
+      const choice = await banChoiceDialog(target, banned);
+      if (!choice) return;
+      if (choice === "ip") {
+        if (!target.lastIp) {
+          toast("No last IP is saved for " + target.name + " yet.");
+          return;
+        }
+        await withSpinner(event.currentTarget, async () => {
+          try {
+            await api("/admin/ip-ban", { method: "POST", body: { ip: target.lastIp, banned: true } });
+            toast(target.name + "'s IP is banned.");
+            await reload();
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+        return;
+      }
       await withSpinner(event.currentTarget, async () => {
         try {
           await api("/admin/ban", { method: "POST", body: { userId: target.id, banned: !banned } });
@@ -5748,6 +5796,98 @@ function settingsView() {
   wrap.append(prefCard);
 
   if (me() && me().staff) {
+    /* Admin: every account's last IP, read-only and copyable. */
+    const adminCard = el("div", { class: "card set-card" });
+    adminCard.append(el("h2", { class: "section-title", text: "Admin" }));
+    adminCard.append(el("p", { class: "notice", text: "Last IP for each account. The IP is read-only. Use Copy to copy it." }));
+    const copyIpButton = (ip) =>
+      el("button", {
+        class: "btn small",
+        type: "button",
+        text: "Copy",
+        disabled: ip ? null : true,
+        onclick: async () => {
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(ip);
+            ok = true;
+          } catch (err) {
+            ok = copyText(ip);
+          }
+          toast(ok ? "IP copied." : "Could not copy the IP.");
+        },
+      });
+    const allPeople = (data.users || []).slice().sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || "")));
+    const ipList = el("div", { class: "ip-list" });
+    if (!allPeople.length) ipList.append(el("p", { class: "notice", text: "No users yet." }));
+    for (const person of allPeople) {
+      const ip = person.lastIp || "";
+      ipList.append(
+        el(
+          "div",
+          { class: "ip-row" },
+          el(
+            "div",
+            { class: "ip-who" },
+            el("a", { class: "person-name", href: "#/u/" + encodeURIComponent(person.username), text: person.name }),
+            el("span", { class: "sub", text: "@" + person.username }),
+            bannedTag(person, me())
+          ),
+          el("input", {
+            class: "field ip-field",
+            type: "text",
+            readonly: "readonly",
+            value: ip || null,
+            placeholder: "No IP yet",
+            "aria-label": "Last IP for @" + person.username,
+            onfocus: (event) => event.currentTarget.select(),
+          }),
+          copyIpButton(ip)
+        )
+      );
+    }
+    adminCard.append(ipList);
+    const bannedIps = data.ipBans || [];
+    if (bannedIps.length) {
+      adminCard.append(el("h2", { class: "section-title ip-ban-title", text: "Banned IPs" }));
+      const banList = el("div", { class: "ip-list" });
+      for (const entry of bannedIps) {
+        const ip = String(entry.ip || "");
+        banList.append(
+          el(
+            "div",
+            { class: "ip-row" },
+            el("div", { class: "ip-who" }, el("span", { class: "sub", text: "Banned IP" })),
+            el("input", {
+              class: "field ip-field",
+              type: "text",
+              readonly: "readonly",
+              value: ip,
+              "aria-label": "Banned IP " + ip,
+              onfocus: (event) => event.currentTarget.select(),
+            }),
+            copyIpButton(ip),
+            el("button", {
+              class: "btn small",
+              type: "button",
+              text: "Unban",
+              onclick: (event) => withSpinner(event.currentTarget, async () => {
+                try {
+                  await api("/admin/ip-ban", { method: "POST", body: { ip, banned: false } });
+                  toast("IP unbanned.");
+                  await reload();
+                } catch (err) {
+                  toast(err.message);
+                }
+              }),
+            })
+          )
+        );
+      }
+      adminCard.append(banList);
+    }
+    wrap.append(adminCard);
+
     const reportCard = el("div", { class: "card set-card" });
     reportCard.append(el("h2", { class: "section-title", text: "Reports" }));
     const reports = data.reports || [];

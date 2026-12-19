@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   created_at          INTEGER NOT NULL,
   username_changed_at INTEGER,
   banned_at           INTEGER,
+  last_ip             TEXT,
   signup_ip_hash      TEXT,
   svg_strikes         INTEGER NOT NULL DEFAULT 0,
   svg_window_start    INTEGER,
@@ -31,6 +32,11 @@ CREATE TABLE IF NOT EXISTS signup_attempts (
   ip_hash  TEXT PRIMARY KEY,
   tries    INTEGER NOT NULL DEFAULT 0,
   first_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ip_bans (
+  ip        TEXT PRIMARY KEY,
+  banned_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS password_resets (
