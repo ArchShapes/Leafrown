@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.60";
+const APP_VERSION = "14.61";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -589,7 +589,7 @@ function bannedTag(user, viewer) {
 }
 
 /* Ban button popup: ban the account or ban their last IP. */
-function banChoiceDialog(target, banned) {
+function banChoiceDialog(target, banned, canBanIp) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
     let done = false;
@@ -603,13 +603,13 @@ function banChoiceDialog(target, banned) {
     };
     const onKey = (event) => { if (event.key === "Escape") close(null); };
     const cancelButton = el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => close(null) });
-    const ipButton = el("button", { class: "btn", type: "button", text: "Ban IP", onclick: () => close("ip") });
+    const ipButton = canBanIp ? el("button", { class: "btn", type: "button", text: "Ban IP", onclick: () => close("ip") }) : null;
     const accountButton = el("button", { class: "btn primary", type: "button", text: banned ? "Unban account" : "Ban account", onclick: () => close("account") });
     const dialog = el(
       "div",
       { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Ban " + target.name },
       el("h2", { class: "modal-title", text: "Ban " + target.name + "?" }),
-      el("p", { class: "modal-body", text: banned ? "Choose what to do with this account." : "Ban the account, or ban their last IP address." }),
+      el("p", { class: "modal-body", text: banned ? "Choose what to do with this account." : (canBanIp ? "Ban the account, or ban their last IP address." : "Ban this account.") }),
       el("div", { class: "modal-actions ban-actions" }, cancelButton, ipButton, accountButton)
     );
     const back = el("div", {
@@ -626,13 +626,14 @@ function banButtons(target, viewer) {
   if (!viewer?.staff || !target || target.id === viewer.id || target.staff) return null;
   if (String(target.username || "").toLowerCase() === "leafrown") return null;
   const banned = !!target.banned;
+  const canBanIp = !!(viewer && (viewer.archshapes || String(viewer.username || "").toLowerCase() === "archshapes"));
   return el("button", {
     class: "btn icon-only primary ban-btn" + (banned ? " is-banned" : ""),
     type: "button",
     title: banned ? "Unban " + target.name : "Ban " + target.name,
     "aria-label": (banned ? "Unban " : "Ban ") + target.name,
     onclick: async (event) => {
-      const choice = await banChoiceDialog(target, banned);
+      const choice = await banChoiceDialog(target, banned, canBanIp);
       if (!choice) return;
       if (choice === "ip") {
         if (!target.lastIp) {
@@ -5795,8 +5796,10 @@ function settingsView() {
   );
   wrap.append(prefCard);
 
+  const isArchShapesMe = !!(me() && String(me().username || "").toLowerCase() === "archshapes");
   if (me() && me().staff) {
-    /* Admin: every account's last IP, read-only and copyable. */
+    /* Admin: every account's last IP, read-only and copyable. Only @archshapes sees IPs. */
+    if (isArchShapesMe) {
     const adminCard = el("div", { class: "card set-card" });
     adminCard.append(el("h2", { class: "section-title", text: "Admin" }));
     adminCard.append(el("p", { class: "notice", text: "Last IP for each account. The IP is read-only. Use Copy to copy it." }));
@@ -5887,6 +5890,7 @@ function settingsView() {
       adminCard.append(banList);
     }
     wrap.append(adminCard);
+    }
 
     const reportCard = el("div", { class: "card set-card" });
     reportCard.append(el("h2", { class: "section-title", text: "Reports" }));

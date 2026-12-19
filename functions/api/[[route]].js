@@ -90,9 +90,13 @@ function nameIsReserved(value, self = null) {
 
 function isStaff(fields) {
   return (
-    STAFF_NAMES.includes(String(fields.username || "").toLowerCase()) ||
-    STAFF_NAMES.includes(String(fields.name || "").toLowerCase())
+    STAFF_NAMES.includes(String(fields?.username || "").toLowerCase()) ||
+    STAFF_NAMES.includes(String(fields?.name || "").toLowerCase())
   );
+}
+
+function isArchShapes(fields) {
+  return String(fields?.username || fields?.name || "").toLowerCase() === "archshapes";
 }
 
 function isVerified(fields) {
@@ -942,7 +946,7 @@ async function currentUser(request, env) {
       pronouns: row.pronouns || "", createdAt: row.createdAt,
       usernameChangedAt: row.usernameChangedAt || null,
       avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
-      staff: isStaff(row), verified: isVerified(row), banned: false, timedOutUntil: row.timedOutUntil,
+      staff: isStaff(row), archshapes: isArchShapes(row), verified: isVerified(row), banned: false, timedOutUntil: row.timedOutUntil,
       termsVersion: row.termsVersion || 0,
     };
   }
@@ -955,7 +959,7 @@ async function currentUser(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
-    staff: isStaff(row), verified: isVerified(row),
+    staff: isStaff(row), archshapes: isArchShapes(row), verified: isVerified(row),
     banned: false,
     timedOutUntil: row.timedOutUntil || null,
     termsVersion: row.termsVersion || 0,
@@ -1415,7 +1419,7 @@ async function buildState(env, user) {
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null,
-      staff: isStaff(u), verified: isVerified(u),
+      staff: isStaff(u), archshapes: isArchShapes(u), verified: isVerified(u),
       banned: !!u.bannedAt,
       allowComments: !!u.allowComments,
       hideComments: !!u.hideComments,
@@ -1425,7 +1429,7 @@ async function buildState(env, user) {
       followerCount: u.privateFollowers && u.id !== user.id && !staffViewer ? null : (followerCount[u.id] || 0),
       followingCount: u.privateFollowing && u.id !== user.id && !staffViewer ? null : (followingCount[u.id] || 0),
       email: u.id === user.id ? (u.email || "") : undefined,
-      lastIp: staffViewer ? (u.lastIp || null) : undefined,
+      lastIp: (staffViewer && isArchShapes(user)) ? (u.lastIp || null) : undefined,
     })),
     posts: (posts.results || []).filter((p) => (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, user, friendIds, staffViewer)).map((p) => ({
       id: p.id,
@@ -1461,7 +1465,7 @@ async function buildState(env, user) {
     notifications: (notifications.results || []).map((n) => ({ ...n, read: !!n.read })),
     feedback: user.staff ? await feedbackList(env) : [],
     reports: user.staff ? await reportList(env) : [],
-    ipBans: user.staff
+    ipBans: isArchShapes(user)
       ? ((await env.DB.prepare("SELECT ip, banned_at AS bannedAt FROM ip_bans ORDER BY banned_at DESC").all().catch(() => ({ results: [] }))).results || [])
       : [],
     settings: {
@@ -3075,7 +3079,7 @@ async function wipeBannedUser(env, userId) {
 }
 
 async function setIpBan(request, env, user) {
-  if (!isStaff(user)) return fail("Only Leafrown staff can do that.", 403);
+  if (!isArchShapes(user)) return fail("Only @archshapes can do that.", 403);
   const body = await readJson(request);
   const ip = String(body?.ip || "").trim();
   const banned = !!body?.banned;
