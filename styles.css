@@ -3660,8 +3660,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .follow-btn.primary .icon { color: #ffffff; fill: currentColor; }
 
 /* Comment box: the face and the box on top, then one row of buttons.
-   GIF, Cancel, Comment and Reply are all the same size: 82px wide and
-   30px high, in a group at the right edge. */
+   Cancel, Comment and Reply are 82px wide. GIF is narrower: 64px. All
+   four are 30px high, in a group at the right edge. */
 .comment-form {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -3703,10 +3703,10 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   line-height: 1;
   white-space: nowrap;
 }
-/* GIF matches the width of the other buttons in the row. */
+/* GIF only holds three letters, so it is a bit narrower than the others. */
 .comment-form .say-row .btn.gif-button {
-  width: 82px;
-  min-width: 82px;
+  width: 64px;
+  min-width: 64px;
 }
 /* GIF, Cancel and Reply are the same height. This group comes last,
    so it wins over the older small-button rules. */
@@ -4932,3 +4932,39 @@ textarea.field {
 .terms-accept { margin: 8px 0; font-size: 0.95rem; line-height: 1.5; }
 .terms-check { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; cursor: pointer; }
 .terms-check input { width: 16px; height: 16px; }
+
+/* Mobile: smaller comment and reply buttons. */
+@media (max-width: 640px) {
+  .comment-form .say-row .btn.gif-button,
+  .comment-form .say-row .say-cancel,
+  .comment-form .say-row .say-send {
+    height: 26px !important;
+    min-height: 26px !important;
+    max-height: 26px !important;
+    width: 72px;
+    min-width: 72px;
+    border-radius: 9px;
+    font-size: 12px;
+    line-height: 26px;
+  }
+  .comment-form .say-row .btn.gif-button {
+    width: 54px;
+    min-width: 54px;
+  }
+  .comment-form .btn.icon-only,
+  .comment-form .link-btn.icon-only,
+  .comments-head .link-btn.icon-only,
+  .gif-preview .link-btn.icon-only.gif-clear {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+  .comment-form .btn.icon-only .icon,
+  .comment-form .link-btn.icon-only .icon,
+  .comments-head .link-btn.icon-only .icon,
+  .gif-preview .link-btn.icon-only.gif-clear .icon {
+    width: 12px;
+    height: 12px;
+  }
+}
