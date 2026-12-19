@@ -3254,7 +3254,7 @@ export async function onRequest(context) {
     const user = await currentUser(request, env);
 
     /* A banned IP gets only a plain error. Staff can still get in. */
-    if (!isStaff(user) && await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
+    if (user && !isStaff(user) && await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
 
     /* Keep the last IP current. Write only when it changes. */
     if (user && requestIp) {
