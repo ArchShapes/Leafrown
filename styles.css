@@ -3660,8 +3660,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .follow-btn.primary .icon { color: #ffffff; fill: currentColor; }
 
 /* Comment box: the face and the box on top, then one row of buttons.
-   Cancel, Comment and Reply are 92px wide. GIF is narrower: 54px. All
-   four are 34px high, in a group at the right edge. */
+   Cancel, Comment and Reply are 82px wide. GIF is narrower: 48px. All
+   four are 30px high, in a group at the right edge. */
 .comment-form {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -3674,7 +3674,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .say-face .avatar,
 .comment-form .say-face img.avatar { width: 34px; height: 34px; font-size: 13px; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
-/* One group of buttons at the right edge. All 34px high; GIF is narrower. */
+/* One group of buttons at the right edge. All 30px high; GIF is narrower. */
 .comment-form .say-row {
   display: flex;
   grid-column: 1 / -1;
@@ -3691,33 +3691,33 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
-  min-height: 34px;
-  width: 92px;
-  min-width: 92px;
+  height: 30px;
+  min-height: 30px;
+  width: 82px;
+  min-width: 82px;
   padding: 0;
   margin: 0;
-  border-radius: 13px;
-  font-size: 14px;
+  border-radius: 11px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
 /* GIF only holds three letters, so it needs less width than the others. */
 .comment-form .say-row .btn.gif-button {
-  width: 54px;
-  min-width: 54px;
+  width: 48px;
+  min-width: 48px;
 }
 /* GIF, Cancel and Reply are the same height. This group comes last,
    so it wins over the older small-button rules. */
 .comment-form .say-row .btn.gif-button,
 .comment-form .say-row .say-cancel,
 .comment-form .say-row .say-send {
-  height: 34px !important;
-  min-height: 34px !important;
-  max-height: 34px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
   align-self: center;
-  line-height: 34px;
+  line-height: 30px;
 }
 /* Cancel looks like the other buttons, but it is not orange. */
 .comment-form .say-row .say-cancel {
