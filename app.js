@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.54";
+const APP_VERSION = "14.55";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1138,30 +1138,20 @@ function setNavPref(pref) {
 
 /* ---------- font ---------- */
 
-/* Geist Sans is the default. Old Lexend users move to Geist automatically. */
+/* Geist Sans is the default. Users can choose Lexend instead. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["geist"];
-const FONT_NAMES = { geist: "Geist Sans" };
-const FONT_CSS = { geist: '"Geist"' };
+const FONT_PREFS = ["geist", "lexend"];
+const FONT_NAMES = { geist: "Geist Sans", lexend: "Lexend" };
+const FONT_CSS = { geist: '"Geist"', lexend: '"Lexend"' };
 
 function fontPref() {
   const fromServer = data.settings && data.settings.font ? data.settings.font : null;
-  if (fromServer === "lexend") {
-    /* Secretly move old Lexend users to Geist. */
-    try { if (data.settings) data.settings.font = "geist"; } catch (err) {}
-    if (me()) { try { api("/settings", { method: "PATCH", body: { font: "geist" } }); } catch (err) {} }
-    return "geist";
-  }
   if (fromServer && FONT_PREFS.includes(fromServer)) return fromServer;
   let saved = null;
   try {
     saved = localStorage.getItem(FONT_KEY);
   } catch (err) {
     saved = null;
-  }
-  if (saved === "lexend") {
-    try { localStorage.setItem(FONT_KEY, "geist"); } catch (err) {}
-    return "geist";
   }
   return FONT_PREFS.includes(saved) ? saved : "geist";
 }

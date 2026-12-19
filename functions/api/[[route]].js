@@ -1450,7 +1450,7 @@ async function buildState(env, user) {
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
-      font: ["geist", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "geist",
+      font: ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "geist",
     },
   };
 }
@@ -3118,9 +3118,9 @@ async function updateSettings(request, env, user) {
     dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
     privateFollowers: body.privateFollowers === undefined ? !!current.privateFollowers : !!body.privateFollowers,
     privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
-    font: ["geist", "dmsans", "dmmono", "brassmono"].includes(body.font)
+    font: ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
       ? body.font
-      : ["geist", "dmsans", "dmmono", "brassmono"].includes(current.font)
+      : ["geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
         ? current.font
         : "geist",
   };
