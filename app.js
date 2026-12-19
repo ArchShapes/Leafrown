@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.55";
+const APP_VERSION = "14.56";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -38,6 +38,8 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let bootChecked = false; // false until the first login check ends
+let loadingData = false; // true while the app loads posts for a signed-in person
+const SIGNED_IN_KEY = "leafrown-signed-in";
 let captchaKey = ""; // Turnstile site key, from /api/config
 let captchaChallenge = false; // full-screen captcha gate for spam/weird activity
 let captchaToken = ""; // the answer the captcha widget gives
@@ -117,9 +119,14 @@ async function refreshInner() {
   try {
     data = (await api("/state")) || { ...EMPTY_DATA };
     applyFont(fontPref());
+    try {
+      if (data.user) localStorage.setItem(SIGNED_IN_KEY, "1");
+      else localStorage.removeItem(SIGNED_IN_KEY);
+    } catch (err) {}
   } catch (err) {
     if (err.status === 401) {
       data = { ...EMPTY_DATA };
+      try { localStorage.removeItem(SIGNED_IN_KEY); } catch (e) {}
       return;
     }
     throw err;
@@ -127,13 +134,16 @@ async function refreshInner() {
 }
 
 async function reload() {
+  loadingData = true;
+  render();
   try {
     await refresh();
     preloadFirstGifs();
-    render();
   } catch (err) {
     toast(err.message);
   }
+  loadingData = false;
+  render();
 }
 
 /* ---------- helpers ---------- */
@@ -1172,244 +1182,6 @@ function setFontPref(pref) {
   applyFont(pref);
 }
 
-/* ---------- cursor ---------- */
-
-/* "default" is the normal system cursor. "dot" is the custom cursor.
-   Only PC devices with a mouse get the custom cursor. */
-const CURSOR_KEY = "leafrown-cursor";
-const CURSOR_PROMPT_KEY = "leafrown-cursor-prompt";
-const CURSOR_PREFS = ["default", "dot"];
-const CURSOR_NAMES = { default: "Default", dot: "Oranger" };
-
-function cursorOnPc() {
-  return !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-}
-
-function cursorPref() {
-  let saved = null;
-  try {
-    saved = localStorage.getItem(CURSOR_KEY);
-  } catch (err) {
-    saved = null;
-  }
-  return CURSOR_PREFS.includes(saved) ? saved : "default";
-}
-
-/* The smooth cursor: a DOM element that follows the mouse with easing and a
-   soft motion blur. Text fields get a typing bar. The PNG cursor in
-   styles.css is the fallback until this element is ready. */
-const CURSOR_GHOSTS = 3;
-let cursorDom = null;
-let cursorRaf = 0;
-let cursorX = -200;
-let cursorY = -200;
-let cursorTX = -200;
-let cursorTY = -200;
-let cursorLastT = 0;
-let cursorHistory = [];
-
-function cursorLayer(extra) {
-  return el(
-    "div",
-    { class: "lc-layer" + (extra ? " " + extra : "") },
-    el("span", { class: "lc-ring" }),
-    el("span", { class: "lc-dot" }),
-    el("span", { class: "lc-bar" })
-  );
-}
-
-/* Every place gets the custom cursor. Text fields get the typing bar.
-   Links, buttons and other clickable things get the bigger circle. All
-   other places get the normal circle. There is no system cursor fallback. */
-const CURSOR_TEXT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea, [contenteditable="true"], [contenteditable="plaintext-only"], .censored-word.shown, .censored-word.locked';
-const CURSOR_POINTER_SELECTOR = 'a, button, label, summary, select, [role="button"], [role="tab"], .set-opt, .comment-face-switch, .censored-word, input[type="button"], input[type="submit"], input[type="reset"], .zoom-img, .zoom-frame';
-
-function cursorModeFor(target) {
-  if (!(target && target.closest)) return "default";
-  if (target.closest(CURSOR_TEXT_SELECTOR)) return "text";
-  if (target.closest(CURSOR_POINTER_SELECTOR)) return "pointer";
-  return "default";
-}
-
-/* Find the element under the mouse again. The page can change under a
-   still mouse, for example when a new field opens. */
-function updateCursorMode(target) {
-  if (!cursorDom) return;
-  let node = target;
-  if (!(node && node.closest)) {
-    node = document.elementFromPoint(cursorTX, cursorTY);
-  }
-  const mode = cursorModeFor(node);
-  if (cursorDom.root.dataset.mode !== mode) cursorDom.root.dataset.mode = mode;
-}
-
-function initCursor() {
-  if (!cursorOnPc() || cursorDom) return;
-  const root = el("div", { id: "lc-cursor", class: "lc-away", "aria-hidden": "true" });
-  const ghosts = [];
-  for (let i = 0; i < CURSOR_GHOSTS; i++) {
-    const ghost = cursorLayer("lc-ghost");
-    root.append(ghost);
-    ghosts.push(ghost);
-  }
-  const main = cursorLayer("lc-main");
-  root.append(main);
-  document.body.append(root);
-  cursorDom = { root, main, ghosts };
-
-  document.addEventListener("mousemove", (event) => {
-    cursorTX = event.clientX;
-    cursorTY = event.clientY;
-    if (root.classList.contains("lc-away")) {
-      cursorX = cursorTX;
-      cursorY = cursorTY;
-      cursorHistory = [];
-      root.classList.remove("lc-away");
-    }
-    updateCursorMode(event.target);
-    startCursorLoop();
-  }, { passive: true });
-  document.documentElement.addEventListener("mouseleave", () => root.classList.add("lc-away"));
-  document.documentElement.addEventListener("mouseenter", () => root.classList.remove("lc-away"));
-  document.addEventListener("mousedown", (event) => {
-    root.classList.add("lc-down");
-    updateCursorMode(event.target);
-  });
-  document.addEventListener("mouseup", (event) => {
-    root.classList.remove("lc-down");
-    updateCursorMode(event.target);
-  });
-  /* The field or button under the mouse can change without a mouse move. */
-  document.addEventListener("focusin", (event) => updateCursorMode(event.target));
-  document.addEventListener("scroll", () => updateCursorMode(), true);
-  window.addEventListener("resize", () => updateCursorMode());
-}
-
-function startCursorLoop() {
-  if (cursorRaf) return;
-  cursorLastT = 0;
-  cursorRaf = requestAnimationFrame(cursorFrame);
-}
-
-function cursorFrame(now) {
-  cursorRaf = 0;
-  if (!cursorDom || document.documentElement.dataset.cursor !== "dot") return;
-  const dt = cursorLastT ? Math.min(64, now - cursorLastT) : 16;
-  cursorLastT = now;
-  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const k = reduce ? 1 : 1 - Math.exp(-dt / 34);
-  const px = cursorX;
-  const py = cursorY;
-  cursorX += (cursorTX - cursorX) * k;
-  cursorY += (cursorTY - cursorY) * k;
-  const speed = Math.hypot(cursorX - px, cursorY - py) * (16 / dt);
-  const moving = !reduce && speed > 1.5;
-  const { main, ghosts } = cursorDom;
-
-  cursorHistory.push({ x: cursorX, y: cursorY });
-  if (cursorHistory.length > CURSOR_GHOSTS * 2 + 2) cursorHistory.shift();
-
-  main.style.transform = "translate3d(" + cursorX.toFixed(2) + "px," + cursorY.toFixed(2) + "px,0)";
-  main.style.filter = moving ? "blur(" + Math.min(speed * 0.045, 1.3).toFixed(2) + "px)" : "";
-
-  const fade = moving ? Math.min(speed / 26, 1) : 0;
-  for (let i = 0; i < ghosts.length; i++) {
-    const ghost = ghosts[i];
-    const at = cursorHistory.length - 1 - (i + 1) * 2;
-    const point = at >= 0 ? cursorHistory[at] : { x: cursorX, y: cursorY };
-    ghost.style.transform = "translate3d(" + point.x.toFixed(2) + "px," + point.y.toFixed(2) + "px,0)";
-    ghost.style.opacity = (fade * (0.34 - i * 0.09)).toFixed(3);
-    ghost.style.filter = moving ? "blur(" + (Math.min(speed * 0.1, 2.6) + i * 0.5).toFixed(2) + "px)" : "none";
-  }
-
-  const still = Math.abs(cursorTX - cursorX) < 0.05 && Math.abs(cursorTY - cursorY) < 0.05;
-  if (!still) {
-    cursorRaf = requestAnimationFrame(cursorFrame);
-    return;
-  }
-  cursorX = cursorTX;
-  cursorY = cursorTY;
-  cursorHistory = [];
-  main.style.transform = "translate3d(" + cursorX + "px," + cursorY + "px,0)";
-  main.style.filter = "";
-  for (const ghost of ghosts) {
-    ghost.style.opacity = "0";
-    ghost.style.filter = "none";
-  }
-}
-
-function applyCursor(pref) {
-  const next = CURSOR_PREFS.includes(pref) ? pref : "default";
-  const on = next !== "default" && cursorOnPc();
-  if (on) {
-    initCursor();
-    document.documentElement.dataset.cursor = next;
-    document.documentElement.classList.add("lc-ready");
-    updateCursorMode();
-    startCursorLoop();
-  } else {
-    delete document.documentElement.dataset.cursor;
-    document.documentElement.classList.remove("lc-ready");
-  }
-  return next;
-}
-
-function setCursorPref(pref) {
-  if (!CURSOR_PREFS.includes(pref)) return;
-  try {
-    localStorage.setItem(CURSOR_KEY, pref);
-  } catch (err) {
-    /* Private mode may block storage. The cursor still changes for this visit. */
-  }
-  applyCursor(pref);
-}
-
-/* Old users who never picked a cursor get one popup that offers the new cursor. */
-function maybeCursorPrompt() {
-  if (!cursorOnPc() || !me()) return;
-  if (route().name === "landing") return;
-  try {
-    if (localStorage.getItem(CURSOR_KEY) !== null) return;
-    if (localStorage.getItem(CURSOR_PROMPT_KEY)) return;
-    localStorage.setItem(CURSOR_PROMPT_KEY, "1");
-  } catch (err) {
-    return;
-  }
-  cursorPromptDialog();
-}
-
-function cursorPromptDialog() {
-  return new Promise((resolve) => {
-    const previous = document.activeElement;
-    let done = false;
-    const close = (enable) => {
-      if (done) return;
-      done = true;
-      document.removeEventListener("keydown", onKey);
-      back.remove();
-      if (previous && previous.focus) previous.focus();
-      if (enable) {
-        setCursorPref("dot");
-        toast("Cursor enabled.");
-      }
-      resolve();
-    };
-    const onKey = (event) => { if (event.key === "Escape") close(false); };
-    const enableButton = el("button", { class: "btn primary", type: "button", text: "Enable", onclick: () => close(true) });
-    const dialog = el(
-      "div",
-      { class: "modal cursor-modal", role: "dialog", "aria-modal": "true", "aria-label": "Try the new cursor" },
-      el("h2", { class: "modal-title", text: "Try the new cursor" }),
-      el("p", { class: "modal-body", text: "A new cursor is here. Try it!" }),
-      el("div", { class: "modal-actions center" }, enableButton)
-    );
-    const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
-    document.body.append(back);
-    document.addEventListener("keydown", onKey);
-    enableButton.focus();
-  });
-}
-
 /* ---------- terms ---------- */
 
 let termsModalOpen = false;
@@ -1736,7 +1508,7 @@ function landingView(user) {
     : el(
         "div",
         { class: "landing-loader", role: "status", "aria-label": "Loading Leafrown" },
-        el("span", { "aria-hidden": "true" }, bootLeaf())
+        el("span", { class: "spinner boot-spinner", "aria-hidden": "true" })
       );
   const page = el(
     "div",
@@ -2000,6 +1772,11 @@ function resetPasswordView() {
 }
 
 async function submitAuth(form, isIn) {
+  const button = form.querySelector('button[type="submit"]');
+  return withSpinner(button, () => submitAuthInner(form, isIn));
+}
+
+async function submitAuthInner(form, isIn) {
   const username = form.elements.username.value.trim().toLowerCase();
   const password = form.elements.password.value;
   const name = isIn ? "" : form.elements.name.value.trim();
@@ -2063,6 +1840,7 @@ async function signOut() {
     toast(err.message);
   }
   data = { ...EMPTY_DATA };
+  try { localStorage.removeItem(SIGNED_IN_KEY); } catch (err) {}
   authMode = "in";
   authError = "";
   editingProfile = false;
@@ -5754,35 +5532,6 @@ function settingsView() {
   fontCard.append(fontGroup);
   wrap.append(fontCard);
 
-  if (cursorOnPc()) {
-  const cursorCard = el("div", { class: "card set-card" });
-  cursorCard.append(el("h2", { class: "section-title", text: "Cursor" }));
-  cursorCard.append(el("p", { class: "notice", text: "Choose the look of your mouse pointer." }));
-  const cursorGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Cursor" });
-  for (const value of CURSOR_PREFS) {
-    const on = cursorPref() === value;
-    cursorGroup.append(
-      el(
-        "label",
-        { class: "set-opt" + (on ? " on" : "") },
-        el("input", {
-          type: "radio",
-          name: "cursor",
-          value,
-          checked: on ? true : null,
-          onchange: () => {
-            setCursorPref(value);
-            render();
-          },
-        }),
-        el("span", { class: "set-opt-name", text: CURSOR_NAMES[value] + (value === "default" ? " (Default)" : "") })
-      )
-    );
-  }
-  cursorCard.append(cursorGroup);
-  wrap.append(cursorCard);
-  }
-
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
 
@@ -6956,7 +6705,7 @@ function bootView() {
   return el(
     "div",
     { class: "boot-loading", role: "status", "aria-label": "Loading Leafrown" },
-    el("span", { "aria-hidden": "true" }, bootLeaf())
+    el("span", { class: "spinner boot-spinner", "aria-hidden": "true" })
   );
 }
 
@@ -7030,6 +6779,10 @@ function render() {
     app.append(bootView());
     return;
   }
+  if (loadingData) {
+    showFeedSkeleton();
+    return;
+  }
   if (captchaChallenge) {
     app.append(captchaGateView());
     return;
@@ -7077,9 +6830,7 @@ function render() {
     )
   );
   if (current.name === "notifications") markAlertsSeen();
-  maybeCursorPrompt();
   maybeTermsPrompt();
-  setTimeout(updateCursorMode, 0);
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and
      never let you tap a person or the search box. */
@@ -7225,13 +6976,21 @@ async function boot() {
   applyTheme();
   applyNav();
   applyFont(fontPref());
-  applyCursor(cursorPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   bootChecked = false;
+  loadingData = false;
+  let returning = false;
+  try { returning = localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (err) {}
+  if (returning) {
+    /* Sidebar and post placeholders show while the app loads. */
+    loadingData = true;
+    bootChecked = true;
+    render();
+  }
   /* The captcha key is public. A failed load only means no captcha box. */
   try {
     const answer = await fetch("/api/config", { headers: { accept: "application/json" } });
@@ -7241,11 +7000,13 @@ async function boot() {
     captchaKey = "";
   }
   try {
-    /* Only the loading circle shows until the login check ends. */
+    /* A loading circle shows until the login check ends. */
     await waitForFonts();
     await refresh();
+    loadingData = false;
     bootChecked = true;
   } catch (err) {
+    loadingData = false;
     bootChecked = true;
     app.replaceChildren(
       el(
