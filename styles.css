@@ -3660,8 +3660,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .follow-btn.primary .icon { color: #ffffff; fill: currentColor; }
 
 /* Comment box: the face and the box on top, then one row of buttons.
-   Cancel, Comment and Reply are 82px wide. GIF is narrower: 48px. All
-   four are 30px high, in a group at the right edge. */
+   GIF, Cancel, Comment and Reply are all the same size: 82px wide and
+   30px high, in a group at the right edge. */
 .comment-form {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -3674,7 +3674,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .say-face .avatar,
 .comment-form .say-face img.avatar { width: 34px; height: 34px; font-size: 13px; }
 .comment-form .field { grid-column: 2; grid-row: 1; align-self: center; }
-/* One group of buttons at the right edge. All 30px high; GIF is narrower. */
+/* One group of buttons at the right edge. All the same size. */
 .comment-form .say-row {
   display: flex;
   grid-column: 1 / -1;
@@ -3703,10 +3703,10 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   line-height: 1;
   white-space: nowrap;
 }
-/* GIF only holds three letters, so it needs less width than the others. */
+/* GIF matches the width of the other buttons in the row. */
 .comment-form .say-row .btn.gif-button {
-  width: 48px;
-  min-width: 48px;
+  width: 82px;
+  min-width: 82px;
 }
 /* GIF, Cancel and Reply are the same height. This group comes last,
    so it wins over the older small-button rules. */
