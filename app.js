@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.64";
+const APP_VERSION = "14.65";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1621,8 +1621,8 @@ function landingView(user) {
       setTimeout(() => {
         if (!loader.isConnected) return;
         loader.classList.add("out");
-        setTimeout(() => loader.remove(), 420);
-      }, 480);
+        setTimeout(() => loader.remove(), 220);
+      }, 140);
     });
   }
   return page;
@@ -6924,7 +6924,7 @@ function render() {
     return;
   }
   if (loadingData) {
-    showFeedSkeleton();
+    app.append(bootView());
     return;
   }
   if (captchaChallenge) {
@@ -7025,79 +7025,6 @@ document.addEventListener("visibilitychange", () => {
     .catch(() => {});
 });
 
-/* Placeholder posts, like YouTube: grey shapes while the real posts load. */
-function feedSkeleton() {
-  const one = (withMedia) =>
-    el(
-      "div",
-      { class: "sk-post", "aria-hidden": "true" },
-      el(
-        "div",
-        { class: "sk-head" },
-        el("div", { class: "sk sk-avatar" }),
-        el("div", null, el("div", { class: "sk sk-name" }), el("div", { class: "sk sk-sub" }))
-      ),
-      el("div", { class: "sk sk-line" }),
-      el("div", { class: "sk sk-line short" }),
-      withMedia ? el("div", { class: "sk sk-media" }) : null,
-      el(
-        "div",
-        { class: "sk-actions" },
-        el("div", { class: "sk sk-pill" }),
-        el("div", { class: "sk sk-pill" }),
-        el("div", { class: "sk sk-pill sm" })
-      )
-    );
-  return el("div", { class: "feed-skeleton" }, one(true), one(false), one(true));
-}
-
-/* Placeholder sidebar: same grey shapes, in the same spots as the real menu. */
-function sideSkeleton() {
-  const link = (w) =>
-    el(
-      "div",
-      { class: "sk-row" },
-      el("div", { class: "sk sk-icon" }),
-      el("div", { class: "sk sk-label", style: "width:" + w + "px" })
-    );
-  return el(
-    "aside",
-    { class: "side side-skeleton", "aria-hidden": "true" },
-    el("div", { class: "sk sk-brand" }),
-    el(
-      "nav",
-      { class: "nav" },
-      link(52),
-      link(58),
-      link(72),
-      link(112),
-      link(62),
-      link(78)
-    ),
-    el(
-      "div",
-      { class: "side-foot" },
-      el(
-        "div",
-        { class: "me-row" },
-        el("div", { class: "sk sk-avatar" }),
-        el("div", null, el("div", { class: "sk sk-name" }), el("div", { class: "sk sk-sub" }))
-      )
-    )
-  );
-}
-
-function showFeedSkeleton() {
-  app.replaceChildren(
-    el(
-      "div",
-      { class: "shell" },
-      sideSkeleton(),
-      el("main", { class: "main" }, el("div", { class: "page-head" }, el("div", { class: "sk sk-name" })), feedSkeleton())
-    )
-  );
-}
-
 /* Wait for the fonts, so the page never shows with the wrong font first.
    Quotes: never wait forever. */
 async function waitForFonts() {
@@ -7112,7 +7039,7 @@ async function waitForFonts() {
   ];
   await Promise.race([
     Promise.allSettled(wanted),
-    new Promise((resolve) => setTimeout(resolve, 2500)),
+    new Promise((resolve) => setTimeout(resolve, 700)),
   ]);
 }
 
@@ -7127,34 +7054,22 @@ async function boot() {
   }
   bootChecked = false;
   loadingData = false;
-  let returning = false;
-  try { returning = localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (err) {}
-  /* The loading circle shows first. Placeholders show only if loading is slow. */
-  const skeletonTimer = returning
-    ? setTimeout(() => {
-        if (bootChecked) return;
-        loadingData = true;
-        bootChecked = true;
-        render();
-      }, 700)
-    : 0;
   /* The captcha key is public. A failed load only means no captcha box. */
+  const loadConfig = fetch("/api/config", { headers: { accept: "application/json" } })
+    .then((answer) => answer.json())
+    .then((config) => {
+      captchaKey = String((config && config.turnstileSiteKey) || "");
+    })
+    .catch(() => {
+      captchaKey = "";
+    });
   try {
-    const answer = await fetch("/api/config", { headers: { accept: "application/json" } });
-    const config = await answer.json();
-    captchaKey = String((config && config.turnstileSiteKey) || "");
-  } catch (err) {
-    captchaKey = "";
-  }
-  try {
-    /* A loading circle shows until the login check ends. */
-    await waitForFonts();
-    await refresh();
-    clearTimeout(skeletonTimer);
+    /* The loading circle shows until the login check ends. State, fonts and
+       the captcha key load at the same time, so no wait stacks up. */
+    await Promise.all([loadConfig, waitForFonts(), refresh()]);
     loadingData = false;
     bootChecked = true;
   } catch (err) {
-    clearTimeout(skeletonTimer);
     loadingData = false;
     bootChecked = true;
     app.replaceChildren(

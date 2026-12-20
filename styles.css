@@ -1740,7 +1740,7 @@ html[data-theme="dark"] .landing-preview-badge {
   place-items: center;
   background: var(--bg);
   opacity: 1;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.2s var(--ease);
 }
 
 .landing-loader.out {
@@ -2813,159 +2813,6 @@ html[data-theme="dark"] .landing-preview-badge {
   color: var(--accent);
 }
 
-/* Grey shapes that pulse, like YouTube, while posts load. */
-@keyframes sk-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-
-.sk {
-  border-radius: var(--radius-sm);
-  background: var(--image-bg);
-  animation: sk-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes sk-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
-
-.sk-post {
-  margin: 0 0 14px;
-  padding: 20px 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-}
-
-.sk-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.sk-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.sk-name {
-  width: 130px;
-  height: 13px;
-}
-
-.sk-sub {
-  width: 90px;
-  height: 10px;
-  margin-top: 6px;
-}
-
-.sk-line {
-  height: 12px;
-  margin-bottom: 8px;
-}
-
-.sk-line.short {
-  width: 55%;
-  margin-bottom: 14px;
-}
-
-.sk-media {
-  height: 210px;
-  border-radius: var(--radius-md);
-  margin-bottom: 14px;
-}
-
-.sk-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.sk-pill {
-  width: 64px;
-  height: 28px;
-  border-radius: var(--radius-pill);
-}
-
-.sk-pill.sm {
-  width: 40px;
-}
-
-/* Placeholder menu: same spots as the real one. On a phone it becomes
-   the bottom bar placeholder. */
-.sk-brand {
-  width: 120px;
-  height: 30px;
-  margin: 4px 14px 10px;
-}
-
-.sk-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 14px;
-}
-
-.sk-icon {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border-radius: 9px;
-}
-
-.sk-label {
-  height: 13px;
-}
-
-.side-skeleton .sk-name {
-  width: 110px;
-}
-
-.side-skeleton .sk-sub {
-  width: 70px;
-}
-
-@media (max-width: 780px) {
-  .side-skeleton .sk-brand,
-  .side-skeleton .side-foot {
-    display: none;
-  }
-
-  .side-skeleton {
-    gap: 0;
-  }
-
-  .side-skeleton .nav {
-    flex-direction: row;
-    flex: 1;
-    justify-content: space-between;
-    gap: 4px;
-    width: 100%;
-  }
-
-  .sk-row {
-    flex: 1;
-    justify-content: center;
-    padding: 4px 2px;
-  }
-
-  .sk-label {
-    display: none;
-  }
-
-  .sk-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-md);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .boot-spinner {
     animation-duration: 1.4s;
@@ -2973,10 +2820,6 @@ html[data-theme="dark"] .landing-preview-badge {
 
   .landing-loader {
     transition: none;
-  }
-
-  .sk {
-    animation: none;
   }
 }
 
@@ -3298,20 +3141,63 @@ html[data-theme="dark"] .landing-preview-badge {
   transition: transform 0.18s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
-/* Hover: a little lighter. The button does not move. */
+/* Click feedback: buttons react under the pointer and on tap. */
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
 .btn:hover,
 .link-btn:hover,
-.chip-btn:hover,
+.chip-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(20, 16, 10, 0.12);
+}
 .icon-btn:hover,
 .fab:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
 }
-.btn:hover, .link-btn:hover, .chip-btn:hover {
-  transform: none;
+.act:hover,
+.navlink:hover,
+.comment-act:hover,
+.rail-item:hover {
+  background: var(--hover);
+}
+.navlink:active,
+.rail-item:active {
+  background: var(--active);
+}
+.btn:active,
+.act:active,
+.navlink:active,
+.link-btn:active,
+.chip-btn:active,
+.comment-act:active,
+.icon-btn:active,
+.tile:active,
+.fab:active,
+.gif-thumb:active,
+.drop:active {
+  transform: scale(0.96);
   box-shadow: none;
 }
-.btn:active, .act:active, .navlink:active, .link-btn:active, .chip-btn:active, .comment-act:active {
-  transform: scale(0.97) translateY(1px);
+.btn:hover:disabled,
+.link-btn:hover:disabled {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+.act:hover .icon,
+.comment-act:hover .icon,
+.icon-btn:hover .icon,
+.navlink:hover .icon {
+  transform: scale(1.1);
+}
+.post-img {
+  cursor: zoom-in;
 }
 .btn:focus-visible,
 .act:focus-visible,
@@ -3428,9 +3314,9 @@ html[data-theme="dark"] .landing-preview-badge {
 .btn .icon, .act .icon, .navlink .icon, .icon-btn .icon, .link-btn .icon {
   transition: transform 0.2s var(--ease);
 }
-.btn:hover .icon, .link-btn:hover .icon { transform: none; }
-.act:hover .icon { transform: none; }
-.navlink:hover .icon { transform: none; }
+.btn:hover .icon, .link-btn:hover .icon {
+  transform: scale(1.06);
+}
 
 /* Liked states pop once, then breathe very gently. */
 .act.liked .icon, .act.disliked .icon { animation: like-pop 0.3s var(--ease); }
@@ -3445,8 +3331,7 @@ html[data-theme="dark"] .landing-preview-badge {
 /* New posts land softly. */
 .post.new-post-in { animation: rise-in 0.4s var(--ease) both; }
 
-/* The floating create button lifts a touch on hover. */
-.fab:hover { transform: none; }
+
 
 @media (prefers-reduced-motion: reduce) {
   .main.enter, .main.enter .cards > *, .main.enter .people-list > *, .toast, .post.new-post-in,
@@ -3524,8 +3409,6 @@ html[data-theme="dark"] .landing-preview-badge {
 .person { padding-left: 2px; padding-right: 2px; }
 .set-opt.on { border-color: transparent; }
 .gif-panel { box-shadow: none; }
-.sidebar-skeleton, .side-skeleton { box-shadow: none; }
-.sk-pill { border-radius: var(--radius-md); }
 .tag, .badge, .nav-badge { border-radius: var(--radius-sm); }
 
 /* Admin: last IP rows. The IP field is read-only. */
@@ -3638,7 +3521,6 @@ body.dm-thread-open .main { padding-bottom: 10px; }
    The two classes beat the orange .btn.primary rule. */
 .btn.primary.dm-send { background: #14110e; border-color: #14110e; color: #ffffff; }
 .btn.primary.dm-send .icon { color: #ffffff; }
-.btn.primary.dm-send:active { transform: none; }
 
 
 /* The comment and reply field is a real box, like the other fields. */
