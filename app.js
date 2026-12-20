@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.63";
+const APP_VERSION = "14.64";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7129,12 +7129,15 @@ async function boot() {
   loadingData = false;
   let returning = false;
   try { returning = localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (err) {}
-  if (returning) {
-    /* Sidebar and post placeholders show while the app loads. */
-    loadingData = true;
-    bootChecked = true;
-    render();
-  }
+  /* The loading circle shows first. Placeholders show only if loading is slow. */
+  const skeletonTimer = returning
+    ? setTimeout(() => {
+        if (bootChecked) return;
+        loadingData = true;
+        bootChecked = true;
+        render();
+      }, 700)
+    : 0;
   /* The captcha key is public. A failed load only means no captcha box. */
   try {
     const answer = await fetch("/api/config", { headers: { accept: "application/json" } });
@@ -7147,9 +7150,11 @@ async function boot() {
     /* A loading circle shows until the login check ends. */
     await waitForFonts();
     await refresh();
+    clearTimeout(skeletonTimer);
     loadingData = false;
     bootChecked = true;
   } catch (err) {
+    clearTimeout(skeletonTimer);
     loadingData = false;
     bootChecked = true;
     app.replaceChildren(

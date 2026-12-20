@@ -3302,6 +3302,8 @@ export async function onRequest(context) {
           friends: [],
           notifications: [],
           feedback: [],
+          reports: [],
+          ipBans: [],
           settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "geist" },
         });
       }
