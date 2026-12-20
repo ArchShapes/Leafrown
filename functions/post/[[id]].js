@@ -64,7 +64,6 @@ function embedPage({ title, description, image, appUrl, imageIsPhoto }) {
   const t = escHtml(title);
   const d = escHtml(description);
   const metas = [
-    '<meta property="og:site_name" content="Leafrown" />',
     '<meta property="og:type" content="article" />',
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
@@ -157,10 +156,9 @@ export async function onRequest(context) {
     );
   }
 
-  const author = censorText(row.authorName || row.username || "Someone");
   const caption = censorText(String(row.caption || "").trim());
-  const title = `${author} on Leafrown`;
-  const description = caption ? caption.slice(0, 200) : `${author} shared a post on Leafrown.`;
+  const title = "Leafrown";
+  const description = caption ? caption.slice(0, 200) : "Leafrown - a small place to share posts.";
   const hasPhoto = !!row.hasImage;
   const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
