@@ -3587,8 +3587,8 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 }
 /* GIF only holds three letters, so it is a bit narrower than the others. */
 .comment-form .say-row .btn.gif-button {
-  width: 64px;
-  min-width: 64px;
+  width: 52px;
+  min-width: 52px;
 }
 /* GIF, Cancel and Reply are the same height. This group comes last,
    so it wins over the older small-button rules. */
@@ -4830,8 +4830,8 @@ textarea.field {
     line-height: 26px;
   }
   .comment-form .say-row .btn.gif-button {
-    width: 54px;
-    min-width: 54px;
+    width: 44px;
+    min-width: 44px;
   }
   .comment-form .btn.icon-only,
   .comment-form .link-btn.icon-only,
