@@ -1578,7 +1578,7 @@ textarea.field {
   font-family: "Cormorant Garamond", "Times New Roman", serif;
   font-size: clamp(44px, 8vw, 108px);
   font-weight: 500;
-  line-height: 0.82;
+  line-height: 0.95;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
@@ -1780,6 +1780,9 @@ html[data-theme="dark"] .landing-preview-badge {
   }
   .landing-title {
     font-size: clamp(32px, 10vw, 48px);
+  }
+  .landing-preview {
+    display: none;
   }
 }
 
