@@ -2721,7 +2721,7 @@ html[data-theme="dark"] .landing-preview-badge {
 .gif-loading .spinner {
   width: 24px;
   height: 24px;
-  border-width: 3px;
+  border-width: 2px;
   color: var(--accent);
 }
 
@@ -2828,9 +2828,9 @@ html[data-theme="dark"] .landing-preview-badge {
 
 /* The loading circle used on the first screen and the landing overlay. */
 .boot-spinner {
-  width: 40px;
-  height: 40px;
-  border-width: 3px;
+  width: 24px;
+  height: 24px;
+  border-width: 2px;
   color: var(--accent);
 }
 
