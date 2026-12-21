@@ -16,29 +16,29 @@
   font-display: swap;
 }
 
-:root {
+':root {
   color-scheme: light;
-  --bg: #f5f4ef;
+  --bg: #faf9f5;
   --surface: #ffffff;
-  --surface-soft: #faf9f5;
-  --border: #e6e4dc;
-  --border-strong: #d3d0c5;
-  --border-focus: #8fbda3;
-  --text: #151814;
-  --muted: #666b61;
-  --placeholder: #8d9388;
-  --accent: #1e7a4f;
-  --accent-dark: #145d3a;
+  --surface-soft: #fdfcf9;
+  --border: #ece8df;
+  --border-strong: #ddd8cc;
+  --border-focus: #d9a48f;
+  --text: #34312c;
+  --muted: #7f7a70;
+  --placeholder: #9a948a;
+  --accent: #c96442;
+  --accent-dark: #b95a3d;
   --accent-ink: #ffffff;
   --danger: #b3261e;
-  --hover: #efeee8;
-  --active: #e7ece7;
-  --image-bg: #e9e8e1;
-  --nav-bg: rgba(245, 244, 239, 0.82);
-  --toast-bg: #101512;
-  --toast-text: #f2f4ee;
-  --gray-btn: #d7d5cb;
-  --halo: rgba(30, 122, 79, 0.14);
+  --hover: #f2efe7;
+  --active: #f0ece3;
+  --image-bg: #f0ece3;
+  --nav-bg: rgba(250, 249, 245, 0.95);
+  --toast-bg: #2c2a26;
+  --toast-text: #faf9f5;
+  --gray-btn: #d9d5cd;
+  --halo: rgba(201, 100, 66, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
   --radius: 11px;
@@ -64,27 +64,27 @@ html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -app
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0e0c;
-  --surface: #121614;
-  --surface-soft: #151a17;
-  --border: #222a25;
-  --border-strong: #313b34;
-  --border-focus: #4f9a72;
-  --text: #edf1ea;
-  --muted: #97a096;
-  --placeholder: #667066;
-  --accent: #63d68f;
-  --accent-dark: #8ce7ad;
-  --accent-ink: #07130c;
+  --bg: #1e1d1b;
+  --surface: #262523;
+  --surface-soft: #2a2926;
+  --border: #302e2b;
+  --border-strong: #3d3a35;
+  --border-focus: #9a6652;
+  --text: #eceae4;
+  --muted: #a39d92;
+  --placeholder: #6f6a62;
+  --accent: #d97757;
+  --accent-dark: #e08a6c;
+  --accent-ink: #ffffff;
   --danger: #f0938a;
-  --hover: #1a211c;
-  --active: #1d2a21;
-  --image-bg: #171c18;
-  --nav-bg: rgba(11, 14, 12, 0.78);
-  --toast-bg: #edf1ea;
-  --toast-text: #0b0e0c;
-  --gray-btn: #3a443d;
-  --halo: rgba(99, 214, 143, 0.16);
+  --hover: #302e2a;
+  --active: #35322d;
+  --image-bg: #302e2a;
+  --nav-bg: rgba(30, 29, 27, 0.94);
+  --toast-bg: #eceae4;
+  --toast-text: #1e1d1b;
+  --gray-btn: #48453f;
+  --halo: rgba(217, 119, 87, 0.2);
   --tile-filter: brightness(1.08);
   --shadow: none;
   --shadow-hover: none;
@@ -1483,50 +1483,12 @@ textarea.field {
   font-family: "Manrope", var(--font-body);
 }
 
-.landing-atmos {
+ .landing-atmos {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
-  background:
-    radial-gradient(1100px 620px at 78% 6%, var(--halo), transparent 65%),
-    radial-gradient(900px 600px at 0% 100%, var(--halo), transparent 70%);
-}
-
-.landing-atmos::before,
-.landing-atmos::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  background: var(--accent);
-  animation: landing-drift 18s ease-in-out infinite;
-}
-
-.landing-atmos::before {
-  width: 520px;
-  height: 520px;
-  right: -120px;
-  top: -170px;
-  opacity: 0.16;
-}
-
-.landing-atmos::after {
-  width: 420px;
-  height: 420px;
-  left: -150px;
-  bottom: -150px;
-  opacity: 0.1;
-  animation-delay: -8s;
-}
-
-html[data-theme="dark"] .landing-atmos::before {
-  opacity: 0.22;
-}
-
-html[data-theme="dark"] .landing-atmos::after {
-  opacity: 0.14;
 }
 
 .landing-top,
@@ -1699,9 +1661,7 @@ html[data-theme="dark"] .landing-atmos::after {
   border: 1px solid var(--border-strong);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow:
-    0 40px 80px -42px rgba(0, 0, 0, 0.45),
-    0 12px 30px -18px rgba(0, 0, 0, 0.25);
+  box-shadow: none;
   transform: rotate(-1.2deg);
   transition: transform 0.6s var(--ease);
 }
@@ -5150,28 +5110,9 @@ textarea.field {
    ------------------------------------------------------------------ */
 
 body {
-  background:
-    radial-gradient(1100px 700px at 8% -10%, var(--halo), transparent 62%),
-    radial-gradient(900px 620px at 102% 0%, var(--halo), transparent 68%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
 }
 
-/* Fine film grain over the whole app. It never blocks a click. */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
-}
-
-html[data-theme="dark"] body::after {
-  opacity: 0.05;
-}
 
 @keyframes scene-in {
   from {
@@ -5215,55 +5156,34 @@ html.is-loading body::before {
   animation: top-progress 1.4s var(--ease) forwards;
 }
 
-/* Type: serif for names and titles, sans for reading. */
-.brand,
-.auth-brand,
-.page-head h1 {
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-weight: 600;
-}
-
+/* Type: sans for UI. */
 .brand {
-  font-size: 38px;
-  line-height: 0.95;
-  letter-spacing: 0.005em;
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
 }
 
 .page-head h1 {
-  font-size: 34px;
-  letter-spacing: -0.005em;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .auth-brand {
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: 0;
+  margin: 0 0 8px;
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
 }
 
 /* Auth stage. */
 .auth {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background:
-    radial-gradient(800px 520px at 50% -10%, var(--halo), transparent 65%),
-    radial-gradient(600px 420px at 100% 110%, var(--halo), transparent 70%);
-}
-
-.auth::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: -220px;
-  left: 50%;
-  width: 560px;
-  height: 560px;
-  border-radius: 50%;
-  background: var(--accent);
-  opacity: 0.1;
-  filter: blur(110px);
-  transform: translateX(-50%);
-  pointer-events: none;
 }
 
 .auth-card {
@@ -5274,11 +5194,9 @@ html.is-loading body::before {
   font-size: 15px;
 }
 
-/* Glass sidebar and calmer active state. */
+/* Sidebar. */
 .side {
   background: var(--nav-bg);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
 }
 
 .side-foot {
@@ -5287,24 +5205,18 @@ html.is-loading body::before {
 
 @media (min-width: 781px) {
   .navlink.active {
-    background: linear-gradient(90deg, var(--halo), transparent 85%);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: var(--active);
   }
 }
 
-/* Buttons: one green accent with a soft glow. */
+/* Buttons: one accent color, flat. */
 .btn.primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 10px 24px -14px var(--accent);
+  background: var(--accent);
 }
 
 .btn.primary:hover,
 .btn.primary:focus-visible {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 14px 28px -12px var(--accent);
+  background: var(--accent-dark);
 }
 
 /* White text on accent surfaces follows the accent ink of the theme. */
@@ -5356,34 +5268,28 @@ html[data-theme="dark"] .btn.primary.dm-send .icon {
   color: var(--text);
 }
 
-/* Feed: one spacing, editorial serif for text-only posts. */
+/* Feed: simple spacing. */
 .post {
   margin: 0 0 6px;
-  padding: 24px 0 16px;
+  padding: 14px 0;
 }
 
 .post-text-only .post-text {
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 26px;
-  font-weight: 500;
-  line-height: 1.34;
+  font-size: 19px;
+  line-height: 1.65;
 }
 
 .post-img-link {
-  border-radius: 14px;
+  border-radius: var(--radius-md);
 }
 
 .post-img {
-  border-radius: 14px;
-}
-
-.post-gif-wrap .post-gif {
-  border-radius: 14px;
+  border-radius: var(--radius-md);
 }
 
 @media (max-width: 640px) {
   .post-text-only .post-text {
-    font-size: 22px;
+    font-size: 17px;
   }
 }
 
@@ -5397,13 +5303,32 @@ html[data-theme="dark"] .btn.primary.dm-send .icon {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body::after {
-    display: none;
-  }
   .main.enter > * {
     animation: none;
   }
   .rail-item:hover {
     transform: none;
   }
+}
+
+/* Overflow safety: keep text and media inside cards and posts. */
+.post,
+.card,
+.rail-card,
+.comment,
+.comment-bubble {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+.post *,
+.card *,
+.rail-card * {
+  max-width: 100%;
+}
+.post img,
+.card img,
+.rail-card img {
+  max-width: 100%;
+  height: auto;
 }
