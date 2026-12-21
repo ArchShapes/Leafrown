@@ -2722,6 +2722,7 @@ html[data-theme="dark"] .landing-preview-badge {
   width: 24px;
   height: 24px;
   border-width: 3px;
+  color: var(--accent);
 }
 
 .gif-grid {
