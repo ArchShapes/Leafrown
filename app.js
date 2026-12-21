@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.66";
+const APP_VERSION = "14.72";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -135,15 +135,15 @@ async function refreshInner() {
 }
 
 async function reload() {
-  loadingData = true;
-  render();
+  /* Keep the page on screen. A thin bar at the top shows the refresh. */
+  document.documentElement.classList.add("is-loading");
   try {
     await refresh();
     preloadFirstGifs();
   } catch (err) {
     toast(err.message);
   }
-  loadingData = false;
+  document.documentElement.classList.remove("is-loading");
   render();
 }
 
@@ -1143,7 +1143,7 @@ function applyTheme() {
   const next = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
   document.documentElement.dataset.theme = next;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", next === "dark" ? "#1e1d1b" : "#faf9f5");
+  if (meta) meta.setAttribute("content", next === "dark" ? "#0b0e0c" : "#f5f4ef");
   return next;
 }
 
@@ -1544,11 +1544,11 @@ function landingView(user) {
     go("#/");
     render();
   };
-  const feature = (name, title, text) =>
+  const feature = (num, title, text) =>
     el(
       "div",
       { class: "landing-feature" },
-      el("span", { class: "landing-feature-icon", "aria-hidden": "true" }, icon(name)),
+      el("span", { class: "landing-feature-num", "aria-hidden": "true", text: num }),
       el("h2", { class: "landing-feature-title", text: title }),
       el("p", { class: "landing-feature-text", text: text })
     );
@@ -1559,15 +1559,29 @@ function landingView(user) {
         { class: "landing-loader", role: "status", "aria-label": "Loading Leafrown" },
         el("span", { class: "spinner boot-spinner", "aria-hidden": "true" })
       );
+  const miniLink = (name, label, on) =>
+    el(
+      "span",
+      { class: "landing-mini-link" + (on ? " on" : "") },
+      icon(name),
+      el("span", { text: label })
+    );
   const page = el(
     "div",
     { class: "landing" },
+    el("div", { class: "landing-atmos", "aria-hidden": "true" }),
     el(
       "header",
       { class: "landing-top" },
+      el(
+        "a",
+        { class: "landing-brand", href: "#/landing", "aria-label": "Leafrown" },
+        el("span", { class: "landing-brand-mark", "aria-hidden": "true" }, bootLeaf()),
+        el("span", { class: "landing-brand-name", text: "Leafrown" })
+      ),
       signedIn
         ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
-        : el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+        : el("button", { class: "btn landing-signin", type: "button", text: "Sign in", onclick: () => startAuth("in") })
     ),
     el(
       "main",
@@ -1575,9 +1589,11 @@ function landingView(user) {
       el(
         "section",
         { class: "landing-hero" },
-                  el("div", { class: "landing-copy" },
-          el("div", { class: "landing-mark", "aria-hidden": "true" }, bootLeaf()),
-          el("h1", { class: "landing-title", text: "A small place to share posts." }),
+        el(
+          "div",
+          { class: "landing-copy" },
+          el("p", { class: "landing-eyebrow", text: "A quiet social space" }),
+          el("h1", { class: "landing-title" }, "A small place", el("br"), el("em", { text: "to share posts." })),
           el("p", {
             class: "landing-lead",
             text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
@@ -1598,21 +1614,73 @@ function landingView(user) {
           { class: "landing-preview", "aria-hidden": "true" },
           el(
             "div",
-            { class: "landing-preview-window" },
-            tickerPosts(),
-          )
+            { class: "landing-frame" },
+            el(
+              "div",
+              { class: "landing-frame-top" },
+              el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
+              el("span", { class: "landing-frame-url", text: "leafrown" })
+            ),
+            el(
+              "div",
+              { class: "landing-frame-body" },
+              el(
+                "div",
+                { class: "landing-mini-nav" },
+                miniLink("home", "Home", true),
+                miniLink("globe", "Global", false),
+                miniLink("hash", "Discussions", false),
+                miniLink("users", "People", false)
+              ),
+              el(
+                "div",
+                { class: "landing-mini-feed" },
+                el(
+                  "div",
+                  { class: "landing-mini-composer" },
+                  el("span", { class: "landing-mini-you", text: "Y" }),
+                  el("span", { text: "Share something..." })
+                ),
+                el(
+                  "article",
+                  { class: "landing-mini-post" },
+                  el(
+                    "div",
+                    { class: "landing-mini-head" },
+                    el("span", { class: "landing-mini-avatar", text: "M" }),
+                    el("div", { class: "landing-mini-who" }, el("strong", { text: "Maya" }), el("small", { text: "@maya" }))
+                  ),
+                  el("p", { class: "landing-mini-caption", text: "Found this little one on the walk home." }),
+                  el("img", { class: "landing-mini-img", src: "/sample-posts/moss.jpg?v=1333", alt: "", loading: "lazy" }),
+                  el(
+                    "div",
+                    { class: "landing-mini-actions" },
+                    el("span", {}, icon("heart"), "12"),
+                    el("span", {}, icon("comment"), "3"),
+                    el("span", { class: "sp" }, icon("share"))
+                  )
+                )
+              )
+            )
+          ),
+          el("div", { class: "landing-frame-glow" })
         )
       ),
       el(
         "section",
         { class: "landing-features", "aria-label": "What you can do" },
-        feature("image", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
-        feature("hash", "Join discussions", "Talk in topic spaces with their own posts and logos."),
-        feature("users", "Find people", "Follow people, add friends, and get alerts."),
-        feature("heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
+        feature("01", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
+        feature("02", "Join discussions", "Talk in topic spaces with their own posts and logos."),
+        feature("03", "Find people", "Follow people, add friends, and get alerts."),
+        feature("04", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
       )
     ),
-    el("footer", { class: "landing-foot" }),
+    el(
+      "footer",
+      { class: "landing-foot" },
+      el("span", { class: "landing-foot-brand", text: "Leafrown" }),
+      el("span", { text: "Share posts with people you like." })
+    ),
     loader
   );
   if (loader) {
@@ -1711,7 +1779,7 @@ function authView() {
     form.append(
       el(
         "p",
-        { class: "switch", style: "white-space: nowrap; font-size: 12px;" },
+        { class: "switch", style: "font-size: 12px;" },
         "By creating an account, you agree to the ",
         el("a", { class: "text-link terms-link", href: "#", style: "text-decoration: none;", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
       )
@@ -5554,9 +5622,9 @@ function settingsView() {
   wrap.append(navCard);
 
   const fontCard = el("div", { class: "card set-card" });
-  fontCard.append(el("h2", { class: "section-title", text: "Font" }));
+  fontCard.append(el("h2", { class: "section-title", text: "Text Font" }));
   fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Geist Sans is the default." }));
-  const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Font" });
+  const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Text Font" });
   for (const value of FONT_PREFS) {
     const on = fontPref() === value;
     fontGroup.append(
@@ -5570,7 +5638,7 @@ function settingsView() {
           checked: on ? true : null,
           onchange: () => {
             setFontPref(value);
-            if (me()) saveSettings({ font: value }, "Font set to " + FONT_NAMES[value] + ".");
+            if (me()) saveSettings({ font: value }, "Text font set to " + FONT_NAMES[value] + ".");
             else render();
           },
         }),
@@ -6549,12 +6617,12 @@ function notFound(message) {
 /* ---------- sidebar ---------- */
 
 const TICKER_SAMPLES = [
-  { name: "Moss", username: "moss", caption: "First sprout of spring.", img: "/sample-posts/moss.jpg" },
-  { name: "Pebble", username: "pebble", caption: "Morning walk through the garden.", img: "/sample-posts/pebble.jpg" },
-  { name: "Fern", username: "fern", caption: "New fronds unfurling.", img: "/sample-posts/fern.jpg" },
-  { name: "Juniper", username: "juniper", caption: "Planted this last weekend.", img: "/sample-posts/juniper.jpg" },
-  { name: "Cedar", username: "cedar", caption: "Sunlight through the canopy.", img: "/sample-posts/cedar.jpg" },
-  { name: "Rowan", username: "rowan", caption: "What is growing in your garden this week?", img: "/sample-posts/rowan.jpg" },
+  { name: "Maya", username: "maya", caption: "Found this little one on the walk home.", img: "/sample-posts/moss.jpg" },
+  { name: "Theo", username: "theo", caption: "Took the long way through the park.", img: "/sample-posts/pebble.jpg" },
+  { name: "Iris", username: "iris", caption: "New leaves on the windowsill fern.", img: "/sample-posts/fern.jpg" },
+  { name: "Noah", username: "noahk", caption: "Planted these on Sunday. Fingers crossed.", img: "/sample-posts/juniper.jpg" },
+  { name: "Lena", username: "lena", caption: "The light was too good to not stop.", img: "/sample-posts/cedar.jpg" },
+  { name: "Sam", username: "samw", caption: "Anyone else have a garden that is mostly weeds now?", img: "/sample-posts/rowan.jpg" },
 ];
 
 function tickerPosts() {
@@ -6621,8 +6689,8 @@ function sidebar(user) {
           class:
             "navlink" +
             (item.active ? " active" : "") +
-            (item.href === "/create" ? " nav-create" : "") +
-            (item.href === "/notifications" ? " nav-notifications" : "") +
+            (item.href === "#/create" ? " nav-create" : "") +
+            (item.href === "#/notifications" ? " nav-notifications" : "") +
             (item.cls ? " " + item.cls : ""),
           "aria-label": item.label,
           title: item.label,
@@ -6982,14 +7050,7 @@ function render() {
 
 document.addEventListener("paste", pasteImage);
 
-window.addEventListener("hashchange", () => {
-  if (me()) editingProfile = false;
-  render();
-  const current = route();
-  if (current.name === "post") {
-    reload();
-  }
-});
+window.addEventListener("hashchange", onPathChange);
 
 /* A short fingerprint of the state. A quiet refresh paints again only when
    something really changed, so the page does not flash on its own. */

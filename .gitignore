@@ -1,4 +1,9 @@
 node_modules/
 .wrangler/
 .dev.vars
+.env
+.env.*
+!.env.example
 freebuff-sites-build/
+
+AGENTS.md
