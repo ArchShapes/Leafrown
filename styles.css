@@ -23,12 +23,12 @@
   --surface-soft: #fdfcf9;
   --border: #ece8df;
   --border-strong: #ddd8cc;
-  --border-focus: #d9a48f;
+  --border-focus: #DB7C5C;
   --text: #34312c;
   --muted: #7f7a70;
   --placeholder: #9a948a;
-  --accent: #c96442;
-  --accent-dark: #b95a3d;
+  --accent: #DB7C5C;
+  --accent-dark: #C45E3D;
   --accent-ink: #ffffff;
   --danger: #b3261e;
   --hover: #f2efe7;
@@ -38,7 +38,7 @@
   --toast-bg: #2c2a26;
   --toast-text: #faf9f5;
   --gray-btn: #d9d5cd;
-  --halo: rgba(201, 100, 66, 0.16);
+  --halo: rgba(219, 124, 92, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
   --radius: 11px;
@@ -69,12 +69,12 @@ html[data-theme="dark"] {
   --surface-soft: #2a2926;
   --border: #302e2b;
   --border-strong: #3d3a35;
-  --border-focus: #9a6652;
+  --border-focus: #DB7C5C;
   --text: #eceae4;
   --muted: #a39d92;
   --placeholder: #6f6a62;
-  --accent: #d97757;
-  --accent-dark: #e08a6c;
+  --accent: #DB7C5C;
+  --accent-dark: #C45E3D;
   --accent-ink: #ffffff;
   --danger: #f0938a;
   --hover: #302e2a;
@@ -84,7 +84,7 @@ html[data-theme="dark"] {
   --toast-bg: #eceae4;
   --toast-text: #1e1d1b;
   --gray-btn: #48453f;
-  --halo: rgba(217, 119, 87, 0.2);
+  --halo: rgba(219, 124, 92, 0.2);
   --tile-filter: brightness(1.08);
   --shadow: none;
   --shadow-hover: none;
@@ -284,7 +284,7 @@ img {
 
 .brand {
   padding: 0 14px;
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.1;
@@ -1402,7 +1402,7 @@ textarea.field {
 
 .auth-brand {
   margin: 0 0 8px;
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 38px;
   font-weight: 700;
   line-height: 1.1;
@@ -1522,7 +1522,7 @@ textarea.field {
 }
 
 .landing-brand-name {
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 31px;
   font-weight: 600;
   line-height: 1;
@@ -1602,7 +1602,7 @@ textarea.field {
 
 .landing-title {
   margin: 0 0 28px;
-  font-family: "Inter Tight", "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(52px, 7.4vw, 112px);
   font-weight: 500;
   line-height: 1.1;
@@ -1889,7 +1889,7 @@ textarea.field {
 
 .landing-feature-title {
   margin: 0 0 8px;
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 28px;
   font-weight: 600;
   line-height: 1.05;
@@ -1919,7 +1919,7 @@ textarea.field {
 
 .landing-foot-brand {
   color: var(--text);
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 20px;
   font-weight: 600;
 }
@@ -2871,7 +2871,7 @@ textarea.field {
   min-width: 0;
   height: 28px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 6px;
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -2881,7 +2881,7 @@ textarea.field {
 .comment-form .btn.gif-button {
   height: 28px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 6px;
 }
 
 .comment-form .btn.icon-only,
@@ -3902,13 +3902,14 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .dm-msg.dm-media.mine .sub { margin-top: 4px; color: var(--muted); opacity: 1; }
 .dm-msg.dm-media.mine .sub { text-align: right; }
 
-/* The Comment and Reply buttons are grey while the box is empty. */
+/* The Comment and Reply buttons are plain text while the box is empty. */
 .btn.primary.say-send:disabled,
 .btn.primary.say-send:disabled:hover {
-  background: var(--gray-btn);
-  border-color: var(--gray-btn);
+  background: transparent;
+  border-color: transparent;
   color: var(--muted);
   opacity: 1;
+  box-shadow: none;
 }
 
 /* The captcha sits above the error line on the sign-in form. It is as wide
@@ -5084,8 +5085,8 @@ textarea.field {
     line-height: 26px;
   }
   .comment-form .say-row .btn.gif-button {
-    width: 54px;
-    min-width: 54px;
+    width: 44px;
+    min-width: 44px;
   }
   .comment-form .btn.icon-only,
   .comment-form .link-btn.icon-only,
@@ -5158,7 +5159,7 @@ html.is-loading body::before {
 
 /* Type: sans for UI. */
 .brand {
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.1;
@@ -5174,7 +5175,7 @@ html.is-loading body::before {
 
 .auth-brand {
   margin: 0 0 8px;
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-size: 38px;
   font-weight: 700;
   line-height: 1.1;
