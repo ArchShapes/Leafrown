@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.69";
+const APP_VERSION = "14.70";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2487,14 +2487,21 @@ function gifPicker(owner) {
     colA.replaceChildren();
     colB.replaceChildren();
     nextCol = 0;
-    status.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }), " Loading GIFs…");
+    status.textContent = "";
+    grid.querySelectorAll(".gif-loading").forEach((n) => n.remove());
+    const loader = el("div", { class: "gif-loading", role: "status", "aria-label": "Loading GIFs" },
+      el("span", { class: "spinner", "aria-hidden": "true" })
+    );
+    grid.append(loader);
     try {
       const results = await fetchGifs(query, 0);
       if (mine !== seq) return;
       if (!results.length) {
+        grid.querySelectorAll(".gif-loading").forEach((n) => n.remove());
         status.textContent = "No GIFs found.";
         return;
       }
+      grid.querySelectorAll(".gif-loading").forEach((n) => n.remove());
       status.textContent = "";
       addResults(results);
     } catch (err) {
@@ -2502,6 +2509,7 @@ function gifPicker(owner) {
       colA.replaceChildren();
       colB.replaceChildren();
       nextCol = 0;
+      grid.querySelectorAll(".gif-loading").forEach((n) => n.remove());
       status.textContent = err.message || "GIF search did not work.";
     }
   };
