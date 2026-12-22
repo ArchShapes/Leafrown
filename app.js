@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.74";
+const APP_VERSION = "14.75";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1552,6 +1552,13 @@ function landingView(user) {
       el("h2", { class: "landing-feature-title", text: title }),
       el("p", { class: "landing-feature-text", text: text })
     );
+  const miniLink = (name, label, on) =>
+    el(
+      "span",
+      { class: "landing-mini-link" + (on ? " on" : "") },
+      icon(name),
+      el("span", { text: label })
+    );
   const loader = landingLoaderDone
     ? null
     : el(
@@ -1598,8 +1605,54 @@ function landingView(user) {
           { class: "landing-preview", "aria-hidden": "true" },
           el(
             "div",
-            { class: "landing-preview-window" },
-            tickerPosts(),
+            { class: "landing-frame" },
+            el(
+              "div",
+              { class: "landing-frame-top" },
+              el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
+              el("span", { class: "landing-frame-url", text: "leafrown" })
+            ),
+            el(
+              "div",
+              { class: "landing-frame-body" },
+              el(
+                "div",
+                { class: "landing-mini-nav" },
+                miniLink("home", "Home", true),
+                miniLink("globe", "Global", false),
+                miniLink("hash", "Discussions", false),
+                miniLink("users", "People", false)
+              ),
+              el(
+                "div",
+                { class: "landing-mini-feed" },
+                el(
+                  "div",
+                  { class: "landing-mini-composer" },
+                  el("span", { class: "landing-mini-you", text: "Y" }),
+                  el("span", { text: "Share something..." })
+                ),
+                el(
+                  "article",
+                  { class: "landing-mini-post" },
+                  el(
+                    "div",
+                    { class: "landing-mini-head" },
+                    el("span", { class: "landing-mini-avatar", text: "M" }),
+                    el("div", { class: "landing-mini-who" }, el("strong", { text: "Maya" }), el("small", { text: "@maya" }))
+                  ),
+                  el("p", { class: "landing-mini-caption", text: "Found this little one on the walk home." }),
+                  el("img", { class: "landing-mini-img", src: "/sample-posts/moss.jpg?v=1333", alt: "", loading: "lazy" }),
+                  el(
+                    "div",
+                    { class: "landing-mini-actions" },
+                    el("span", {}, icon("heart"), "12"),
+                    el("span", {}, icon("comment"), "3"),
+                    el("span", { class: "sp" }, icon("share"))
+                  )
+                )
+              )
+            )
           )
         )
       ),
