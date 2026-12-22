@@ -41,10 +41,10 @@
   --halo: rgba(201, 100, 66, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
-  --radius: 11px;
-  --radius-md: 9px;
-  --radius-sm: 7px;
-  --radius-pill: 9px;
+  --radius: 13px;
+  --radius-md: 11px;
+  --radius-sm: 9px;
+  --radius-pill: 11px;
   /* Flat by default. Only floating panels (modals, menus) get a shadow. */
   --shadow: none;
   --shadow-hover: none;
@@ -1077,7 +1077,7 @@ img.avatar {
   width: 18px;
   height: 18px;
   border: 1.5px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--surface);
   transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
 }
@@ -1193,7 +1193,7 @@ img.avatar {
   align-items: flex-start;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 13px;
+  border-radius: 15px;
   background: var(--surface-soft);
 }
 
@@ -1614,7 +1614,7 @@ textarea.field {
 .landing-preview-window {
   position: relative;
   border: 1px solid var(--border-strong);
-  border-radius: 27px;
+  border-radius: 29px;
   background: var(--surface);
   padding: 22px;
   overflow: hidden;
@@ -1660,7 +1660,7 @@ html[data-theme="dark"] .landing-preview-badge {
   padding: 36px 32px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 21px;
+  border-radius: 23px;
   transition: border-color 0.28s var(--ease), background-color 0.28s var(--ease);
   animation: landing-rise 0.65s var(--ease) backwards;
 }
@@ -1693,7 +1693,7 @@ html[data-theme="dark"] .landing-preview-badge {
   width: 52px;
   height: 52px;
   margin-bottom: 18px;
-  border-radius: 17px;
+  border-radius: 19px;
   background: var(--halo);
   color: var(--accent);
   transition: background-color 0.28s var(--ease), color 0.28s var(--ease);
@@ -2373,7 +2373,7 @@ html[data-theme="dark"] .landing-preview-badge {
   width: 44px;
   height: 44px;
   object-fit: cover;
-  border-radius: 11px;
+  border-radius: 13px;
   border: 1px solid var(--border);
 }
 
@@ -3458,7 +3458,7 @@ button:disabled {
 }
 
 /* The message box is round; comment lines stay flat. */
-.dm-input { border-radius: 19px; }
+.dm-input { border-radius: 21px; }
 
 /* Direct Messages (staff only for now). Flat rows, like People. */
 .dm-row { min-width: 0; }
@@ -3472,7 +3472,7 @@ button:disabled {
   min-width: 0;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 19px;
+  border-radius: 21px;
   background: var(--surface);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -3487,7 +3487,7 @@ button:disabled {
 .dm-msg.mine .sub,
 .dm-msg.mine .text-link { color: #ffffff; }
 .dm-msg .sub { font-size: 11px; opacity: 0.7; }
-.dm-gif { display: block; max-width: 100%; border-radius: 15px; margin-bottom: 9px; }
+.dm-gif { display: block; max-width: 100%; border-radius: 17px; margin-bottom: 9px; }
 .dm-msg.sending { opacity: 0.6; }
 .dm-msg-text {
   margin: 0;
@@ -3550,7 +3550,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 /* The comment and reply field is a real box, like the other fields. */
 .comment-form .field {
   border: 1px solid var(--border-strong);
-  border-radius: 15px;
+  border-radius: 17px;
   background: var(--surface);
   padding: 10px 14px;
   box-shadow: none;
@@ -3603,7 +3603,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   min-width: 82px;
   padding: 0;
   margin: 0;
-  border-radius: 11px;
+  border-radius: 13px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -3750,7 +3750,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .post {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 17px;
+  border-radius: 19px;
   box-shadow: none;
 }
 
@@ -3803,7 +3803,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   .rail-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 17px;
+    border-radius: 19px;
     padding: 18px 16px 10px;
   }
   .rail-title {
@@ -3824,7 +3824,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
     align-items: flex-start;
     gap: 10px;
     padding: 8px 6px;
-    border-radius: 13px;
+    border-radius: 15px;
     color: var(--text);
     text-decoration: none;
   }
@@ -3920,7 +3920,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   width: 72px;
   height: 72px;
   object-fit: cover;
-  border-radius: 19px;
+  border-radius: 21px;
   border: 1px solid var(--border);
 }
 .discussion-row {
@@ -4067,7 +4067,7 @@ textarea.field {
   gap: 8px;
   padding: 26px 24px;
   border: 1px solid var(--border);
-  border-radius: 17px;
+  border-radius: 19px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -4097,7 +4097,7 @@ textarea.field {
 .create-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 17px;
+  border-radius: 19px;
   padding: 26px 24px 20px;
   margin-bottom: 22px;
 }
@@ -4255,7 +4255,7 @@ textarea.field {
 .side-ticker { min-width: 0; overflow: hidden; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 2px; -webkit-mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 .ticker-track { display: flex; width: max-content; animation: ticker-left 36s linear infinite; }
 .ticker-group { display: flex; flex-direction: column; gap: 14px; padding-right: 14px; }
-.ticker-item { width: 199px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 15px; padding: 13px 15px; }
+.ticker-item { width: 199px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 17px; padding: 13px 15px; }
 .ticker-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ticker-head .avatar { width: 26px; height: 26px; flex: none; font-size: 11px; }
 .ticker-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -4283,7 +4283,7 @@ textarea.field {
 .create-ticker { margin-top: 18px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 .ticker-track-row { gap: 0; }
 .ticker-row { display: flex; gap: 14px; padding-right: 14px; flex: none; }
-.ticker-post { width: 243px; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: 17px; padding: 17px 19px; }
+.ticker-post { width: 243px; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; padding: 17px 19px; }
 .side-ticker { display: none; }
 
 /* v1331: make the Create sample ticker large. It fills the empty area
@@ -4313,7 +4313,7 @@ textarea.field {
   display: flex;
   flex-direction: column;
   padding: 26px 28px 22px;
-  border-radius: 21px;
+  border-radius: 23px;
 }
 .create-ticker .ticker-head { gap: 12px; }
 .create-ticker .ticker-head .avatar { width: 40px; height: 40px; font-size: 17px; }
@@ -4366,7 +4366,7 @@ textarea.field {
   width: 100%;
   height: 240px;
   object-fit: cover;
-  border-radius: 17px;
+  border-radius: 19px;
   margin-top: 18px;
   display: block;
   background: var(--surface-soft);
@@ -4460,7 +4460,7 @@ textarea.field {
   max-width: min(420px, 100%);
   max-height: 420px;
   margin: 8px 0 0;
-  border-radius: 17px;
+  border-radius: 19px;
   object-fit: contain;
   background: transparent;
 }
@@ -4554,7 +4554,7 @@ textarea.field {
   font-weight: 600;
   padding: 8px 14px 8px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 13px;
+  border-radius: 15px;
   background: var(--surface);
   color: var(--text);
 }
@@ -4575,7 +4575,7 @@ textarea.field {
 .comment-form .field {
   border: 1px solid var(--border-strong);
   border-bottom: 1px solid var(--border-strong);
-  border-radius: 15px;
+  border-radius: 17px;
   background: var(--surface);
   padding: 10px 14px;
   box-shadow: none;
@@ -4601,7 +4601,7 @@ textarea.field {
   margin: 0 0 18px;
   padding: 24px 22px 18px;
   border: 1px solid var(--border);
-  border-radius: 17px;
+  border-radius: 19px;
   background: var(--surface);
 }
 .edit-modal-body .edit-discussion-form {
@@ -4849,7 +4849,7 @@ textarea.field {
     max-height: 26px !important;
     width: 72px;
     min-width: 72px;
-    border-radius: 9px;
+    border-radius: 11px;
     font-size: 12px;
     line-height: 26px;
   }
