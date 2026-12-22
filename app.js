@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.76";
+const APP_VERSION = "14.77";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -272,7 +272,8 @@ function discussionHref(discOrHandle) {
 }
 
 /* Click an image to zoom it in. Double-click zooms in and out smoothly.
-   Click the dark area to close. */
+   Two fingers pinch to zoom on a touch screen. Click anywhere outside the
+   image to close, the same as the X button. */
 function openImageZoom(src, alt) {
   let scale = 1;
   let ox = 0;
@@ -337,30 +338,106 @@ function openImageZoom(src, alt) {
     toggleZoom();
   });
 
+  const back = el("div", {
+    class: "modal-back zoom-back",
+    onclick: (event) => {
+      // A drag or pinch that ends on the dark area must not close the view.
+      if (suppressClick) { suppressClick = false; return; }
+      if (event.target !== img) close();
+    },
+  }, dialog);
+
   // Drag to move the image when zoomed in. A double-click toggles zoom,
   // so dragging must not start on the second click of a double-click.
+  // Touch: one finger on the image drags, two fingers anywhere pinch to zoom.
   let dragging = false;
   let moved = false;
   let startX = 0;
   let startY = 0;
-  frame.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
+  let suppressClick = false;
+  const touches = new Map();
+  let pinch = null;
+
+  const touchDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const touchMid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const firstTwoTouches = () => {
+    const it = touches.values();
+    return [it.next().value, it.next().value];
+  };
+  const startPinch = () => {
+    dragging = false;
+    frame.classList.remove("dragging");
+    const [a, b] = firstTwoTouches();
+    if (!a || !b) return;
+    pinch = { distance: touchDistance(a, b) || 1, scale: scale, ox: ox, oy: oy, mid: touchMid(a, b) };
+    frame.classList.add("pinching");
+    suppressClick = true;
+  };
+  const endPinch = () => {
+    if (!pinch) return;
+    pinch = null;
+    frame.classList.remove("pinching");
+    // Let the finger still on the screen keep dragging the zoomed image.
+    const rest = touches.values().next().value;
+    if (rest) {
+      dragging = true;
+      moved = true;
+      startX = rest.x - ox;
+      startY = rest.y - oy;
+    }
+  };
+
+  const onDown = (event) => {
+    suppressClick = false;
+    if (event.pointerType === "touch") {
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.size >= 2) {
+        if (!pinch) startPinch();
+        return;
+      }
+      // A single tap on the dark area closes the view through the click handler.
+      if (!frame.contains(event.target)) return;
+    } else if (event.button !== 0 || !frame.contains(event.target)) {
+      return;
+    }
     dragging = true;
     moved = false;
     startX = event.clientX - ox;
     startY = event.clientY - oy;
-  });
-  frame.addEventListener("pointermove", (event) => {
+  };
+  const onMove = (event) => {
+    if (event.pointerType === "touch" && touches.has(event.pointerId)) {
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinch && touches.size >= 2) {
+        const [a, b] = firstTwoTouches();
+        const ratio = touchDistance(a, b) / pinch.distance;
+        let next = Math.min(5, Math.max(0.5, pinch.scale * ratio));
+        const mid = touchMid(a, b);
+        ox = pinch.ox + (mid.x - pinch.mid.x);
+        oy = pinch.oy + (mid.y - pinch.mid.y);
+        if (Math.abs(next - 1) < 0.01) { next = 1; ox = 0; oy = 0; }
+        scale = next;
+        apply();
+        return;
+      }
+    }
     if (!dragging || scale <= 1.01) return;
     const nx = event.clientX - startX;
     const ny = event.clientY - startY;
-    if (Math.abs(nx - ox) + Math.abs(ny - oy) > 2) moved = true;
+    if (Math.abs(nx - ox) + Math.abs(ny - oy) > 2) { moved = true; suppressClick = true; }
     ox = nx;
     oy = ny;
     frame.style.transform = "translate(" + ox + "px," + oy + "px)";
     frame.classList.add("dragging");
-  });
-  const stopDrag = (event) => {
+  };
+  const onUp = (event) => {
+    if (event.pointerType === "touch") {
+      touches.delete(event.pointerId);
+      if (pinch && touches.size < 2) {
+        endPinch();
+        return;
+      }
+    }
     if (!dragging) return;
     dragging = false;
     frame.classList.remove("dragging");
@@ -369,13 +446,10 @@ function openImageZoom(src, alt) {
       event.preventDefault();
     }
   };
-  frame.addEventListener("pointerup", stopDrag);
-  frame.addEventListener("pointercancel", stopDrag);
-
-  const back = el("div", {
-    class: "modal-back zoom-back",
-    onclick: (event) => { if (event.target === back) close(); },
-  }, dialog);
+  back.addEventListener("pointerdown", onDown);
+  back.addEventListener("pointermove", onMove);
+  back.addEventListener("pointerup", onUp);
+  back.addEventListener("pointercancel", onUp);
 
   document.body.append(back);
   document.addEventListener("keydown", onKey);

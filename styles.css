@@ -4859,6 +4859,7 @@ textarea.field {
 .zoom-back {
   padding: 0;
   background: rgba(10, 9, 8, 0.92);
+  touch-action: none;
 }
 .zoom-modal {
   width: 100%;
@@ -4915,6 +4916,10 @@ textarea.field {
 }
 .zoom-frame.dragging {
   cursor: grabbing;
+  transition: none;
+}
+.zoom-frame.pinching,
+.zoom-frame.pinching .zoom-img {
   transition: none;
 }
 .zoom-img {
