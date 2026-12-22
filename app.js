@@ -1609,6 +1609,26 @@ function markLandingSeen() {
   }
 }
 
+function revealLanding(page) {
+  const items = page.querySelectorAll(".landing-reveal");
+  const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (calm || !("IntersectionObserver" in window)) {
+    items.forEach((node) => node.classList.add("in"));
+    return;
+  }
+  const seen = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("in");
+        seen.unobserve(entry.target);
+      });
+    },
+    { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+  );
+  items.forEach((node) => seen.observe(node));
+}
+
 function landingView(user) {
   const signedIn = !!user;
   const startAuth = (mode) => {
@@ -1623,11 +1643,28 @@ function landingView(user) {
     go("#/");
     render();
   };
-  const feature = (name, title, text) =>
+  const cta = () => {
+    const row = el("div", { class: "landing-cta" });
+    if (signedIn) {
+      row.append(el("button", { class: "btn primary", type: "button", text: "Open Leafrown", onclick: openApp }));
+    } else {
+      row.append(
+        el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
+        el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+      );
+    }
+    return row;
+  };
+  const feature = (num, name, title, text) =>
     el(
-      "div",
-      { class: "landing-feature" },
-      el("span", { class: "landing-feature-icon", "aria-hidden": "true" }, icon(name)),
+      "article",
+      { class: "landing-feature landing-reveal" },
+      el(
+        "div",
+        { class: "landing-feature-top" },
+        el("span", { class: "landing-feature-num", text: "0" + num }),
+        el("span", { class: "landing-feature-icon", "aria-hidden": "true" }, icon(name))
+      ),
       el("h2", { class: "landing-feature-title", text: title }),
       el("p", { class: "landing-feature-text", text: text })
     );
@@ -1637,6 +1674,32 @@ function landingView(user) {
       { class: "landing-mini-link" + (on ? " on" : "") },
       icon(name),
       el("span", { text: label })
+    );
+  const miniPost = (letter, name, handle, caption, img, likes, comments, delay) =>
+    el(
+      "article",
+      { class: "landing-mini-post" },
+      el(
+        "div",
+        { class: "landing-mini-head" },
+        el("span", { class: "landing-mini-avatar", text: letter }),
+        el("div", { class: "landing-mini-who" }, el("strong", { text: name }), el("small", { text: "@" + handle }))
+      ),
+      el("p", { class: "landing-mini-caption", text: caption }),
+      el("img", {
+        class: "landing-mini-img",
+        src: img,
+        alt: "",
+        loading: "lazy",
+        style: delay ? "animation-delay:" + delay : null,
+      }),
+      el(
+        "div",
+        { class: "landing-mini-actions" },
+        el("span", {}, icon("heart"), String(likes)),
+        el("span", {}, icon("comment"), String(comments)),
+        el("span", { class: "sp" }, icon("share"))
+      )
     );
   const loader = landingLoaderDone
     ? null
@@ -1651,6 +1714,12 @@ function landingView(user) {
     el(
       "header",
       { class: "landing-top" },
+      el(
+        "a",
+        { class: "landing-brand", href: "#/landing", "aria-label": "Leafrown" },
+        el("img", { class: "landing-brand-mark", src: "/leafrown-pfp.svg?v=1317", alt: "", width: "26", height: "26" }),
+        el("span", { text: "Leafrown" })
+      ),
       signedIn
         ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
         : el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
@@ -1661,72 +1730,74 @@ function landingView(user) {
       el(
         "section",
         { class: "landing-hero" },
-                  el("div", { class: "landing-copy" },
-          el("h1", { class: "landing-title", text: "A small place to share posts." }),
-          el("p", {
-            class: "landing-lead",
-            text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
-          }),
+        el("p", { class: "landing-eyebrow", text: "A small corner of the web" }),
+        el(
+          "h1",
+          { class: "landing-title" },
+          el("span", { class: "landing-line" }, el("span", { class: "landing-line-in", text: "A small place" })),
           el(
-            "div",
-            { class: "landing-cta" },
-            signedIn
-              ? el("button", { class: "btn primary", type: "button", text: "Open Leafrown", onclick: openApp })
-              : [
-                  el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
-                  el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") }),
-                ]
+            "span",
+            { class: "landing-line" },
+            el("span", { class: "landing-line-in" }, "to share ", el("em", { text: "posts." }))
           )
         ),
+        el("p", {
+          class: "landing-lead",
+          text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
+        }),
+        cta(),
+        el("span", { class: "landing-cue", "aria-hidden": "true" }, "Scroll", el("i"))
+      ),
+      el(
+        "section",
+        { class: "landing-scene", "aria-label": "A look inside Leafrown" },
         el(
           "div",
-          { class: "landing-preview", "aria-hidden": "true" },
+          { class: "landing-scene-inner landing-reveal" },
           el(
             "div",
-            { class: "landing-frame" },
+            { class: "landing-scene-cap" },
+            el("span", { class: "landing-scene-num", text: "Scene 01" }),
+            el("span", { class: "landing-scene-name", text: "The feed" }),
+            el("span", { class: "landing-scene-note", text: "Quiet by design" })
+          ),
+          el(
+            "div",
+            { class: "landing-preview", "aria-hidden": "true" },
             el(
               "div",
-              { class: "landing-frame-top" },
-              el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
-              el("span", { class: "landing-frame-url", text: "leafrown" })
-            ),
-            el(
-              "div",
-              { class: "landing-frame-body" },
+              { class: "landing-frame" },
               el(
                 "div",
-                { class: "landing-mini-nav" },
-                miniLink("home", "Home", true),
-                miniLink("globe", "Global", false),
-                miniLink("hash", "Discussions", false),
-                miniLink("users", "People", false)
+                { class: "landing-frame-top" },
+                el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
+                el("span", { class: "landing-frame-url", text: "leafrown" })
               ),
               el(
                 "div",
-                { class: "landing-mini-feed" },
+                { class: "landing-frame-body" },
                 el(
                   "div",
-                  { class: "landing-mini-composer" },
-                  el("span", { class: "landing-mini-you", text: "Y" }),
-                  el("span", { text: "Share something..." })
+                  { class: "landing-mini-nav" },
+                  miniLink("home", "Home", true),
+                  miniLink("globe", "Global", false),
+                  miniLink("hash", "Discussions", false),
+                  miniLink("users", "People", false)
                 ),
                 el(
-                  "article",
-                  { class: "landing-mini-post" },
+                  "div",
+                  { class: "landing-mini-feed" },
                   el(
                     "div",
-                    { class: "landing-mini-head" },
-                    el("span", { class: "landing-mini-avatar", text: "M" }),
-                    el("div", { class: "landing-mini-who" }, el("strong", { text: "Maya" }), el("small", { text: "@maya" }))
+                    { class: "landing-mini-composer" },
+                    el("span", { class: "landing-mini-you", text: "Y" }),
+                    el("span", { text: "Share something..." })
                   ),
-                  el("p", { class: "landing-mini-caption", text: "Found this little one on the walk home." }),
-                  el("img", { class: "landing-mini-img", src: "/sample-posts/moss.jpg?v=1333", alt: "", loading: "lazy" }),
                   el(
                     "div",
-                    { class: "landing-mini-actions" },
-                    el("span", {}, icon("heart"), "12"),
-                    el("span", {}, icon("comment"), "3"),
-                    el("span", { class: "sp" }, icon("share"))
+                    { class: "landing-mini-grid" },
+                    miniPost("M", "Maya", "maya", "Found this little one on the walk home.", "/sample-posts/moss.jpg?v=1333", 12, 3, ""),
+                    miniPost("J", "Jonas", "jonas", "Slow afternoon, good light.", "/sample-posts/fern.jpg?v=1480", 8, 2, "-9s")
                   )
                 )
               )
@@ -1737,15 +1808,34 @@ function landingView(user) {
       el(
         "section",
         { class: "landing-features", "aria-label": "What you can do" },
-        feature("image", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
-        feature("hash", "Join discussions", "Talk in topic spaces with their own posts and logos."),
-        feature("users", "Find people", "Follow people, add friends, and get alerts."),
-        feature("heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
+        el("p", { class: "landing-features-head", text: "Scene 02 — What you can do" }),
+        feature(1, "image", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
+        feature(2, "hash", "Join discussions", "Talk in topic spaces with their own posts and logos."),
+        feature(3, "users", "Find people", "Follow people, add friends, and get alerts."),
+        feature(4, "heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
+      ),
+      el(
+        "section",
+        { class: "landing-closing" },
+        el(
+          "div",
+          { class: "landing-closing-inner landing-reveal" },
+          el("p", { class: "landing-closing-eyebrow", text: "Scene 03 — Your turn" }),
+          el("h2", { class: "landing-closing-title" }, "Pull up a ", el("em", { text: "chair." })),
+          el("p", { class: "landing-closing-text", text: "Make an account in a minute. Share a post today." }),
+          cta()
+        )
       )
     ),
-    el("footer", { class: "landing-foot" }),
+    el(
+      "footer",
+      { class: "landing-foot" },
+      el("span", { class: "landing-foot-brand", text: "Leafrown" }),
+      el("span", { text: "A small place to share posts." })
+    ),
     loader
   );
+  revealLanding(page);
   if (loader) {
     landingLoaderDone = true;
     requestAnimationFrame(() => {
