@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.77";
+const APP_VERSION = "14.78";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -341,9 +341,11 @@ function openImageZoom(src, alt) {
   const back = el("div", {
     class: "modal-back zoom-back",
     onclick: (event) => {
-      // A drag or pinch that ends on the dark area must not close the view.
-      if (suppressClick) { suppressClick = false; return; }
-      if (event.target !== img) close();
+      // Close only when the press started outside the image, so a drag or a
+      // pinch that ends on the dark area does not close the view.
+      const startedOutside = !downInImage;
+      downInImage = false;
+      if (startedOutside && event.target !== img) close();
     },
   }, dialog);
 
@@ -354,7 +356,7 @@ function openImageZoom(src, alt) {
   let moved = false;
   let startX = 0;
   let startY = 0;
-  let suppressClick = false;
+  let downInImage = false;
   const touches = new Map();
   let pinch = null;
 
@@ -371,7 +373,6 @@ function openImageZoom(src, alt) {
     if (!a || !b) return;
     pinch = { distance: touchDistance(a, b) || 1, scale: scale, ox: ox, oy: oy, mid: touchMid(a, b) };
     frame.classList.add("pinching");
-    suppressClick = true;
   };
   const endPinch = () => {
     if (!pinch) return;
@@ -388,17 +389,21 @@ function openImageZoom(src, alt) {
   };
 
   const onDown = (event) => {
-    suppressClick = false;
     if (event.pointerType === "touch") {
       touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.size === 1) downInImage = img.contains(event.target);
       if (touches.size >= 2) {
         if (!pinch) startPinch();
         return;
       }
       // A single tap on the dark area closes the view through the click handler.
       if (!frame.contains(event.target)) return;
-    } else if (event.button !== 0 || !frame.contains(event.target)) {
-      return;
+    } else {
+      if (event.button !== 0 || !frame.contains(event.target)) {
+        downInImage = false;
+        return;
+      }
+      downInImage = true;
     }
     dragging = true;
     moved = false;
@@ -424,7 +429,7 @@ function openImageZoom(src, alt) {
     if (!dragging || scale <= 1.01) return;
     const nx = event.clientX - startX;
     const ny = event.clientY - startY;
-    if (Math.abs(nx - ox) + Math.abs(ny - oy) > 2) { moved = true; suppressClick = true; }
+    if (Math.abs(nx - ox) + Math.abs(ny - oy) > 2) moved = true;
     ox = nx;
     oy = ny;
     frame.style.transform = "translate(" + ox + "px," + oy + "px)";
