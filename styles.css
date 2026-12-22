@@ -1460,16 +1460,6 @@ textarea.field {
   }
 }
 
-@keyframes landing-float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-5deg);
-  }
-  50% {
-    transform: translateY(-10px) rotate(5deg);
-  }
-}
-
 .landing {
   position: relative;
   min-height: 100vh;
@@ -1510,16 +1500,6 @@ textarea.field {
 
 .landing-top .btn {
   animation: landing-rise 0.6s var(--ease) 0.1s backwards;
-}
-
-.landing-mark {
-  margin-bottom: 22px;
-}
-
-.landing-mark .boot-leaf {
-  width: 84px;
-  height: 84px;
-  animation: landing-float 5.5s ease-in-out infinite;
 }
 
 .landing-main {
@@ -1697,7 +1677,6 @@ textarea.field {
 .landing-mini-link.on {
   color: var(--text);
   background: var(--active);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .landing-mini-feed {
@@ -2982,7 +2961,6 @@ textarea.field {
 .boot-leaf {
   display: block;
 }
-.landing-mark .boot-leaf { animation: none; }
 
 /* The loading circle used on the first screen and the landing overlay. */
 .boot-spinner {
