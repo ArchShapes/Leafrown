@@ -45,6 +45,7 @@
   --radius-md: 11px;
   --radius-sm: 9px;
   --radius-pill: 11px;
+  --radius-search: 20px;
   /* Flat by default. Only floating panels (modals, menus) get a shadow. */
   --shadow: none;
   --shadow-hover: none;
@@ -904,7 +905,7 @@ img.avatar {
   padding-right: 16px;
   padding-bottom: 11px;
   padding-left: 42px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-search);
   background: var(--surface);
 }
 
@@ -5639,4 +5640,166 @@ label {
   .check:active {
     transform: none;
   }
+}
+
+/* Natural cards: gentle containers so the UI feels less flat/liminal. */
+.card,
+.post,
+.composer,
+.set-card,
+.create-card,
+.edit-form,
+.nudge,
+.publish-card,
+.empty {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 6px 16px rgba(20, 16, 10, 0.05);
+}
+
+/* Posts keep their hairline rhythm but gain a soft surface + corner. */
+.post {
+  border-bottom: 0;
+  padding: 20px 22px 14px;
+  margin-bottom: 14px;
+}
+
+/* Different card kinds get their own feel. */
+.set-card {
+  padding: 22px 20px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 8px 20px rgba(20, 16, 10, 0.06);
+}
+.set-card + .set-card {
+  margin-top: 16px;
+  padding-top: 22px;
+}
+
+.create-card {
+  padding: 22px 20px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 6px 16px rgba(20, 16, 10, 0.05);
+}
+
+.edit-form {
+  padding: 22px 20px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 6px 16px rgba(20, 16, 10, 0.05);
+  border-bottom: 0;
+  margin-bottom: 20px;
+}
+
+.nudge {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border-bottom: 0;
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+}
+
+.publish-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  border-bottom: 0;
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+}
+
+.composer {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border-bottom: 0;
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+}
+
+.empty {
+  border-style: solid;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  box-shadow: none;
+  padding: 40px 24px;
+}
+
+.alert {
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 10px rgba(20, 16, 10, 0.04);
+}
+
+/* Hover: gentle lift + stronger shadow, still calm. */
+.card:hover,
+.post:hover,
+.set-card:hover,
+.create-card:hover,
+.edit-form:hover,
+.nudge:hover,
+.publish-card:hover,
+.composer:hover,
+.alert:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(20, 16, 10, 0.05), 0 10px 24px rgba(20, 16, 10, 0.08);
+  border-color: var(--border-strong);
+}
+
+/* Dark theme: slightly stronger shadows for depth. */
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .post,
+html[data-theme="dark"] .set-card,
+html[data-theme="dark"] .create-card,
+html[data-theme="dark"] .edit-form,
+html[data-theme="dark"] .nudge,
+html[data-theme="dark"] .publish-card,
+html[data-theme="dark"] .composer,
+html[data-theme="dark"] .empty,
+html[data-theme="dark"] .alert {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+html[data-theme="dark"] .card:hover,
+html[data-theme="dark"] .post:hover,
+html[data-theme="dark"] .set-card:hover,
+html[data-theme="dark"] .create-card:hover,
+html[data-theme="dark"] .edit-form:hover,
+html[data-theme="dark"] .nudge:hover,
+html[data-theme="dark"] .publish-card:hover,
+html[data-theme="dark"] .composer:hover,
+html[data-theme="dark"] .alert:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .post,
+  .set-card,
+  .create-card,
+  .edit-form,
+  .nudge,
+  .publish-card,
+  .composer,
+  .empty,
+  .alert {
+    transition: none;
+    transform: none;
+  }
+  .card:hover,
+  .post:hover,
+  .set-card:hover,
+  .create-card:hover,
+  .edit-form:hover,
+  .nudge:hover,
+  .publish-card:hover,
+  .composer:hover,
+  .alert:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .post { padding: 16px 14px 10px; }
+  .set-card { padding: 18px 16px 14px; }
+  .create-card { padding: 18px 16px; }
+  .edit-form { padding: 18px 16px 16px; }
 }
