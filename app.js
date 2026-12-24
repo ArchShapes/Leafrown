@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.10";
+const APP_VERSION = "15.11";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2896,7 +2896,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
           }, timeAgo(post.createdAt)),
           postDiscussion
             ? el("a", { class: "post-discussion", href: "#" + discussionHref(postDiscussion), title: "Discussion: @" + postDiscussion.handle, text: " · in @" + postDiscussion.handle })
-            : null
+            : null,
+          post.editedAt ? el("span", { class: "post-edited", text: " · (edited)" }) : null
         )
       )
     )
@@ -3008,7 +3009,20 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onclick: () => sharePost(post),
       },
       icon("share")
-    )
+    ),
+    viewer.id !== author.id
+      ? el(
+          "button",
+          {
+            class: "act" + (followingInfo(author.id) ? " followed" : ""),
+            type: "button",
+            title: followingInfo(author.id) ? "Following" : "Follow",
+            "aria-label": followingInfo(author.id) ? "You follow " + author.name : "Follow " + author.name,
+            onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(author)),
+          },
+          icon("heart")
+        )
+      : null
   );
 
   if (canEditPost(post, viewer)) {

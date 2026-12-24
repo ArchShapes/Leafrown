@@ -102,7 +102,8 @@ CREATE TABLE IF NOT EXISTS posts (
   image          TEXT,
   images         TEXT,
   as_brand       INTEGER NOT NULL DEFAULT 0,
-  created_at     INTEGER NOT NULL
+  created_at     INTEGER NOT NULL,
+  edited_at      INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS reports (

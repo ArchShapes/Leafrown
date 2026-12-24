@@ -1155,6 +1155,9 @@ async function ensureSchema(env) {
   if (!postColumns.includes("discussion_id")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN discussion_id TEXT").run();
   }
+  if (!postColumns.includes("edited_at")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN edited_at INTEGER").run();
+  }
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS discussions (
        id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
@@ -1414,7 +1417,7 @@ async function buildState(env, user) {
               COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
               gif_url AS gifUrl,
               COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
-              created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
+              created_at AS createdAt, edited_at AS editedAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
     ).all(),
     env.DB.prepare(
@@ -1517,6 +1520,7 @@ async function buildState(env, user) {
       friendsOnly: !!p.friendsOnly,
       friendsComment: !!p.friendsComment,
       createdAt: p.createdAt,
+      editedAt: p.editedAt || null,
       imageUrl: p.hasImage || (p.imagesJson && p.imagesJson !== "[]" && p.imagesJson !== "") || p.gifUrl ? "/api/posts/" + encodeURIComponent(p.id) + "/image" : null,
       imageUrls: postImageUrls(p),
       gifUrl: p.gifUrl || null,
@@ -2137,13 +2141,13 @@ async function updatePost(request, env, user, id) {
   const discussionId = post.discussionId || null;
 
   await env.DB.prepare(
-    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, as_brand = ?, discussion_id = ? WHERE id = ?"
+    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, as_brand = ?, discussion_id = ?, edited_at = ? WHERE id = ?"
   )
     .bind(authorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
-      asBrandFinal ? 1 : 0, discussionId, id)
+      asBrandFinal ? 1 : 0, discussionId, Date.now(), id)
     .run();
 
   return json({ id, ok: true });

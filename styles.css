@@ -594,6 +594,13 @@ img.avatar {
   fill: currentColor;
 }
 
+.act.followed {
+  color: var(--accent);
+}
+.act.followed .icon {
+  fill: currentColor;
+}
+
 .act .icon {
   display: block;
 }
@@ -4038,6 +4045,9 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 }
 .post-discussion:hover {
   text-decoration: underline;
+}
+.post-edited {
+  color: var(--muted);
 }
 .discussion-tags {
   margin-top: 6px;
