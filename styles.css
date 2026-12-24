@@ -906,7 +906,7 @@ img.avatar {
   padding-bottom: 11px;
   padding-left: 42px;
   border-radius: var(--radius-search);
-  background: var(--surface);
+  background: var(--bg);
 }
 
 /* .field sets padding with a shorthand later in the file. Longhands win
@@ -1252,7 +1252,7 @@ img.avatar {
   padding: 12px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--bg);
   color: inherit;
   font: inherit;
   font-size: 15px;
@@ -3644,7 +3644,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .field {
   border: 1px solid var(--border-strong);
   border-radius: 17px;
-  background: var(--surface);
+  background: var(--bg);
   padding: 10px 14px;
   box-shadow: none;
 }
@@ -5567,7 +5567,7 @@ label {
 /* Card buttons sit a little closer to the text edge. */
 .set-card > .btn,
 .set-card > .danger-actions {
-  margin-left: -8px;
+  margin-left: -4px;
 }
 .danger-actions {
   display: flex;
@@ -5596,7 +5596,7 @@ label {
   opacity: 0.8;
 }
 .empty-back {
-  margin-top: 16px;
+  margin-top: 4px;
   text-align: center;
 }
 
@@ -5802,4 +5802,13 @@ html[data-theme="dark"] .alert:hover {
   .set-card { padding: 18px 16px 14px; }
   .create-card { padding: 18px 16px; }
   .edit-form { padding: 18px 16px 16px; }
+}
+
+/* Mobile: keep popups on screen and easy to use. */
+@media (max-width: 640px) {
+  .modal-back { padding: 12px; }
+  .modal { max-width: 100%; padding: 18px 16px 16px; border-radius: 14px; }
+  .modal-actions { flex-wrap: wrap; }
+  .modal-actions .btn { flex: 1 1 120px; }
+  .prompt-form .field { font-size: 16px; }
 }

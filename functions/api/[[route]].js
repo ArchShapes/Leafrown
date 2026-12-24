@@ -3301,7 +3301,7 @@ async function updateSettings(request, env, user) {
 
 /* ---------- terminal (staff) ---------- */
 
-const TERMINAL_VERSION = "1.1.0";
+const TERMINAL_VERSION = "1.2.0";
 
 function terminalTime(stamp) {
   try {
@@ -3337,6 +3337,7 @@ async function runTerminal(request, env, user) {
       "  ban <username>           Ban an account",
       "  banlist                  List banned accounts",
       "  stafflist                List staff accounts",
+      "  verifiedlist             List verified accounts",
       "  version                  Show the terminal version",
     ];
     if (admin) {
@@ -3393,6 +3394,15 @@ async function runTerminal(request, env, user) {
     for (const row of staff) {
       lines.push("  @" + row.username + "  " + row.name + (isArchShapes(row) ? "  (admin)" : ""));
     }
+    return json({ lines });
+  }
+
+  if (command === "verifiedlist") {
+    const rows = (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || [];
+    const verified = rows.filter((row) => isVerified(row));
+    if (!verified.length) return json({ lines: ["No verified accounts."] });
+    const lines = ["Verified accounts (" + verified.length + "):"];
+    for (const row of verified) lines.push("  @" + row.username + "  " + row.name);
     return json({ lines });
   }
 
