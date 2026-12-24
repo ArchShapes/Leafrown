@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.85";
+const APP_VERSION = "14.86";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1285,36 +1285,10 @@ function setNavPref(pref) {
   applyNav();
 }
 
-/* ---------- experimental user interface ---------- */
-
-const EXP_KEY = "leafrown-exp-ui";
-
-function expPref() {
-  try {
-    return localStorage.getItem(EXP_KEY) === "on";
-  } catch (err) {
-    return false;
-  }
-}
-
-function applyExp() {
-  if (expPref()) document.documentElement.dataset.ui = "experimental";
-  else delete document.documentElement.dataset.ui;
-}
-
-function setExpPref(on) {
-  try {
-    if (on) localStorage.setItem(EXP_KEY, "on");
-    else localStorage.removeItem(EXP_KEY);
-  } catch (err) {
-    /* Private mode may block storage. The look still changes for this visit. */
-  }
-  applyExp();
-}
-
 /* ---------- mobile user interface ---------- */
 
-/* On when the link has ?mobile=true, or on a phone, or on a tall screen. */
+/* On when the link has ?mobile=true, or on a phone or a tall touch screen.
+   A desktop browser, and desktop site mode on a phone, never gets it. */
 function mobileUiWanted() {
   const param = new URLSearchParams(location.search).get("mobile");
   if (param !== null) {
@@ -1322,10 +1296,15 @@ function mobileUiWanted() {
     if (["1", "true", "on", "yes"].includes(value)) return true;
     if (["0", "false", "off", "no"].includes(value)) return false;
   }
+  const ua = navigator.userAgent || "";
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua);
+  const fine = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+  /* Desktop browser, or the wide desktop site view on a phone. */
+  if ((fine && !mobileUa) || (!mobileUa && window.innerWidth >= 900)) return false;
   const narrow = !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
   const touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   const ratio = window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 1;
-  return narrow || (touch && ratio <= 0.75) || ratio <= 0.55;
+  return narrow || touch || ratio <= 0.75;
 }
 
 function applyMobileUi() {
@@ -3947,7 +3926,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1485",
+      icon: "/favicon.svg?v=1486",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5853,22 +5832,6 @@ function settingsView() {
     );
   };
 
-  const expCard = el("div", { class: "card set-card" });
-  expCard.append(el("h2", { class: "section-title", text: "Experimental" }));
-  expCard.append(el("p", { class: "notice", text: "Try new interface changes before they are final." }));
-  expCard.append(
-    el(
-      "div",
-      { class: "set-options" },
-      toggleRow("Experimental user interface", "Cards and softer panels in the feed, create and settings pages", expPref(), (on) => {
-        setExpPref(on);
-        toast(on ? "Experimental user interface is on." : "Experimental user interface is off.");
-        render();
-      })
-    )
-  );
-  wrap.append(expCard);
-
   const noticeCard = el("div", { class: "card set-card" });
   noticeCard.append(el("h2", { class: "section-title", text: "Notifications" }));
   noticeCard.append(el("p", { class: "notice", text: "Get an alert on this device when someone replies to you." }));
@@ -6666,7 +6629,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1485",
+      icon: "/favicon.svg?v=1486",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -7312,7 +7275,6 @@ async function waitForFonts() {
 async function boot() {
   applyTheme();
   applyNav();
-  applyExp();
   applyMobileUi();
   applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}

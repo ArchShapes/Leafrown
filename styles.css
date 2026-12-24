@@ -199,10 +199,6 @@ img {
     transform 0.2s var(--ease);
 }
 
-.main.enter > * {
-  animation: rise 0.4s var(--ease) both;
-}
-
 .auth-card {
   animation: rise 0.3s ease-out both;
 }
@@ -3424,14 +3420,6 @@ button:disabled {
 
 
 /* Minimal motion: page and list entrances, icon hovers, gentle feedback. */
-@keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes rise-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -3455,16 +3443,7 @@ button:disabled {
   50% { transform: scale(1.12); }
 }
 
-.main.enter { animation: page-in 0.32s var(--ease) both; }
-
-/* Stagger only short lists, so long feeds stay calm.
-   This runs on a new page only. A quiet data refresh does not animate. */
-.main.enter .cards > *:nth-child(1), .main.enter .people-list > *:nth-child(1) { animation: rise-in 0.35s var(--ease) both; }
-.main.enter .cards > *:nth-child(2), .main.enter .people-list > *:nth-child(2) { animation: rise-in 0.35s var(--ease) 0.04s both; }
-.main.enter .cards > *:nth-child(3), .main.enter .people-list > *:nth-child(3) { animation: rise-in 0.35s var(--ease) 0.08s both; }
-.main.enter .cards > *:nth-child(4), .main.enter .people-list > *:nth-child(4) { animation: rise-in 0.35s var(--ease) 0.12s both; }
-.main.enter .cards > *:nth-child(5), .main.enter .people-list > *:nth-child(5) { animation: rise-in 0.35s var(--ease) 0.16s both; }
-.main.enter .cards > *:nth-child(6), .main.enter .people-list > *:nth-child(6) { animation: rise-in 0.35s var(--ease) 0.2s both; }
+/* Page changes settle with blur only. No slide, fade or stagger. */
 
 /* Icons settle on hover. */
 .btn .icon, .act .icon, .navlink .icon, .icon-btn .icon, .link-btn .icon {
@@ -3481,13 +3460,8 @@ button:disabled {
 /* Panels and backdrops fade in together. */
 .modal-back { animation: back-in 0.2s ease both; }
 
-/* New posts land softly. */
-.post.new-post-in { animation: rise-in 0.4s var(--ease) both; }
-
-
-
 @media (prefers-reduced-motion: reduce) {
-  .main.enter, .main.enter .cards > *, .main.enter .people-list > *, .post.new-post-in,
+  .main.enter > *,
   .act.liked .icon, .act.disliked .icon, .act.liked:hover .icon {
     animation: none;
   }
@@ -4386,12 +4360,8 @@ textarea.field {
 .ticker-caption { margin: 7px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes ticker-left { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .side-ticker:hover .ticker-track { animation-play-state: paused; }
-@keyframes create-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.create-choice-option { animation: create-in 0.34s ease both; }
-.create-choice-card, .create-card { animation: create-in 0.36s ease both; }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none; }
-  .create-choice-option, .create-choice-card, .create-card { animation-duration: 0.01ms; }
 }
 @media (max-width: 780px) {
   .side-ticker { display: none; }
@@ -4458,19 +4428,6 @@ textarea.field {
 /* v1332: center the main column. Rail stays on the far side.
    Left sidebar: sidebar | main (centred) | rail (right).
    Right sidebar: rail (left) | main (centred) | sidebar. */
-@keyframes rail-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.rail-in { animation: rail-in 0.38s ease both; }
-.rail-card.rail-in { animation-duration: 0.42s; }
-.rail-title.rail-in { animation-delay: 0.04s; }
-.rail-item.rail-in { animation-delay: 0.08s; }
-.rail-item.rail-in:nth-of-type(2) { animation-delay: 0.12s; }
-.rail-item.rail-in:nth-of-type(3) { animation-delay: 0.16s; }
-@media (prefers-reduced-motion: reduce) {
-  .rail-in { animation-duration: 0.01ms; animation-delay: 0s; }
-}
 @media (min-width: 781px) {
   .shell:has(.rail) .main,
   .shell:not(:has(.rail)) .main { justify-self: center; }
@@ -5007,13 +4964,13 @@ textarea.field {
   }
 }
 
-/* Page change motion: the new page settles in with a soft blur. */
+/* Page change motion: a soft blur only. No slide or fade. */
 @keyframes page-blur-in {
-  from { opacity: 0; transform: translateY(14px); filter: blur(5px); }
-  to { opacity: 1; transform: none; filter: blur(0); }
+  from { filter: blur(5px); }
+  to { filter: blur(0); }
 }
 .main.enter > * {
-  animation: page-blur-in 0.55s var(--ease) both;
+  animation: page-blur-in 0.4s var(--ease) both;
 }
 
 /* ---------- Terminal (staff): rounded panel in Brass Mono ---------- */
@@ -5150,64 +5107,63 @@ textarea.field {
   .terminal-field { flex: 1 1 120px; }
 }
 
-/* ---------- Experimental user interface (Settings toggle) ----------
-   Opt-in only. Surfaces and rounded panels replace the bare hairlines. */
-html[data-ui="experimental"] .post {
+/* ---------- Main interface: soft surfaces and rounded panels ---------- */
+.post {
   margin: 0 0 14px;
   padding: 18px 20px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
 }
-html[data-ui="experimental"] .post:hover {
+.post:hover {
   border-color: var(--border-strong);
 }
-html[data-ui="experimental"] .composer {
+.composer {
   margin-bottom: 18px;
   padding: 12px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
 }
-html[data-ui="experimental"] .composer:hover {
+.composer:hover {
   border-color: var(--border-strong);
 }
-html[data-ui="experimental"] .set-card,
-html[data-ui="experimental"] .create-card,
-html[data-ui="experimental"] .create-choice-card {
+.set-card,
+.create-card,
+.create-choice-card {
   margin-top: 18px;
   padding: 20px 22px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
 }
-html[data-ui="experimental"] .set-card + .set-card {
+.set-card + .set-card {
   margin-top: 18px;
   padding-top: 20px;
 }
-html[data-ui="experimental"] .alert {
+.alert {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
 }
-html[data-ui="experimental"] .alert.unread {
+.alert.unread {
   background: var(--halo);
 }
-html[data-ui="experimental"] .rail-card {
+.rail-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 16px;
 }
-html[data-ui="experimental"] .navlink.active {
+.navlink.active {
   background: var(--active);
   border-radius: var(--radius);
 }
-html[data-ui="experimental"] .btn,
-html[data-ui="experimental"] .link-btn {
+.btn,
+.link-btn {
   border-radius: var(--radius);
 }
-html[data-ui="experimental"] .field {
+.field {
   border-radius: var(--radius);
 }
 
