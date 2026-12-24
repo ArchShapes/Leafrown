@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.89";
+const APP_VERSION = "14.90";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -207,6 +207,12 @@ const ICON_PATHS = {
   ban: '<circle cx="12" cy="12" r="8.2"/><path d="M6.2 6.2l11.6 11.6"/>',
   unban: '<circle cx="12" cy="12" r="8.2"/><path d="m8.4 12.3 2.5 2.5 4.7-5.1"/>',
   hammers: '<path d="M13.2 3.6 20 10.4a2.2 2.2 0 0 1-2.5 3.2l-1.7-.6-6 6A1.6 1.6 0 1 1 7.5 16.7l6-6-.6-1.7a2.2 2.2 0 0 1 3.2-2.5z"/><path d="M10.8 3.6 4 10.4a2.2 2.2 0 0 0 2.5 3.2l1.7-.6 6 6a1.6 1.6 0 0 0 2.3-2.3l-6-6 .6-1.7a2.2 2.2 0 0 0-3.2-2.5z"/>',
+  monitor: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8.5 20h7M12 16v4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>',
+  moon: '<path d="M20.4 14.4A8.4 8.4 0 0 1 9.6 3.6a8.4 8.4 0 1 0 10.8 10.8z"/>',
+  panelLeft: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+  panelRight: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
+  type: '<path d="M4.5 7.5V5h15v2.5M12 5v14M9 19h6"/>',
 };
 
 function icon(name) {
@@ -1188,7 +1194,7 @@ async function withSpinner(button, task) {
 }
 
 /* A checkbox with a drawn tick, in place of the browser one. */
-function checkBox(checked, onChange, label) {
+function checkBox(checked, onChange, label, iconName = null) {
   const input = el("input", {
     type: "checkbox",
     class: "check-input",
@@ -1200,6 +1206,7 @@ function checkBox(checked, onChange, label) {
     { class: "check" },
     input,
     el("span", { class: "check-box", "aria-hidden": "true" }),
+    iconName ? el("span", { class: "check-icon", "aria-hidden": "true" }, icon(iconName)) : null,
     label ? el("span", { text: label }) : null
   );
 }
@@ -3926,7 +3933,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1489",
+      icon: "/favicon.svg?v=1490",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -4569,6 +4576,7 @@ function editDiscussionForm(disc) {
         logoTouched = true;
         paintLogo();
         removeLogoButton.hidden = false;
+        syncSave();
       } catch (err) {
         toast(err.message);
       }
@@ -4585,6 +4593,7 @@ function editDiscussionForm(disc) {
       logoTouched = true;
       removeLogoButton.hidden = true;
       paintLogo();
+      syncSave();
     },
   });
 
@@ -4605,6 +4614,24 @@ function editDiscussionForm(disc) {
   handleInput.addEventListener("input", paintHandleNote);
   paintHandleNote();
   paintLogo();
+
+  /* Save stays off until a field or the logo differs from the saved values. */
+  const baselineDisc = {
+    name: String(disc.name || disc.handle || "").trim(),
+    handle: String(disc.handle || "").trim().toLowerCase(),
+    description: String(disc.description || "").trim(),
+    tags: String((disc.tags || []).join(", ")).trim(),
+  };
+  const saveButton = el("button", { class: "btn primary check-white edit-save", type: "submit", title: "Save discussion", "aria-label": "Save discussion", text: "Save", disabled: true });
+  const syncSave = () => {
+    const changed =
+      logoTouched ||
+      String(nameInput.value || "").trim() !== baselineDisc.name ||
+      String(handleInput.value || "").trim().toLowerCase() !== baselineDisc.handle ||
+      String(form.elements.description.value || "").trim() !== baselineDisc.description ||
+      String(form.elements.tags.value || "").trim() !== baselineDisc.tags;
+    saveButton.disabled = !changed;
+  };
 
   form.append(
     el(
@@ -4667,9 +4694,11 @@ function editDiscussionForm(disc) {
         onclick: () => deleteDiscussion(disc),
       }),
       el("span", { class: "create-foot-spacer" }),
-      el("button", { class: "btn primary check-white edit-save", type: "submit", title: "Save discussion", "aria-label": "Save discussion", text: "Save" })
+      saveButton
     )
   );
+
+  form.addEventListener("input", syncSave);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -4960,6 +4989,27 @@ function editProfileForm(user) {
         new Date(nextChange).toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
         ".";
 
+  /* Save stays off until a field differs from the saved profile. */
+  const baselineProfile = {
+    name: String(user.name || "").trim(),
+    username: String(user.username || "").trim().toLowerCase(),
+    bio: String(user.bio || "").trim(),
+    pronouns: String(user.pronouns || "").trim(),
+  };
+  const saveButton = el("button", { class: "btn primary check-white edit-save", type: "submit", text: "Save", disabled: true });
+  const syncSave = () => {
+    const name = String(form.elements.name.value || "").trim();
+    const username = String(form.elements.username.value || "").trim().toLowerCase();
+    const bio = String(form.elements.bio.value || "").trim();
+    const pronouns = String(form.elements.pronouns.value || "").trim();
+    const changed =
+      name !== baselineProfile.name ||
+      username !== baselineProfile.username ||
+      bio !== baselineProfile.bio ||
+      pronouns !== baselineProfile.pronouns;
+    saveButton.disabled = !changed;
+  };
+
   form.append(
     el(
       "div",
@@ -5021,10 +5071,11 @@ function editProfileForm(user) {
     el(
       "div",
       { class: "create-foot" },
-      el("button", { class: "btn primary check-white edit-save", type: "submit", text: "Save" })
+      saveButton
     )
   );
 
+  form.addEventListener("input", syncSave);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -5689,13 +5740,13 @@ function createView(user, forDiscussion = null, options = {}) {
     el(
       "div",
       { class: "post-options" },
-      checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
-      checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
-      checkBox(draft.friendsOnly, (on) => { draft.friendsOnly = on; }, "Only allow friends to view my post"),
-      checkBox(draft.friendsComment, (on) => { draft.friendsComment = on; }, "Make non-friends not able to comment"),
-      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Make non-followers not able to comment"),
+      checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments", "comment"),
+      checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments", "image"),
+      checkBox(draft.friendsOnly, (on) => { draft.friendsOnly = on; }, "Only allow friends to view my post", "users"),
+      checkBox(draft.friendsComment, (on) => { draft.friendsComment = on; }, "Make non-friends not able to comment", "userX"),
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Make non-followers not able to comment", "userMinus"),
       String(user.username || "").toLowerCase() === "archshapes"
-        ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown")
+        ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown", "shield")
         : null
     )
   );
@@ -5805,9 +5856,9 @@ function settingsView() {
 
   const group = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Theme" });
   const options = [
-    { value: "system", name: "System", hint: "Match my device" },
-    { value: "light", name: "Light", hint: "Always light" },
-    { value: "dark", name: "Dark", hint: "Always dark" },
+    { value: "system", name: "System", hint: "Match my device", icon: "monitor" },
+    { value: "light", name: "Light", hint: "Always light", icon: "sun" },
+    { value: "dark", name: "Dark", hint: "Always dark", icon: "moon" },
   ];
   for (const option of options) {
     const on = pref === option.value;
@@ -5825,9 +5876,12 @@ function settingsView() {
       el(
         "label",
         { class: "set-opt" + (on ? " on" : "") },
+        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(option.icon)),
         input,
-        el("span", { class: "set-opt-name", text: option.name }),
-        el("span", { class: "set-opt-hint", text: option.hint })
+        el("span", { class: "set-opt-text" },
+          el("span", { class: "set-opt-name", text: option.name }),
+          el("span", { class: "set-opt-hint", text: option.hint })
+        )
       )
     );
   }
@@ -5842,8 +5896,8 @@ function settingsView() {
 
   const navGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Sidebar position" });
   for (const option of [
-    { value: "left", name: "Left", hint: "Menu on the left" },
-    { value: "right", name: "Right", hint: "Menu on the right" },
+    { value: "left", name: "Left", hint: "Menu on the left", icon: "panelLeft" },
+    { value: "right", name: "Right", hint: "Menu on the right", icon: "panelRight" },
   ]) {
     const on = nav === option.value;
     const input = el("input", {
@@ -5860,9 +5914,12 @@ function settingsView() {
       el(
         "label",
         { class: "set-opt" + (on ? " on" : "") },
+        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(option.icon)),
         input,
-        el("span", { class: "set-opt-name", text: option.name }),
-        el("span", { class: "set-opt-hint", text: option.hint })
+        el("span", { class: "set-opt-text" },
+          el("span", { class: "set-opt-name", text: option.name }),
+          el("span", { class: "set-opt-hint", text: option.hint })
+        )
       )
     );
   }
@@ -5879,6 +5936,7 @@ function settingsView() {
       el(
         "label",
         { class: "set-opt" + (on ? " on" : "") },
+        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon("type")),
         el("input", {
           type: "radio",
           name: "font",
@@ -5890,7 +5948,9 @@ function settingsView() {
             else render();
           },
         }),
-                  el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "geist" ? " (Default)" : "") })
+        el("span", { class: "set-opt-text" },
+          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "geist" ? " (Default)" : "") })
+        )
       )
     );
   }
@@ -5921,7 +5981,7 @@ function settingsView() {
     render();
   };
 
-  const toggleRow = (label, hint, checked, onChange, disabled = false) => {
+  const toggleRow = (label, hint, checked, onChange, iconName = "gear", disabled = false) => {
     const input = el("input", {
       type: "checkbox",
       class: "check-input",
@@ -5932,10 +5992,13 @@ function settingsView() {
     return el(
       "label",
       { class: "set-opt" + (checked ? " on" : "") + (disabled ? " locked-opt" : "") },
+      el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(iconName)),
       input,
       el("span", { class: "check-box", "aria-hidden": "true" }),
-      el("span", { class: "set-opt-name", text: label }),
-      el("span", { class: "set-opt-hint", text: hint })
+      el("span", { class: "set-opt-text" },
+        el("span", { class: "set-opt-name", text: label }),
+        el("span", { class: "set-opt-hint", text: hint })
+      )
     );
   };
 
@@ -5947,16 +6010,20 @@ function settingsView() {
       "div",
       { class: "set-options" },
       toggleRow("Desktop notifications", "Show a system popup", settings.desktopNotifications, (on) =>
-        saveSettings({ desktopNotifications: on }, on ? "Desktop notifications on." : "Desktop notifications off.")
+        saveSettings({ desktopNotifications: on }, on ? "Desktop notifications on." : "Desktop notifications off."),
+        "bell"
       ),
       el(
         "div",
         { class: "set-opt" },
-        el("span", { class: "set-opt-name", text: "Browser permission" }),
-        el("span", {
-          class: "set-opt-hint",
-          text: perm === "granted" ? "Allowed" : perm === "denied" ? "Blocked in your browser" : perm === "unsupported" ? "This browser cannot do it" : "Not asked yet",
-        }),
+        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon("shield")),
+        el("span", { class: "set-opt-text" },
+          el("span", { class: "set-opt-name", text: "Browser permission" }),
+          el("span", {
+            class: "set-opt-hint",
+            text: perm === "granted" ? "Allowed" : perm === "denied" ? "Blocked in your browser" : perm === "unsupported" ? "This browser cannot do it" : "Not asked yet",
+          })
+        ),
         perm === "granted" || perm === "unsupported"
           ? null
           : el("button", {
@@ -6074,10 +6141,12 @@ function settingsView() {
       "div",
       { class: "set-options" },
       toggleRow("Hide comments", "You cannot view or add comments on any post", settings.hideComments, (on) =>
-        saveSettings({ hideComments: on }, on ? "Comments are hidden for you." : "Comments are shown for you.")
+        saveSettings({ hideComments: on }, on ? "Comments are hidden for you." : "Comments are shown for you."),
+        "comment"
       ),
       toggleRow("Disable viewing filtered words", "Filtered words stay as *****. You cannot see them", settings.hideFilteredWords, (on) =>
-        saveSettings({ hideFilteredWords: on }, on ? "Filtered words are hidden. You cannot view them." : "Filtered words can be tapped to view.")
+        saveSettings({ hideFilteredWords: on }, on ? "Filtered words are hidden. You cannot view them." : "Filtered words can be tapped to view."),
+        "ban"
       )
     )
   );
@@ -6094,19 +6163,24 @@ function settingsView() {
         settings.hideFilteredWords ? "Always on. Parental Controls blocks filtered words" : "Hide swear words and slurs in posts and comments",
         !!(settings.filterWords || settings.hideFilteredWords),
         (on) => saveSettings({ filterWords: on }, on ? "Word filter is on." : "Word filter is off."),
+        "flag",
         settings.hideFilteredWords
       ),
       toggleRow("Allow friend requests", "People can ask to be your friend", settings.allowFriends, (on) =>
-        saveSettings({ allowFriends: on }, on ? "Friend requests are on." : "Friend requests are off.")
+        saveSettings({ allowFriends: on }, on ? "Friend requests are on." : "Friend requests are off."),
+        "userPlus"
       ),
       toggleRow("Hide me from search", "Your name stays out of search lists", settings.hideFromSearch, (on) =>
-        saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search.")
+        saveSettings({ hideFromSearch: on }, on ? "You are hidden from search." : "You can be found in search."),
+        "search"
       ),
       toggleRow("Keep my follower count private", "Other people cannot see how many followers you have", settings.privateFollowers, (on) =>
-        saveSettings({ privateFollowers: on }, on ? "Your follower count is private." : "Your follower count is public.")
+        saveSettings({ privateFollowers: on }, on ? "Your follower count is private." : "Your follower count is public."),
+        "users"
       ),
       toggleRow("Keep who I follow private", "Others cannot see your following count, and the people you follow get no alert", settings.privateFollowing, (on) =>
-        saveSettings({ privateFollowing: on }, on ? "Who you follow is private." : "Who you follow is public.")
+        saveSettings({ privateFollowing: on }, on ? "Who you follow is private." : "Who you follow is public."),
+        "user"
       )
     )
   );
@@ -6736,7 +6810,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1489",
+      icon: "/favicon.svg?v=1490",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {

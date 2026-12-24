@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
 @font-face {
@@ -25,7 +25,7 @@
   --border-strong: #ddd8cc;
   --border-focus: #d9a48f;
   --text: #34312c;
-  --muted: #7f7a70;
+  --muted: #34312c;
   --placeholder: #9a948a;
   --accent: #c96442;
   --accent-dark: #b95a3d;
@@ -68,7 +68,7 @@ html[data-theme="dark"] {
   --border-strong: #3d3a35;
   --border-focus: #9a6652;
   --text: #eceae4;
-  --muted: #a39d92;
+  --muted: #eceae4;
   --placeholder: #6f6a62;
   --accent: #d97757;
   --accent-dark: #e08a6c;
@@ -5378,4 +5378,219 @@ html[data-mobile="on"] .link-btn {
 }
 html[data-mobile="on"] .field {
   border-radius: var(--radius);
+}
+
+/* ---------- v1490: calmer, steadier interface ---------- */
+
+/* The sidebar name is handwritten. */
+.side .brand {
+  font-family: "Caveat", "Segoe Script", "Bradley Hand", cursive;
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+/* The sign-in card appears at once. No rise or stagger. */
+.auth-card,
+.auth-card > * {
+  animation: none;
+}
+
+/* Settings options: icon, text, and one quiet control on the right. */
+.set-card .set-opt {
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.set-card .set-opt:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+.set-card .set-opt.on {
+  background: var(--active);
+  border-color: var(--accent);
+}
+.set-opt-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  order: 0;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--muted);
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+.set-opt-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+.set-card .set-opt.on .set-opt-icon {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.set-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  order: 1;
+}
+.set-card .set-opt > input[type="radio"],
+.set-card .set-opt > .check-box,
+.set-card .set-opt > .btn {
+  order: 2;
+  flex: none;
+  margin-left: auto;
+}
+.set-opt-name {
+  line-height: 1.35;
+}
+.set-opt-hint {
+  line-height: 1.35;
+}
+
+/* Post options in Create become calm rows with an icon each. */
+.check-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.check-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+.create-card .post-options .check {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.create-card .post-options .check:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+.create-card .post-options .check:has(.check-input:checked) {
+  border-color: var(--accent);
+}
+
+/* Quick feedback, short transitions, and no layout jumps. */
+html {
+  scrollbar-gutter: stable;
+}
+.shell > * {
+  min-width: 0;
+}
+button,
+a,
+input,
+textarea,
+select,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.card,
+.post,
+.composer,
+.side,
+.empty,
+.field,
+.btn,
+.link-btn,
+.act,
+.navlink,
+.me-row,
+.tile,
+.drop,
+.set-opt,
+.check {
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease),
+    color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease),
+    transform 0.12s var(--ease);
+}
+.btn:active,
+.link-btn:active,
+.act:active,
+.navlink:active,
+.me-row:active,
+.tile:active,
+.drop:active,
+.create-choice-option:active,
+.set-opt:active,
+.check:active {
+  transform: scale(0.985);
+}
+.btn:disabled:active,
+.link-btn:disabled:active,
+.locked-opt:active {
+  transform: none;
+}
+/* Hover makes buttons a little lighter, but nothing moves until a press. */
+.btn:hover,
+.link-btn:hover,
+.chip-btn:hover {
+  transform: none;
+}
+.btn:hover .icon,
+.link-btn:hover .icon {
+  transform: none;
+}
+.btn .icon,
+.link-btn .icon,
+.act .icon,
+.navlink .icon {
+  transition: none;
+}
+.btn:active:not(:disabled),
+.link-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .link-btn,
+  .act,
+  .navlink,
+  .me-row,
+  .tile,
+  .drop,
+  .set-opt,
+  .check,
+  .post,
+  .card,
+  .composer,
+  .field {
+    transition: none;
+  }
+  .btn:active,
+  .link-btn:active,
+  .act:active,
+  .navlink:active,
+  .me-row:active,
+  .tile:active,
+  .drop:active,
+  .create-choice-option:active,
+  .set-opt:active,
+  .check:active {
+    transform: none;
+  }
 }
