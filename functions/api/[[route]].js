@@ -88,11 +88,33 @@ function nameIsReserved(value, self = null) {
   return false;
 }
 
+/* Staff given or removed in the terminal. Loaded once per request. */
+let STAFF_GRANTS = new Set();
+let STAFF_REMOVED = new Set();
+
+async function loadStaffAccess(env) {
+  const rows = await env.DB.prepare("SELECT username, allowed FROM staff_access").all().catch(() => ({ results: [] }));
+  const grants = new Set();
+  const removed = new Set();
+  for (const row of rows.results || []) {
+    const name = String(row.username || "").toLowerCase();
+    if (!name) continue;
+    if (row.allowed) grants.add(name);
+    else removed.add(name);
+  }
+  STAFF_GRANTS = grants;
+  STAFF_REMOVED = removed;
+}
+
 function isStaff(fields) {
-  return (
-    STAFF_NAMES.includes(String(fields?.username || "").toLowerCase()) ||
-    STAFF_NAMES.includes(String(fields?.name || "").toLowerCase())
-  );
+  const username = String(fields?.username || "").toLowerCase();
+  const name = String(fields?.name || "").toLowerCase();
+  if (username === "archshapes" || name === "archshapes") return true;
+  const values = [username, name].filter(Boolean);
+  if (!values.length) return false;
+  /* A removal in the terminal beats the built-in staff list. */
+  if (values.some((value) => STAFF_REMOVED.has(value))) return false;
+  return values.some((value) => STAFF_GRANTS.has(value) || STAFF_NAMES.includes(value));
 }
 
 function isArchShapes(fields) {
@@ -103,6 +125,20 @@ function isVerified(fields) {
   if (!fields) return false;
   if (fields.verified !== undefined && fields.verified !== null) return !!fields.verified;
   return VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
+}
+
+/* Staff log: deletions, postings, bans, staff changes and the rest.
+   A failed log write never stops the action that was logged. */
+async function addStaffLog(env, actor, action, detail = "") {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO staff_logs (id, actor_id, actor_username, action, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+      .bind(crypto.randomUUID(), actor?.id || null, actor?.username || "system", action, String(detail || "").slice(0, 500), Date.now())
+      .run();
+  } catch (err) {
+    console.error("staff log failed", action, err && err.message);
+  }
 }
 
 /* ---------- discussions ---------- */
@@ -212,6 +248,7 @@ async function createDiscussion(request, env, user) {
     if (/UNIQUE/i.test(String((err && err.message) || ""))) return fail("That link is taken. Pick a different one.", 409);
     throw err;
   }
+  await addStaffLog(env, user, "discussion.create", "@" + handle);
   return json({ id, handle }, 201);
 }
 
@@ -303,6 +340,7 @@ async function deleteDiscussion(env, user, key) {
   await env.DB.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
   if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
   await env.DB.prepare("DELETE FROM discussions WHERE id = ?").bind(disc.id).run();
+  await addStaffLog(env, user, "discussion.delete", "@" + disc.handle);
   return json({ ok: true, handle: disc.handle });
 }
 
@@ -780,6 +818,7 @@ const RATE_LIMITS = [
   { prefix: "/admin/ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/ip-ban", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/admin/delete", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
+  { prefix: "/terminal", method: "POST", limit: 240, windowMs: 10 * 60 * 1000 },
   { prefix: "/notifications/read", method: "POST", limit: 300, windowMs: 10 * 60 * 1000 },
   { prefix: "/signout", method: "POST", limit: 120, windowMs: 10 * 60 * 1000 },
   { prefix: "/signin", method: "POST", limit: 20, windowMs: 10 * 60 * 1000 },
@@ -1050,6 +1089,18 @@ async function ensureSchema(env) {
        ip TEXT PRIMARY KEY, banned_at INTEGER NOT NULL
      )`
   ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS staff_access (
+       username TEXT PRIMARY KEY, allowed INTEGER NOT NULL, updated_at INTEGER NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS staff_logs (
+       id TEXT PRIMARY KEY, actor_id TEXT, actor_username TEXT,
+       action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS staff_logs_created ON staff_logs(created_at DESC)").run();
 
   const postColumns = await columnsFor("posts");
   if (!postColumns.includes("tags")) {
@@ -1580,6 +1631,7 @@ async function signup(request, env) {
     staff: isStaff({ username, name }), verified: isVerified({ username, name }),
     termsVersion: TERMS_VERSION,
   };
+  await addStaffLog(env, user, "account.create", "@" + username);
   return json({ user }, 200, { "set-cookie": cookie });
 }
 
@@ -1628,6 +1680,7 @@ async function signin(request, env) {
     staff: isStaff(row), verified: isVerified(row),
     termsVersion: row.termsVersion || 0,
   };
+  await addStaffLog(env, user, "auth.signin", "@" + row.username);
   return json({ user }, 200, { "set-cookie": cookie });
 }
 
@@ -1729,6 +1782,7 @@ async function deleteAccount(request, env, user) {
   if (String(user.username || "").toLowerCase() === "leafrown") return fail("The Leafrown account cannot be deleted.", 403);
   const typed = String(body.username || "").trim().toLowerCase();
   if (!typed || typed !== String(user.username || "").toLowerCase()) return fail("That username is not right.", 401);
+  await addStaffLog(env, user, "account.delete", "@" + user.username + " (own account)");
   await wipeAccount(env, user.id);
   return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
 }
@@ -1942,6 +1996,7 @@ async function createPost(request, env, user) {
     notifyIds = notifyIds.filter((one) => friendIds.has(one));
   }
   await addNotifications(env, notifyIds, postAuthorId, "post", id, null);
+  await addStaffLog(env, user, "post.create", "post " + id + (caption ? ": " + caption.replace(/\s+/g, " ").slice(0, 80) : ""));
 
   return json({ id });
 }
@@ -2060,7 +2115,7 @@ async function updatePost(request, env, user, id) {
 }
 
 async function deletePost(env, user, id) {
-  const post = await env.DB.prepare("SELECT user_id AS userId, COALESCE(as_brand, 0) AS asBrand FROM posts WHERE id = ?").bind(id).first();
+  const post = await env.DB.prepare("SELECT p.user_id AS userId, COALESCE(p.as_brand, 0) AS asBrand, u.username AS ownerUsername FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?").bind(id).first();
   if (!post) return fail("This post is not here anymore.", 404);
   const brandDelete = !!post.asBrand && String(user.username || "").toLowerCase() === "archshapes";
   if (post.userId !== user.id && !isStaff(user) && !brandDelete) return fail("You can only delete your own post.", 403);
@@ -2079,6 +2134,7 @@ async function deletePost(env, user, id) {
   await env.DB.batch(ops);
   await mediaDeletePost(env, id).catch(() => {});
   await gifsDeletePost(env, id).catch(() => {});
+  await addStaffLog(env, user, "post.delete", "post " + id + (post.ownerUsername ? " by @" + post.ownerUsername : ""));
   return json({ ok: true });
 }
 
@@ -2109,7 +2165,7 @@ async function toggleCommentPin(env, user, id) {
 
 async function deleteComment(env, user, id) {
   const comment = await env.DB.prepare(
-    "SELECT id, post_id AS postId, user_id AS userId FROM comments WHERE id = ?"
+    "SELECT c.id, c.post_id AS postId, c.user_id AS userId, u.username AS ownerUsername FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?"
   )
     .bind(id)
     .first();
@@ -2140,6 +2196,7 @@ async function deleteComment(env, user, id) {
     ops.push(env.DB.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").bind(row.id));
   }
   await env.DB.batch(ops);
+  await addStaffLog(env, user, "comment.delete", "comment " + id + (comment.ownerUsername ? " by @" + comment.ownerUsername : "") + " on post " + comment.postId);
   return json({ ok: true });
 }
 
@@ -2461,6 +2518,7 @@ async function createReport(request, env, user) {
       "INSERT INTO reports (id, reporter_id, target_kind, post_id, comment_id, reason, created_at) VALUES (?, ?, 'comment', NULL, ?, ?, ?)"
     ).bind(crypto.randomUUID(), user.id, comment.id, reason, Date.now()).run();
   }
+  await addStaffLog(env, user, "report.create", kind + ": " + reason);
   return json({ ok: true });
 }
 
@@ -2552,6 +2610,7 @@ async function addComment(request, env, user, postId) {
     postId,
     id
   );
+  await addStaffLog(env, user, parentAuthor ? "comment.reply" : "comment.create", "comment " + id + " on post " + postId);
   return json({ ok: true });
 }
 
@@ -2601,6 +2660,7 @@ async function sendFeedback(request, env, user) {
   const staffRows = await env.DB.prepare("SELECT id, username, name FROM users").all();
   const staffIds = (staffRows.results || []).filter((row) => isStaff(row)).map((row) => row.id);
   await addNotifications(env, staffIds, user.id, "feedback", null, null);
+  await addStaffLog(env, user, "feedback.send", "feedback " + fid);
 
   return json({ ok: true });
 }
@@ -3094,6 +3154,7 @@ async function setIpBan(request, env, user) {
   }
   const left = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first();
   if (!!left !== banned) return fail("The IP ban did not save. Try again.", 500);
+  await addStaffLog(env, user, banned ? "ip.ban" : "ip.unban", ip);
   return json({ ok: true, ip, banned });
 }
 
@@ -3116,6 +3177,7 @@ async function setBan(request, env, user) {
   }
   const saved = await env.DB.prepare("SELECT banned_at AS bannedAt FROM users WHERE id = ?").bind(target.id).first();
   if (!!(saved && saved.bannedAt) !== banned) return fail("The ban did not save. Try again.", 500);
+  await addStaffLog(env, user, banned ? "user.ban" : "user.unban", "@" + target.username);
   return json({ ok: true, banned, userId: target.id });
 }
 
@@ -3132,6 +3194,7 @@ async function staffDeleteAccount(request, env, user) {
   if (target.id === user.id) return fail("Use Settings to delete your own account.", 403);
   if (String(target.username || "").toLowerCase() === "leafrown") return fail("You cannot delete @leafrown.", 403);
   if (isStaff(target)) return fail("You cannot delete a Leafrown staff member.", 403);
+  await addStaffLog(env, user, "account.delete", "@" + target.username);
   await wipeAccount(env, target.id);
   const left = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(target.id).first();
   if (left) return fail("The account did not delete. Try again.", 500);
@@ -3199,6 +3262,157 @@ async function updateSettings(request, env, user) {
   return json({ settings: next });
 }
 
+/* ---------- terminal (staff) ---------- */
+
+const TERMINAL_VERSION = "1.0.0";
+
+function terminalTime(stamp) {
+  try {
+    return new Date(Number(stamp) || 0).toISOString().replace("T", " ").slice(0, 19);
+  } catch (err) {
+    return "";
+  }
+}
+
+async function terminalAccount(env, username) {
+  const name = String(username || "").trim().replace(/^@/, "").toLowerCase();
+  if (!/^[a-z0-9._]{3,20}$/.test(name)) return null;
+  return await env.DB.prepare(
+    "SELECT id, username, name, banned_at AS bannedAt, last_ip AS lastIp FROM users WHERE username = ?"
+  ).bind(name).first();
+}
+
+/* Runs one command from the staff terminal. IP data stays with @archshapes. */
+async function runTerminal(request, env, user) {
+  if (!isStaff(user)) return fail("The terminal is for Leafrown staff only.", 403);
+  const body = await readJson(request);
+  const raw = String(body?.command || "").trim().slice(0, 200);
+  if (!raw) return json({ lines: [] });
+  const parts = raw.split(/\s+/);
+  const command = parts[0].toLowerCase();
+  const arg = parts.slice(1).join(" ").trim();
+  const admin = isArchShapes(user);
+
+  if (command === "help") {
+    const lines = [
+      "Staff commands:",
+      "  banip <username>         Ban the last IP of an account",
+      "  ban <username>           Ban an account",
+      "  banlist                  List banned accounts",
+      "  version                  Show the terminal version",
+    ];
+    if (admin) {
+      lines.push(
+        "Admin commands:",
+        "  iplist                   List accounts with their last IP",
+        "  staff give <username>    Give staff to an account",
+        "  staff remove <username>  Remove staff from an account",
+        "  logs                     Show staff logs"
+      );
+    }
+    lines.push("  clear                    Clear the screen");
+    return json({ lines });
+  }
+
+  if (command === "version") return json({ lines: ["Leafrown Terminal v" + TERMINAL_VERSION] });
+
+  if (command === "ban") {
+    if (!arg) return fail("Type a username: ban <username>.");
+    const target = await terminalAccount(env, arg);
+    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
+    if (target.id === user.id) return fail("You cannot ban yourself.");
+    if (String(target.username || "").toLowerCase() === "leafrown") return fail("You cannot ban @leafrown.", 403);
+    if (isStaff(target)) return fail("You cannot ban a Leafrown staff member.", 403);
+    if (target.bannedAt) return json({ lines: ["@" + target.username + " is already banned."] });
+    await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
+    await wipeBannedUser(env, target.id);
+    await addStaffLog(env, user, "user.ban", "@" + target.username);
+    return json({ lines: ["Banned @" + target.username + " (" + target.name + ")."] });
+  }
+
+  if (command === "banip") {
+    if (!arg) return fail("Type a username: banip <username>.");
+    const target = await terminalAccount(env, arg);
+    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
+    if (!target.lastIp) return fail("No IP is saved for @" + target.username + " yet.");
+    if (target.lastIp === clientIp(request)) return fail("You cannot ban your own IP.", 403);
+    await env.DB.prepare(
+      "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
+    ).bind(target.lastIp, Date.now()).run();
+    await addStaffLog(env, user, "ip.ban", target.lastIp);
+    return json({
+      lines: [admin ? "Banned IP " + target.lastIp + " (@" + target.username + ")." : "Banned the IP for @" + target.username + "."],
+    });
+  }
+
+  if (command === "banlist") {
+    const lines = [];
+    const people = (await env.DB.prepare("SELECT username, name FROM users WHERE banned_at IS NOT NULL ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [];
+    if (!people.length) lines.push("No banned accounts.");
+    else {
+      lines.push("Banned accounts (" + people.length + "):");
+      for (const person of people) lines.push("  @" + person.username + "  " + person.name);
+    }
+    if (admin) {
+      const ips = (await env.DB.prepare("SELECT ip FROM ip_bans ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [];
+      if (!ips.length) lines.push("No banned IPs.");
+      else {
+        lines.push("Banned IPs (" + ips.length + "):");
+        for (const row of ips) lines.push("  " + row.ip);
+      }
+    }
+    return json({ lines });
+  }
+
+  if (!admin) {
+    if (["iplist", "staff", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
+    return fail("Unknown command: " + command + ". Type help for commands.");
+  }
+
+  if (command === "iplist") {
+    const rows = (await env.DB.prepare("SELECT username, name, last_ip AS lastIp FROM users WHERE last_ip IS NOT NULL AND last_ip != '' ORDER BY username LIMIT 500").all()).results || [];
+    if (!rows.length) return json({ lines: ["No IPs saved yet."] });
+    const lines = ["Accounts with a saved IP (" + rows.length + "):"];
+    for (const row of rows) lines.push("  @" + row.username + "  " + row.lastIp + "  (" + row.name + ")");
+    return json({ lines });
+  }
+
+  if (command === "staff") {
+    const verb = parts[1] ? parts[1].toLowerCase() : "";
+    const wanted = parts.slice(2).join(" ").trim();
+    if (verb !== "give" && verb !== "remove") return fail("Use: staff give <username> or staff remove <username>.");
+    if (!wanted) return fail("Type a username: staff " + verb + " <username>.");
+    const target = await terminalAccount(env, wanted);
+    if (!target) return fail("No account named @" + wanted.replace(/^@/, "") + ".");
+    if (verb === "remove" && String(target.username || "").toLowerCase() === "archshapes") {
+      return fail("You cannot remove staff from @archshapes.", 403);
+    }
+    const handle = String(target.username).toLowerCase();
+    const allowed = verb === "give" ? 1 : 0;
+    await env.DB.prepare(
+      "INSERT INTO staff_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
+    ).bind(handle, allowed, Date.now()).run();
+    await addStaffLog(env, user, verb === "give" ? "staff.give" : "staff.remove", "@" + target.username);
+    if (verb === "give") {
+      STAFF_GRANTS.add(handle);
+      STAFF_REMOVED.delete(handle);
+      return json({ lines: ["@" + target.username + " is staff now."] });
+    }
+    STAFF_REMOVED.add(handle);
+    STAFF_GRANTS.delete(handle);
+    return json({ lines: ["@" + target.username + " is no longer staff."] });
+  }
+
+  if (command === "logs") {
+    const rows = (await env.DB.prepare("SELECT actor_username AS actor, action, detail, created_at AS createdAt FROM staff_logs ORDER BY created_at DESC LIMIT 60").all().catch(() => ({ results: [] }))).results || [];
+    if (!rows.length) return json({ lines: ["No logs yet."] });
+    const lines = rows.map((row) => terminalTime(row.createdAt) + "  @" + row.actor + "  " + row.action + (row.detail ? "  " + row.detail : ""));
+    return json({ lines });
+  }
+
+  return fail("Unknown command: " + command + ". Type help for commands.");
+}
+
 /* ---------- entry ---------- */
 
 export async function onRequest(context) {
@@ -3212,6 +3426,7 @@ export async function onRequest(context) {
 
   try {
     await ensureSchema(env);
+    await loadStaffAccess(env);
 
     /* Writes must come from this site. A form on another site cannot
        make them, because the browser will not send this check. */
@@ -3402,6 +3617,11 @@ export async function onRequest(context) {
       ).bind(decodeURIComponent(discHandMatch[1]).toLowerCase(), decodeURIComponent(discHandMatch[1])).first();
       if (!row) return fail("That discussion is not here anymore.", 404);
       return json(discussionRowToJson(row));
+    }
+
+    if (path === "/terminal" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await runTerminal(request, env, user);
     }
 
     if (path === "/admin/ban" && method === "POST") {

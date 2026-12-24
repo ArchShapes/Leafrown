@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.79";
+const APP_VERSION = "14.80";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1404,6 +1404,7 @@ function route() {
   targetCommentId = name === "post" && restPart ? (new URLSearchParams(restPart).get("c") || null) : null;
   if (name === "create") return { name: "create", edit: restPart ? (new URLSearchParams(restPart).get("edit") || "") : "" };
   if (name === "settings") return { name: "settings" };
+  if (name === "terminal") return { name: "terminal" };
   if (name === "reset-password") return { name: "reset-password" };
   if (name === "landing") return { name: "landing" };
   if (name === "friends") return { name: "friends" };
@@ -3884,7 +3885,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1479",
+      icon: "/favicon.svg?v=1480",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5935,101 +5936,12 @@ function settingsView() {
   );
   wrap.append(prefCard);
 
-  const isArchShapesMe = !!(me() && String(me().username || "").toLowerCase() === "archshapes");
   if (me() && me().staff) {
-    /* Admin: every account's last IP, read-only and copyable. Only @archshapes sees IPs. */
-    if (isArchShapesMe) {
-    const adminCard = el("div", { class: "card set-card" });
-    adminCard.append(el("h2", { class: "section-title", text: "Admin" }));
-    adminCard.append(el("p", { class: "notice", text: "Last IP for each account. The IP is read-only. Use Copy to copy it." }));
-    const copyIpButton = (ip) =>
-      el("button", {
-        class: "btn small",
-        type: "button",
-        text: "Copy",
-        disabled: ip ? null : true,
-        onclick: async () => {
-          let ok = false;
-          try {
-            await navigator.clipboard.writeText(ip);
-            ok = true;
-          } catch (err) {
-            ok = copyText(ip);
-          }
-          toast(ok ? "IP copied." : "Could not copy the IP.");
-        },
-      });
-    const allPeople = (data.users || []).slice().sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || "")));
-    const ipList = el("div", { class: "ip-list" });
-    if (!allPeople.length) ipList.append(el("p", { class: "notice", text: "No users yet." }));
-    for (const person of allPeople) {
-      const ip = person.lastIp || "";
-      ipList.append(
-        el(
-          "div",
-          { class: "ip-row" },
-          el(
-            "div",
-            { class: "ip-who" },
-            el("a", { class: "person-name", href: "#/u/" + encodeURIComponent(person.username), text: person.name }),
-            el("span", { class: "sub", text: "@" + person.username }),
-            bannedTag(person, me())
-          ),
-          el("input", {
-            class: "field ip-field",
-            type: "text",
-            readonly: "readonly",
-            value: ip || null,
-            placeholder: "No IP yet",
-            "aria-label": "Last IP for @" + person.username,
-            onfocus: (event) => event.currentTarget.select(),
-          }),
-          copyIpButton(ip)
-        )
-      );
-    }
-    adminCard.append(ipList);
-    const bannedIps = data.ipBans || [];
-    if (bannedIps.length) {
-      adminCard.append(el("h2", { class: "section-title ip-ban-title", text: "Banned IPs" }));
-      const banList = el("div", { class: "ip-list" });
-      for (const entry of bannedIps) {
-        const ip = String(entry.ip || "");
-        banList.append(
-          el(
-            "div",
-            { class: "ip-row" },
-            el("div", { class: "ip-who" }, el("span", { class: "sub", text: "Banned IP" })),
-            el("input", {
-              class: "field ip-field",
-              type: "text",
-              readonly: "readonly",
-              value: ip,
-              "aria-label": "Banned IP " + ip,
-              onfocus: (event) => event.currentTarget.select(),
-            }),
-            copyIpButton(ip),
-            el("button", {
-              class: "btn small",
-              type: "button",
-              text: "Unban",
-              onclick: (event) => withSpinner(event.currentTarget, async () => {
-                try {
-                  await api("/admin/ip-ban", { method: "POST", body: { ip, banned: false } });
-                  toast("IP unbanned.");
-                  await reload();
-                } catch (err) {
-                  toast(err.message);
-                }
-              }),
-            })
-          )
-        );
-      }
-      adminCard.append(banList);
-    }
-    wrap.append(adminCard);
-    }
+    const terminalCard = el("div", { class: "card set-card" });
+    terminalCard.append(el("h2", { class: "section-title", text: "Terminal" }));
+    terminalCard.append(el("p", { class: "notice", text: "Run staff commands from the Leafrown terminal." }));
+    terminalCard.append(el("button", { class: "btn", type: "button", text: "Open Terminal", onclick: () => go("#/terminal") }));
+    wrap.append(terminalCard);
 
     const reportCard = el("div", { class: "card set-card" });
     reportCard.append(el("h2", { class: "section-title", text: "Reports" }));
@@ -6069,17 +5981,6 @@ function settingsView() {
     }
     wrap.append(reportCard);
 
-    const bannedCard = el("div", { class: "card set-card" });
-    bannedCard.append(el("h2", { class: "section-title", text: "Banned list" }));
-    const bannedPeople = (data.users || []).filter((u) => u.banned);
-    if (!bannedPeople.length) {
-      bannedCard.append(el("p", { class: "notice", text: "No banned people yet." }));
-    } else {
-      const bannedList = el("div", { class: "people-list" });
-      for (const person of bannedPeople) bannedList.append(personRow(person, []));
-      bannedCard.append(bannedList);
-    }
-    wrap.append(bannedCard);
   }
 
   const aboutCard = el("div", { class: "card set-card" });
@@ -6125,6 +6026,104 @@ function settingsView() {
     deleteCard.append(delBtn);
     wrap.append(deleteCard);
   }
+  return wrap;
+}
+
+/* ---------- terminal (staff) ---------- */
+
+function terminalView(user) {
+  const wrap = el("div");
+  wrap.append(
+    el(
+      "div",
+      { class: "page-head" },
+      el("h1", { text: "Terminal" }),
+      el("a", { class: "link-btn terminal-back", href: "#/settings" }, icon("arrowLeft"), "Settings")
+    )
+  );
+
+  const admin = !!(user.archshapes || String(user.username || "").toLowerCase() === "archshapes");
+  const prompt = String(user.username || "staff") + "@" + (admin ? "admin" : "staff") + " $";
+  const output = el("div", { class: "terminal-output", role: "log", "aria-live": "polite" });
+  const history = [];
+  let historyIndex = -1;
+
+  const input = el("input", {
+    class: "terminal-input",
+    id: "terminal-input",
+    type: "text",
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: "false",
+    "aria-label": "Terminal command",
+  });
+
+  const addLine = (content, extraClass) => {
+    const node = el("div", { class: "terminal-line" + (extraClass ? " " + extraClass : "") });
+    if (content && content.nodeType) node.append(content);
+    else node.textContent = String(content);
+    output.append(node);
+    body.scrollTop = body.scrollHeight;
+  };
+
+  const form = el(
+    "form",
+    {
+      class: "terminal-form",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        const line = input.value.trim();
+        input.value = "";
+        if (!line) return;
+        history.unshift(line);
+        historyIndex = -1;
+        if (line.toLowerCase() === "clear") {
+          output.replaceChildren();
+          return;
+        }
+        addLine(el("span", { class: "terminal-echo" }, el("span", { class: "terminal-user", text: prompt }), " " + line), "command");
+        try {
+          const result = await api("/terminal", { method: "POST", body: { command: line } });
+          for (const text of result.lines || []) addLine(text);
+        } catch (err) {
+          addLine(err.message, "error");
+        }
+        if (/^(ban|banip|staff)\b/i.test(line)) refresh().catch(() => {});
+      },
+    },
+    el("label", { class: "terminal-prompt", for: "terminal-input", text: prompt }),
+    input
+  );
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (!history.length) return;
+    event.preventDefault();
+    if (event.key === "ArrowUp") historyIndex = Math.min(history.length - 1, historyIndex + 1);
+    else historyIndex = Math.max(-1, historyIndex - 1);
+    input.value = historyIndex >= 0 ? history[historyIndex] : "";
+  });
+
+  const body = el("div", { class: "terminal-body" }, output, form);
+  wrap.append(
+    el(
+      "section",
+      { class: "terminal", "aria-label": "Leafrown terminal" },
+      el(
+        "div",
+        { class: "terminal-bar" },
+        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+        el("span", { class: "terminal-title", text: "leafrown terminal" })
+      ),
+      body
+    )
+  );
+
+  addLine("Connected to Leafrown Terminal. Type help for commands.", "muted");
+  addLine("Signed in as @" + user.username + " (" + (admin ? "admin" : "staff") + ").", "muted");
+  setTimeout(() => input.focus(), 0);
   return wrap;
 }
 
@@ -6512,7 +6511,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1479",
+      icon: "/favicon.svg?v=1480",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -6738,7 +6737,7 @@ function sidebar(user) {
         current.name === "profile" &&
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
-    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" },
+    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" || current.name === "terminal" },
   ];
 
   if (user.staff) {
@@ -6937,6 +6936,7 @@ function viewFor(user) {
     return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
   }
   if (current.name === "settings") return settingsView();
+  if (current.name === "terminal") return user.staff ? terminalView(user) : notFound("This page is for the team.");
   if (current.name === "reset-password") return resetPasswordView();
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);

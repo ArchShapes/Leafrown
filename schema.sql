@@ -39,6 +39,24 @@ CREATE TABLE IF NOT EXISTS ip_bans (
   banned_at INTEGER NOT NULL
 );
 
+-- Staff given or removed in the terminal (username from users).
+CREATE TABLE IF NOT EXISTS staff_access (
+  username   TEXT PRIMARY KEY,
+  allowed    INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- Staff log: deletions, postings, bans, staff changes and the rest.
+CREATE TABLE IF NOT EXISTS staff_logs (
+  id             TEXT PRIMARY KEY,
+  actor_id       TEXT,
+  actor_username TEXT,
+  action         TEXT NOT NULL,
+  detail         TEXT NOT NULL DEFAULT '',
+  created_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS staff_logs_created ON staff_logs(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS password_resets (
   id          TEXT PRIMARY KEY,
   user_id     TEXT NOT NULL,

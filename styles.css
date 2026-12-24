@@ -3523,8 +3523,8 @@ button:disabled {
   padding: 0;
 }
 .set-card {
-  padding: 0 0 18px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 0 6px;
+  border-bottom: 0;
   border-radius: 0;
 }
 .set-card + .set-card {
@@ -3568,13 +3568,6 @@ button:disabled {
 .gif-panel { box-shadow: none; }
 .tag, .badge, .nav-badge { border-radius: var(--radius-sm); }
 
-/* Admin: last IP rows. The IP field is read-only. */
-.ip-list { display: flex; flex-direction: column; gap: 8px; }
-.ip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ip-who { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1 1 120px; min-width: 0; }
-.ip-who .sub { font-size: 13px; color: var(--muted); }
-.ip-field { flex: 1 1 180px; min-width: 0; font-variant-numeric: tabular-nums; }
-.ip-ban-title { margin-top: 18px; }
 .ban-actions { flex-wrap: wrap; }
 
 /* Ban and unban: orange button, white icon, like the follow button. */
@@ -5020,4 +5013,86 @@ textarea.field {
 }
 .main.enter > * {
   animation: page-blur-in 0.55s var(--ease) both;
+}
+
+/* ---------- Terminal (staff): rounded panel in Brass Mono ---------- */
+.terminal {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  font-family: "Brass Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+.terminal-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.terminal-dot:first-child { background: var(--accent); }
+.terminal-title {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.terminal-body {
+  min-height: 280px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.terminal-output {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.terminal-line {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.terminal-line.muted { color: var(--muted); }
+.terminal-line.error { color: var(--danger); }
+.terminal-user { color: var(--accent); }
+.terminal-form {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+}
+.terminal-prompt {
+  flex: none;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: text;
+}
+.terminal-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  caret-color: var(--accent);
+}
+.terminal-input:focus-visible { outline: none; }
+.terminal-back { margin-top: 2px; }
+@media (max-width: 640px) {
+  .terminal-body { padding: 12px 12px 14px; font-size: 12.5px; }
+  .terminal-form { flex-wrap: wrap; gap: 2px 8px; }
+  .terminal-input { flex-basis: 120px; }
 }
