@@ -51,7 +51,7 @@
   --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --input-shadow: 0 1px 2px rgba(52, 49, 44, 0.03), 0 4px 12px rgba(52, 49, 44, 0.05);
+  --input-shadow: none;
 }
 
 html[data-font="plus"] { --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -87,7 +87,7 @@ html[data-theme="dark"] {
   --tile-filter: brightness(1.08);
   --shadow: none;
   --shadow-hover: none;
-  --input-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.45);
+  --input-shadow: none;
 }
 
 * {
@@ -905,6 +905,7 @@ img.avatar {
   padding-bottom: 11px;
   padding-left: 42px;
   border-radius: var(--radius-search) !important;
+  border-color: var(--border);
   background: transparent;
 }
 
@@ -913,6 +914,8 @@ img.avatar {
 .field.search-field {
   padding-left: 42px;
   border-radius: var(--radius-search) !important;
+  border-color: var(--border);
+  background: transparent;
 }
 
 .search-icon {
@@ -1357,7 +1360,7 @@ textarea.field {
   padding: 0 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 14px;
@@ -2287,7 +2290,9 @@ textarea.field {
 .set-opt input {
   margin: 0;
   accent-color: var(--accent);
+  outline: none;
 }
+.check-input { outline: none; }
 
 .set-opt-name {
   font-weight: 500;
@@ -4583,7 +4588,7 @@ textarea.field {
   padding: 0 14px;
   font-size: 14px;
   border: 1px solid var(--border-strong);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   text-decoration: none;
 }
@@ -4631,7 +4636,7 @@ textarea.field {
   padding: 5px 14px 5px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 15px;
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
 }
 .create-back-row .link-btn:hover { border-color: var(--accent); }
@@ -5481,7 +5486,7 @@ html[data-mobile="on"] .field {
   border-color: var(--border-strong);
 }
 .create-card .post-options .check:has(.check-input:checked) {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
 }
 
 /* Quick feedback, short transitions, and no layout jumps. */
