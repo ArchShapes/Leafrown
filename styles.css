@@ -4662,13 +4662,46 @@ textarea.field {
   font-size: 14.5px;
   line-height: 1.55;
 }
-.create-tips-list li::marker { color: var(--accent); }
+/* Bullets match the text color, not the accent. */
+.create-tips-list li::marker { color: var(--text); }
 .create-tips-links {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
 }
+.create-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.create-idea {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  min-height: 34px;
+  padding: 6px 14px;
+}
+.create-idea:hover { border-color: var(--accent); }
+.create-disc-list { margin: 0; }
+.create-post-list {
+  display: grid;
+  gap: 8px;
+}
+.create-post-link {
+  display: block;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.create-post-link:hover { border-color: var(--accent); }
 @media (max-width: 780px) {
   .create-choice-card, .create-card { padding: 26px 20px 20px; }
   .create-choice-option { padding: 28px 22px; }

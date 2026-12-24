@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.88";
+const APP_VERSION = "14.89";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3926,7 +3926,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1488",
+      icon: "/favicon.svg?v=1489",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5179,6 +5179,8 @@ function createView(user, forDiscussion = null, options = {}) {
       "Tags help people find your post in search.",
       "Use a Discussion when you want one place for a topic.",
       "In post options you can choose who can comment.",
+      "You can edit or delete your post after you share it.",
+      "You can paste an image straight into the post form.",
     ]) {
       tipList.append(el("li", { text: tip }));
     }
@@ -5192,6 +5194,87 @@ function createView(user, forDiscussion = null, options = {}) {
       )
     );
     wrap.append(tips);
+
+    /* Starter captions fill the form so a new post is quick to begin. */
+    const ideas = el("div", { class: "card create-tips create-extra" });
+    ideas.append(el("h2", { class: "section-title", text: "Post ideas" }));
+    const ideaRow = el("div", { class: "create-ideas" });
+    for (const idea of [
+      { label: "Share something I made", text: "I made this: " },
+      { label: "Ask a question", text: "Question: " },
+      { label: "Recommend something", text: "You should try this: " },
+      { label: "Tell a short story", text: "Story time: " },
+    ]) {
+      ideaRow.append(
+        el("button", {
+          class: "link-btn create-idea",
+          type: "button",
+          text: idea.label,
+          onclick: () => {
+            createView._choice = "post";
+            draft.caption = idea.text;
+            render();
+            const cap = document.getElementById("caption");
+            if (cap) {
+              cap.focus();
+              cap.setSelectionRange(cap.value.length, cap.value.length);
+            }
+          },
+        })
+      );
+    }
+    ideas.append(ideaRow);
+    wrap.append(ideas);
+
+    /* Up to four active discussions, so Create links into the community. */
+    const topDiscs = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0)).slice(0, 4);
+    if (topDiscs.length) {
+      const discCard = el("div", { class: "card create-tips create-extra" });
+      discCard.append(el("h2", { class: "section-title", text: "Popular discussions" }));
+      const discList = el("div", { class: "people-list create-disc-list" });
+      for (const disc of topDiscs) discList.append(discussionRow(disc));
+      discCard.append(discList);
+      discCard.append(
+        el(
+          "div",
+          { class: "create-tips-links" },
+          el("a", { class: "link-btn", href: "#/discussions", text: "See all discussions" })
+        )
+      );
+      wrap.append(discCard);
+    }
+
+    /* The person's latest posts, with a link back to each one. */
+    const myPosts = (data.posts || [])
+      .filter((post) => post.userId === user.id)
+      .slice()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 3);
+    if (myPosts.length) {
+      const mineCard = el("div", { class: "card create-tips create-extra" });
+      mineCard.append(el("h2", { class: "section-title", text: "Your latest posts" }));
+      const mineList = el("div", { class: "create-post-list" });
+      for (const post of myPosts) {
+        const text = String(post.caption || "").trim().replace(/\s+/g, " ");
+        const label = text ? (text.length > 90 ? text.slice(0, 90) + "..." : text) : "Photo post";
+        mineList.append(
+          el("a", {
+            class: "create-post-link",
+            href: "#/post/" + encodeURIComponent(post.id),
+            text: label,
+          })
+        );
+      }
+      mineCard.append(mineList);
+      mineCard.append(
+        el(
+          "div",
+          { class: "create-tips-links" },
+          el("a", { class: "link-btn", href: "#/u/" + encodeURIComponent(user.username), text: "Open my profile" })
+        )
+      );
+      wrap.append(mineCard);
+    }
   }
 
   /* Card 1: a new discussion, made in three short steps.
@@ -6653,7 +6736,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1488",
+      icon: "/favicon.svg?v=1489",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
