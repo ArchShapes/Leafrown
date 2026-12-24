@@ -1260,7 +1260,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_filtered_words INTEGER NOT NULL DEFAULT 0").run();
   }
   if (!settingsColumns.includes("font")) {
-    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'lexend'").run();
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'plus'").run();
   }
   if (!settingsColumns.includes("dm_non_friends")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN dm_non_friends INTEGER NOT NULL DEFAULT 1").run();

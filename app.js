@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.96";
+const APP_VERSION = "14.98";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1341,11 +1341,11 @@ window.addEventListener("orientationchange", applyMobileUi);
 
 /* ---------- font ---------- */
 
-/* Geist Sans is the default. Users can choose Lexend instead. */
+/* Plus Jakarta Sans is the default. Users can choose Geist Sans or Lexend instead. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["geist", "lexend"];
-const FONT_NAMES = { geist: "Geist Sans", lexend: "Lexend" };
-const FONT_CSS = { geist: '"Geist"', lexend: '"Lexend"' };
+const FONT_PREFS = ["plus", "geist", "lexend"];
+const FONT_NAMES = { plus: "Plus Jakarta Sans", geist: "Geist Sans", lexend: "Lexend" };
+const FONT_CSS = { plus: '"Plus Jakarta Sans"', geist: '"Geist"', lexend: '"Lexend"' };
 
 function fontPref() {
   const fromServer = data.settings && data.settings.font ? data.settings.font : null;
@@ -1356,11 +1356,11 @@ function fontPref() {
   } catch (err) {
     saved = null;
   }
-  return FONT_PREFS.includes(saved) ? saved : "geist";
+  return FONT_PREFS.includes(saved) ? saved : "plus";
 }
 
 function applyFont(pref) {
-  const next = FONT_PREFS.includes(pref) ? pref : "geist";
+  const next = FONT_PREFS.includes(pref) ? pref : "plus";
   document.documentElement.dataset.font = next;
   return next;
 }
@@ -3955,7 +3955,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1496",
+      icon: "/favicon.svg?v=1498",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5944,7 +5944,7 @@ function settingsView() {
 
   const fontCard = el("div", { class: "card set-card" });
   fontCard.append(el("h2", { class: "section-title", text: "Font" }));
-  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Geist Sans is the default." }));
+  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Plus Jakarta Sans is the default." }));
   const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Font" });
   for (const value of FONT_PREFS) {
     const on = fontPref() === value;
@@ -5965,7 +5965,7 @@ function settingsView() {
           },
         }),
         el("span", { class: "set-opt-text" },
-          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "geist" ? " (Default)" : "") })
+          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "plus" ? " (Default)" : "") })
         )
       )
     );
@@ -6849,7 +6849,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1496",
+      icon: "/favicon.svg?v=1498",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {

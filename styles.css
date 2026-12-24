@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
 @font-face {
@@ -50,10 +50,11 @@
   --shadow: none;
   --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --font-body: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --input-shadow: 0 1px 2px rgba(52, 49, 44, 0.06), 0 6px 18px rgba(52, 49, 44, 0.10);
 }
 
+html[data-font="plus"] { --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 html[data-font="geist"] { --font-body: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 
@@ -120,7 +121,7 @@ body::-webkit-scrollbar {
 body {
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.7 var(--font-body), "Geist", ui-sans-serif, system-ui, sans-serif;
+  font: 15px/1.7 var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -267,7 +268,7 @@ img {
 
 .brand {
   padding: 0 14px;
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 34px;
   font-weight: 700;
   line-height: 1.1;
@@ -913,6 +914,7 @@ img.avatar {
    only when this rule is more specific, so keep .field.search-field. */
 .field.search-field {
   padding-left: 42px;
+  border-radius: var(--radius-search);
 }
 
 .search-icon {
@@ -1399,7 +1401,7 @@ textarea.field {
 
 .auth-brand {
   margin: 0 0 8px;
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 38px;
   font-weight: 700;
   line-height: 1.1;
