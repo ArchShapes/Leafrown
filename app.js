@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.82";
+const APP_VERSION = "14.83";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -135,15 +135,14 @@ async function refreshInner() {
 }
 
 async function reload() {
-  loadingData = true;
-  render();
+  /* Update the data in place. No boot screen and no entrance motion, so a
+     refresh feels like the server changed the page, not a reload. */
   try {
     await refresh();
     preloadFirstGifs();
   } catch (err) {
     toast(err.message);
   }
-  loadingData = false;
   render();
 }
 
@@ -1272,6 +1271,33 @@ function setNavPref(pref) {
     /* Private mode may block storage. The sidebar still moves for this visit. */
   }
   applyNav();
+}
+
+/* ---------- experimental user interface ---------- */
+
+const EXP_KEY = "leafrown-exp-ui";
+
+function expPref() {
+  try {
+    return localStorage.getItem(EXP_KEY) === "on";
+  } catch (err) {
+    return false;
+  }
+}
+
+function applyExp() {
+  if (expPref()) document.documentElement.dataset.ui = "experimental";
+  else delete document.documentElement.dataset.ui;
+}
+
+function setExpPref(on) {
+  try {
+    if (on) localStorage.setItem(EXP_KEY, "on");
+    else localStorage.removeItem(EXP_KEY);
+  } catch (err) {
+    /* Private mode may block storage. The look still changes for this visit. */
+  }
+  applyExp();
 }
 
 /* ---------- font ---------- */
@@ -3885,7 +3911,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1482",
+      icon: "/favicon.svg?v=1483",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5116,7 +5142,7 @@ function createView(user, forDiscussion = null, options = {}) {
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
   choiceWrap.append(choiceGlobal, choiceDiscussion);
-  if (!forDiscussion && !createChoice) { wrap.append(choiceWrap); wrap.append(tickerPosts()); }
+  if (!forDiscussion && !createChoice) wrap.append(choiceWrap);
 
   /* Card 1: a new discussion, made in three short steps.
      Step 1: name. Step 2: logo (or Skip for the first letter).
@@ -5403,9 +5429,21 @@ function createView(user, forDiscussion = null, options = {}) {
         el("button", {
           class: "link-btn",
           type: "button",
-          "aria-label": "Back to what to create",
-          title: "Back to what to create",
-          onclick: () => { createView._choice = null; render(); },
+          "aria-label": editingPostId ? "Back to the post" : "Back to what to create",
+          title: editingPostId ? "Back to the post" : "Back to what to create",
+          onclick: () => {
+            if (editingPostId) {
+              const id = editingPostId;
+              editingPostId = null;
+              editLoadKey = "";
+              editLoadError = "";
+              createView._choice = "post";
+              go("#/post/" + encodeURIComponent(id));
+              return;
+            }
+            createView._choice = null;
+            render();
+          },
         }, icon("arrowLeft"), el("span", { text: "Back" }))
       )
     );
@@ -5546,7 +5584,12 @@ function createView(user, forDiscussion = null, options = {}) {
     el(
       "div",
       { class: "create-foot" },
-      el("a", { class: "link-btn", href: forDiscussion ? "#" + discussionHref(forDiscussion) : "#", text: "Cancel", onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; } }),
+      el("a", {
+        class: "link-btn",
+        href: forDiscussion ? "#" + discussionHref(forDiscussion) : editingPostId ? "#/post/" + encodeURIComponent(editingPostId) : "#",
+        text: "Cancel",
+        onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; createView._choice = null; },
+      }),
       submit
     )
   );
@@ -5762,6 +5805,22 @@ function settingsView() {
       el("span", { class: "set-opt-hint", text: hint })
     );
   };
+
+  const expCard = el("div", { class: "card set-card" });
+  expCard.append(el("h2", { class: "section-title", text: "Experimental" }));
+  expCard.append(el("p", { class: "notice", text: "Try new interface changes before they are final." }));
+  expCard.append(
+    el(
+      "div",
+      { class: "set-options" },
+      toggleRow("Experimental user interface", "Cards and softer panels in the feed, create and settings pages", expPref(), (on) => {
+        setExpPref(on);
+        toast(on ? "Experimental user interface is on." : "Experimental user interface is off.");
+        render();
+      })
+    )
+  );
+  wrap.append(expCard);
 
   const noticeCard = el("div", { class: "card set-card" });
   noticeCard.append(el("h2", { class: "section-title", text: "Notifications" }));
@@ -6061,6 +6120,7 @@ function terminalView(user) {
   const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
   const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
   const field = el("span", { class: "terminal-field" }, mirror, caret, input);
+  const running = el("span", { class: "terminal-running", role: "status", text: "Running\u2026" });
 
   const addLine = (content, extraClass) => {
     const node = el("div", { class: "terminal-line" + (extraClass ? " " + extraClass : "") });
@@ -6102,7 +6162,6 @@ function terminalView(user) {
         form.classList.add("busy");
         form.classList.remove("focused");
         input.disabled = true;
-        input.setAttribute("placeholder", "Running\u2026");
         try {
           const result = await api("/terminal", { method: "POST", body: { command: line } });
           for (const text of result?.lines || []) addLine(text);
@@ -6110,7 +6169,6 @@ function terminalView(user) {
           addLine(err?.message || "The command failed.", "error");
         } finally {
           busy = false;
-          input.removeAttribute("placeholder");
           input.disabled = false;
           form.classList.remove("busy");
           input.focus();
@@ -6121,7 +6179,8 @@ function terminalView(user) {
       },
     },
     el("label", { class: "terminal-prompt", for: "terminal-input", text: prompt }),
-    field
+    field,
+    running
   );
 
   input.addEventListener("keydown", (event) => {
@@ -6194,14 +6253,18 @@ function feedbackView(user) {
           "div",
           { class: "alert-main" },
           el(
-            "p",
-            { class: "alert-text" },
-            author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
-            " wrote:"
+            "div",
+            { class: "feedback-head" },
+            el(
+              "p",
+              { class: "alert-text" },
+              author ? el("a", { class: "alert-name", href: "#/u/" + encodeURIComponent(author.username), text: author.name }) : "Someone",
+              " wrote:"
+            ),
+            el("span", { class: "feedback-date", title: fullDate(item.createdAt), text: timeAgo(item.createdAt) })
           ),
           item.text ? richTextEl("p", "feedback-text", item.text, item.id) : null,
-          item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy", onclick: () => openImageZoom(item.imageUrl, "Feedback image") }) : null,
-          el("div", { class: "sub", text: timeAgo(item.createdAt) })
+          item.imageUrl ? el("img", { class: "feedback-img", src: item.imageUrl, alt: "Feedback image", loading: "lazy", onclick: () => openImageZoom(item.imageUrl, "Feedback image") }) : null
         )
       )
     );
@@ -6556,7 +6619,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1482",
+      icon: "/favicon.svg?v=1483",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -6730,34 +6793,6 @@ function notFound(message) {
 }
 
 /* ---------- sidebar ---------- */
-
-const TICKER_SAMPLES = [
-  { name: "Moss", username: "moss", caption: "First sprout of spring.", img: "/sample-posts/moss.jpg" },
-  { name: "Pebble", username: "pebble", caption: "Morning walk through the garden.", img: "/sample-posts/pebble.jpg" },
-  { name: "Fern", username: "fern", caption: "New fronds unfurling.", img: "/sample-posts/fern.jpg" },
-  { name: "Juniper", username: "juniper", caption: "Planted this last weekend.", img: "/sample-posts/juniper.jpg" },
-  { name: "Cedar", username: "cedar", caption: "Sunlight through the canopy.", img: "/sample-posts/cedar.jpg" },
-  { name: "Rowan", username: "rowan", caption: "What is growing in your garden this week?", img: "/sample-posts/rowan.jpg" },
-];
-
-function tickerPosts() {
-  const wrap = el("div", { class: "create-ticker", "aria-hidden": "true" });
-  const items = TICKER_SAMPLES;
-  const card = (item) =>
-    el("div", { class: "ticker-post" },
-      el("div", { class: "ticker-head" }, avatar(item, "sm"), el("span", { class: "ticker-name", text: item.name }), el("span", { class: "ticker-user", text: "@" + item.username })),
-      el("p", { class: "ticker-caption", text: item.caption }),
-      el("img", { class: "ticker-img", src: item.img + "?v=1333", alt: "", loading: "lazy" }));
-  const group = () => {
-    const g = el("div", { class: "ticker-row" });
-    for (const item of items) g.append(card(item));
-    return g;
-  };
-  /* The same row twice, back to back. The move is one row long, so the
-     reset lands on the same card. It never ends and never jumps. */
-  wrap.append(el("div", { class: "ticker-track ticker-track-row" }, group(), group(), group(), group()));
-  return wrap;
-}
 
 function sidebar(user) {
   const current = route();
@@ -7230,6 +7265,7 @@ async function waitForFonts() {
 async function boot() {
   applyTheme();
   applyNav();
+  applyExp();
   applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}
