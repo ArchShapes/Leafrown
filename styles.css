@@ -25,7 +25,7 @@
   --border-strong: #ddd8cc;
   --border-focus: #d9a48f;
   --text: #34312c;
-  --muted: #34312c;
+  --muted: #7f7a70;
   --placeholder: #9a948a;
   --accent: #c96442;
   --accent-dark: #b95a3d;
@@ -68,7 +68,7 @@ html[data-theme="dark"] {
   --border-strong: #3d3a35;
   --border-focus: #9a6652;
   --text: #eceae4;
-  --muted: #eceae4;
+  --muted: #a39d92;
   --placeholder: #6f6a62;
   --accent: #d97757;
   --accent-dark: #e08a6c;
@@ -5433,7 +5433,7 @@ html[data-mobile="on"] .field {
 }
 .set-card .set-opt.on .set-opt-icon {
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: transparent;
 }
 .set-opt-text {
   display: flex;
@@ -5565,7 +5565,19 @@ label {
   transform: scale(0.97);
 }
 
+/* A short fade and rise when the page switches to another. */
+@keyframes view-switch-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.main.enter {
+  animation: view-switch-in 0.22s var(--ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .main.enter {
+    animation: none;
+  }
   .btn,
   .link-btn,
   .act,
