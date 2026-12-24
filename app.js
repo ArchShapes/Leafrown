@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.79";
+const APP_VERSION = "14.80";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1844,7 +1844,7 @@ function authView() {
         "p",
         { class: "switch", style: "white-space: nowrap; font-size: 12px;" },
         "By creating an account, you agree to the ",
-        el("a", { class: "text-link terms-link", href: "#", style: "text-decoration: none;", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
+        el("a", { class: "text-link terms-link", href: "#", text: "Terms of Service & Terms of Use.", onclick: (e) => { e.preventDefault(); termsDialog({}); } })
       )
     );
   }
@@ -3884,7 +3884,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1479",
+      icon: "/favicon.svg?v=1480",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -6512,7 +6512,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1479",
+      icon: "/favicon.svg?v=1480",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {

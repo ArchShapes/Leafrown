@@ -1438,10 +1438,12 @@ textarea.field {
   text-decoration: underline;
 }
 
-.terms-link {
+.text-link.terms-link {
+  color: var(--accent);
   text-decoration: none;
 }
-.terms-link:hover {
+.text-link.terms-link:hover {
+  color: var(--accent);
   text-decoration: underline;
 }
 
