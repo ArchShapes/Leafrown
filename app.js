@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.08";
+const APP_VERSION = "15.09";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6598,7 +6598,7 @@ function dmView(user) {
     if (mine !== seq) return;
     peopleBox.replaceChildren(peopleTitle());
     if (!people.length) {
-      peopleBox.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+      peopleBox.append(el("p", { text: "Nobody found." }));
       return;
     }
     for (const person of people.slice(0, 12)) peopleBox.append(personRow(person, [messageButton(person)]));
@@ -6999,7 +6999,7 @@ function friendsView(user) {
     list.append(el("h2", { class: "section-title", text: query ? "Search results" : "People" }));
     const shown = query ? people : people.slice(0, 12);
     if (!shown.length) {
-      list.append(el("div", { class: "empty" }, el("p", { text: "Nobody found." })));
+      list.append(el("p", { text: "Nobody found." }));
     }
     for (const person of shown) list.append(personRow(person, friendButtons(person, user)));
   };
