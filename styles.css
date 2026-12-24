@@ -5412,7 +5412,7 @@ html[data-mobile="on"] .field {
 }
 .set-card .set-opt.on {
   background: var(--active);
-  border-color: var(--accent);
+  border-color: transparent;
 }
 .set-opt-icon {
   display: grid;
