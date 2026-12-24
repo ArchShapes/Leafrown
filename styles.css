@@ -906,7 +906,7 @@ img.avatar {
   padding-left: 42px;
   border-radius: var(--radius-search) !important;
   border-color: var(--border);
-  background: transparent;
+  background: var(--surface);
 }
 
 /* .field sets padding with a shorthand later in the file. Longhands win
@@ -915,7 +915,7 @@ img.avatar {
   padding-left: 42px;
   border-radius: var(--radius-search) !important;
   border-color: var(--border);
-  background: transparent;
+  background: var(--surface);
 }
 
 .search-icon {
@@ -1360,7 +1360,7 @@ textarea.field {
   padding: 0 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 14px;
@@ -3308,7 +3308,7 @@ button:disabled {
 .chip-btn:hover {
   filter: brightness(1.06);
   transform: translateY(-1px);
-  box-shadow: 0 3px 10px rgba(20, 16, 10, 0.12);
+  box-shadow: none;
 }
 .icon-btn:hover,
 .fab:hover {
@@ -4588,7 +4588,7 @@ textarea.field {
   padding: 0 14px;
   font-size: 14px;
   border: 1px solid var(--border-strong);
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
   text-decoration: none;
 }
@@ -4636,7 +4636,7 @@ textarea.field {
   padding: 5px 14px 5px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 15px;
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
 }
 .create-back-row .link-btn:hover { border-color: var(--accent); }
@@ -5655,7 +5655,7 @@ label {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 6px 16px rgba(20, 16, 10, 0.05);
+  box-shadow: none;
 }
 
 /* Posts keep their hairline rhythm but gain a soft surface + corner. */
@@ -5670,7 +5670,7 @@ label {
   padding: 22px 20px 16px;
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 8px 20px rgba(20, 16, 10, 0.06);
+  box-shadow: none;
 }
 .set-card + .set-card {
   margin-top: 16px;
@@ -5681,14 +5681,14 @@ label {
   padding: 22px 20px;
   border-radius: 16px;
   background: var(--surface-soft);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 6px 16px rgba(20, 16, 10, 0.05);
+  box-shadow: none;
 }
 
 .edit-form {
   padding: 22px 20px 20px;
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.04), 0 6px 16px rgba(20, 16, 10, 0.05);
+  box-shadow: none;
   border-bottom: 0;
   margin-bottom: 20px;
 }
@@ -5698,7 +5698,7 @@ label {
   border-radius: 14px;
   background: var(--surface-soft);
   border-bottom: 0;
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+  box-shadow: none;
 }
 
 .publish-card {
@@ -5706,7 +5706,7 @@ label {
   border-radius: 14px;
   background: var(--surface);
   border-bottom: 0;
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+  box-shadow: none;
 }
 
 .composer {
@@ -5714,7 +5714,7 @@ label {
   border-radius: 14px;
   background: var(--surface-soft);
   border-bottom: 0;
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
+  box-shadow: none;
 }
 
 .empty {
@@ -5727,10 +5727,10 @@ label {
 
 .alert {
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 10px rgba(20, 16, 10, 0.04);
+  box-shadow: none;
 }
 
-/* Hover: gentle lift + stronger shadow, still calm. */
+/* Hover: subtle border change only, no lift or shadow. */
 .post:hover,
 .set-card:hover,
 .create-card:hover,
@@ -5738,33 +5738,10 @@ label {
 .publish-card:hover,
 .composer:hover,
 .alert:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 1px 2px rgba(20, 16, 10, 0.03), 0 4px 12px rgba(20, 16, 10, 0.04);
   border-color: var(--border-strong);
 }
 
-/* Dark theme: slightly stronger shadows for depth. */
-html[data-theme="dark"] .card,
-html[data-theme="dark"] .post,
-html[data-theme="dark"] .set-card,
-html[data-theme="dark"] .create-card,
-html[data-theme="dark"] .edit-form,
-html[data-theme="dark"] .nudge,
-html[data-theme="dark"] .publish-card,
-html[data-theme="dark"] .composer,
-html[data-theme="dark"] .empty,
-html[data-theme="dark"] .alert {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.12);
-}
-html[data-theme="dark"] .post:hover,
-html[data-theme="dark"] .set-card:hover,
-html[data-theme="dark"] .create-card:hover,
-html[data-theme="dark"] .nudge:hover,
-html[data-theme="dark"] .publish-card:hover,
-html[data-theme="dark"] .composer:hover,
-html[data-theme="dark"] .alert:hover {
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18), 0 8px 18px rgba(0, 0, 0, 0.18);
-}
+
 
 @media (prefers-reduced-motion: reduce) {
   .card,
