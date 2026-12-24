@@ -3457,7 +3457,6 @@ button:disabled {
 .modal-back { animation: back-in 0.2s ease both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .main.enter > *,
   .act.liked .icon, .act.disliked .icon, .act.liked:hover .icon {
     animation: none;
   }
@@ -4640,12 +4639,43 @@ textarea.field {
 }
 .create-back-row .link-btn:hover { border-color: var(--accent); }
 .create-back-row .icon { width: 18px; height: 18px; }
+.create-tips {
+  margin-top: 18px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+.create-tips .section-title {
+  margin: 0 0 12px;
+  padding-left: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.create-tips-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.create-tips-list li::marker { color: var(--accent); }
+.create-tips-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
 @media (max-width: 780px) {
   .create-choice-card, .create-card { padding: 26px 20px 20px; }
   .create-choice-option { padding: 28px 22px; }
   .create-choice-name { font-size: 21px; }
   .create-choice-card .section-title,
   .create-card .section-title { font-size: 21px; }
+  .create-tips { padding: 18px 18px; }
 }
 
 /* v1345: the comment and reply box gets its line back. A later rule took
@@ -4960,14 +4990,7 @@ textarea.field {
   }
 }
 
-/* Page change motion: a soft blur only. No slide or fade. */
-@keyframes page-blur-in {
-  from { filter: blur(5px); }
-  to { filter: blur(0); }
-}
-.main.enter > * {
-  animation: page-blur-in 0.4s var(--ease) both;
-}
+/* Page changes have no entrance animation. */
 
 /* ---------- Terminal (staff): rounded panel in Brass Mono ---------- */
 .terminal {
@@ -5301,6 +5324,13 @@ html[data-mobile="on"] .create-choice-card {
 html[data-mobile="on"] .set-card + .set-card {
   margin-top: 16px;
   padding-top: 20px;
+}
+html[data-mobile="on"] .create-tips {
+  margin-top: 16px;
+  padding: 18px 18px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
 }
 html[data-mobile="on"] .composer {
   margin-bottom: 16px;

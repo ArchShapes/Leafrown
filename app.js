@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.87";
+const APP_VERSION = "14.88";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3926,7 +3926,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1487",
+      icon: "/favicon.svg?v=1488",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5168,7 +5168,31 @@ function createView(user, forDiscussion = null, options = {}) {
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
   choiceWrap.append(choiceGlobal, choiceDiscussion);
-  if (!forDiscussion && !createChoice) wrap.append(choiceWrap);
+  if (!forDiscussion && !createChoice) {
+    wrap.append(choiceWrap);
+    /* Tips and shortcuts under the two choices, so Create does not feel empty. */
+    const tips = el("div", { class: "card create-tips" });
+    tips.append(el("h2", { class: "section-title", text: "Tips" }));
+    const tipList = el("ul", { class: "create-tips-list" });
+    for (const tip of [
+      "One post can hold up to 7 photos.",
+      "Tags help people find your post in search.",
+      "Use a Discussion when you want one place for a topic.",
+      "In post options you can choose who can comment.",
+    ]) {
+      tipList.append(el("li", { text: tip }));
+    }
+    tips.append(tipList);
+    tips.append(
+      el(
+        "div",
+        { class: "create-tips-links" },
+        el("a", { class: "link-btn", href: "#/global", text: "See global posts" }),
+        el("a", { class: "link-btn", href: "#/discussions", text: "Browse discussions" })
+      )
+    );
+    wrap.append(tips);
+  }
 
   /* Card 1: a new discussion, made in three short steps.
      Step 1: name. Step 2: logo (or Skip for the first letter).
@@ -6629,7 +6653,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1487",
+      icon: "/favicon.svg?v=1488",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
