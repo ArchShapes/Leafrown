@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   created_at          INTEGER NOT NULL,
   username_changed_at INTEGER,
   banned_at           INTEGER,
+  disabled_at         INTEGER,
   last_ip             TEXT,
   signup_ip_hash      TEXT,
   svg_strikes         INTEGER NOT NULL DEFAULT 0,

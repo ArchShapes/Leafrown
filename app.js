@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.93";
+const APP_VERSION = "14.94";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -229,6 +229,23 @@ function icon(name) {
   svg.setAttribute("class", "icon");
   svg.innerHTML = ICON_PATHS[name] || "";
   return svg;
+}
+
+/* A small line drawing for empty pages, with the text below it. */
+function emptyState(message, kind = "posts") {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 120 84");
+  svg.setAttribute("class", "empty-art-svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.innerHTML = kind === "locked"
+    ? '<rect x="24" y="12" width="72" height="60" rx="14"/><rect x="49" y="36" width="22" height="18" rx="5"/><path d="M53 36v-5a7 7 0 0 1 14 0v5"/><circle cx="60" cy="45" r="2.2" fill="currentColor" stroke="none"/><path d="M36 27h14M36 60h8" opacity=".5"/>'
+    : '<rect x="22" y="10" width="76" height="60" rx="14"/><path d="M36 30h48M36 42h36M36 54h22" opacity=".55"/><circle cx="96" cy="17" r="3" fill="var(--accent)" stroke="none"/><path d="M94 62c5 4 9 4 13 0"/>';
+  return el("div", { class: "empty empty-art" }, svg, el("p", { text: message }));
 }
 
 const AVATAR_COLORS = ["#8a6f4d", "#6b7f6e", "#8a5f5a", "#607a86", "#7a6a8a", "#8a7d4e", "#5f6f63"];
@@ -3933,7 +3950,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1493",
+      icon: "/favicon.svg?v=1494",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -4094,13 +4111,7 @@ function rankPosts(posts, viewer) {
 function postFeed(user, posts, query, source = "") {
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
-    feed.append(
-      el(
-        "div",
-        { class: "empty" },
-        el("p", { text: query ? "No post matches “" + query + "”." : "No posts yet." })
-      )
-    );
+    feed.append(emptyState(query ? "No post matches “" + query + "”." : "No posts here."));
     return feed;
   }
   for (const post of posts) feed.append(postCard(post, user, false, source));
@@ -4157,7 +4168,7 @@ function feedHas(posts, id) {
 function sentinelFeed(user, posts, query, source, globalOnly) {
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
-    feed.append(el("div", { class: "empty" }, el("p", { text: query ? "No post matches \u201c" + query + "\u201d." : "No posts yet." })));
+    feed.append(emptyState(query ? "No post matches \u201c" + query + "\u201d." : "No posts here."));
     return feed;
   }
 
@@ -4259,7 +4270,7 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
 function feedPage(user, posts, source) {
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
-    feed.append(el("div", { class: "empty" }, el("p", { text: "No posts yet." })));
+    feed.append(emptyState("No posts here."));
     return feed;
   }
   let shown = 0;
@@ -5128,8 +5139,8 @@ function createEditView(user, postId) {
   if (editLoadKey === key + "|err") {
     wrap.append(
       el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
-      el("div", { class: "empty" }, el("p", { text: editLoadError || "This post could not be opened." })),
-      el("p", { class: "muted" }, el("a", { class: "link-btn", href: "#/", text: "Back to home" }))
+      emptyState(editLoadError || "This post could not be opened.", "locked"),
+      el("p", { class: "muted empty-back" }, el("a", { class: "link-btn", href: "#/", text: "Back to home" }))
     );
     return wrap;
   }
@@ -6243,6 +6254,9 @@ function settingsView() {
   const viewer = me();
   if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
     const deleteCard = el("div", { class: "card set-card danger-card" });
+    deleteCard.append(el("h2", { class: "section-title", text: "Danger Zone" }));
+    deleteCard.append(el("p", { class: "notice", text: "Disable signs you out and hides your posts. Sign in again to bring them back. Delete is permanent." }));
+    const dangerActions = el("div", { class: "danger-actions" });
     const delBtn = el("button", { class: "btn danger", type: "button", text: "Delete Account" });
     delBtn.addEventListener("click", async () => {
       const typed = await promptDialog({
@@ -6273,7 +6287,27 @@ function settingsView() {
       go("#/"); render();
       toast("Account deleted.");
     });
-    deleteCard.append(delBtn);
+    const disBtn = el("button", { class: "btn", type: "button", text: "Disable Account" });
+    disBtn.addEventListener("click", async () => {
+      const yes = await confirmDialog({
+        title: "Disable your account?",
+        body: "This signs you out and hides your posts. Sign in again to bring your account and posts back.",
+        confirmText: "Disable Account",
+        cancelText: "Keep my account",
+      });
+      if (!yes) return;
+      try {
+        await api("/me/disable", { method: "POST" });
+      } catch (e) { toast(e.message); return; }
+      data = { ...EMPTY_DATA };
+      try { localStorage.removeItem(SIGNED_IN_KEY); } catch (err) {}
+      authMode = "in"; authError = ""; editingProfile = false;
+      if (activeComments) activeComments.close();
+      go("#/"); render();
+      toast("Account disabled. Sign in again to bring it back.");
+    });
+    dangerActions.append(delBtn, disBtn);
+    deleteCard.append(dangerActions);
     wrap.append(deleteCard);
   }
   return wrap;
@@ -6810,7 +6844,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1493",
+      icon: "/favicon.svg?v=1494",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {

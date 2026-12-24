@@ -919,7 +919,7 @@ async function postsPage(env, user, before, globalOnly) {
       : { results: [] },
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.disabled_at AS disabledAt, u.email AS email,
               COALESCE(s.allow_comments, 1) AS allowComments, COALESCE(s.hide_comments, 0) AS hideComments, COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
@@ -928,9 +928,10 @@ async function postsPage(env, user, before, globalOnly) {
     ).all(),
   ]);
   const bannedIds = new Set((users.results || []).filter((u) => u.bannedAt).map((u) => u.id));
+  const disabledIds = new Set((users.results || []).filter((u) => u.disabledAt).map((u) => u.id));
   const staffViewer = isStaff(user);
   const friendIds = await friendIdSet(env, user.id);
-  const visible = page.filter((r) => (staffViewer || !bannedIds.has(r.userId)) && maySeePost(r, user, friendIds, staffViewer));
+  const visible = page.filter((r) => !disabledIds.has(r.userId) && (staffViewer || !bannedIds.has(r.userId)) && maySeePost(r, user, friendIds, staffViewer));
   const norm = (r) => ({
     id: r.id,
     userId: r.userId,
@@ -979,7 +980,7 @@ async function currentUser(request, env) {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
             u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt,
-            u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil, COALESCE(u.terms_version, 0) AS termsVersion
+            u.banned_at AS bannedAt, u.disabled_at AS disabledAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil, COALESCE(u.terms_version, 0) AS termsVersion
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN avatars a ON a.user_id = u.id
@@ -988,7 +989,7 @@ async function currentUser(request, env) {
     .bind(await sha256Hex(token), Date.now())
     .first();
   if (!row) return null;
-  if (row.bannedAt) {
+  if (row.bannedAt || row.disabledAt) {
     await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.id).run().catch(() => {});
     return null;
   }
@@ -1058,6 +1059,9 @@ async function ensureSchema(env) {
   }
   if (!userColumns.includes("banned_at")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN banned_at INTEGER").run();
+  }
+  if (!userColumns.includes("disabled_at")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN disabled_at INTEGER").run();
   }
   if (!userColumns.includes("last_ip")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN last_ip TEXT").run();
@@ -1358,8 +1362,9 @@ async function friendIdSet(env, userId) {
   return ids;
 }
 
-function postRowsFilter(rows, bannedIds, viewer, friendIds, staffViewer) {
+function postRowsFilter(rows, bannedIds, viewer, friendIds, staffViewer, disabledIds) {
   return rows.filter((p) =>
+    (disabledIds ? !disabledIds.has(p.userId) : true) &&
     (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, viewer, friendIds, staffViewer)
   );
 }
@@ -1392,7 +1397,7 @@ async function buildState(env, user) {
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email, u.last_ip AS lastIp,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,               u.last_ip AS lastIp, u.disabled_at AS disabledAt,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch,
@@ -1444,6 +1449,7 @@ async function buildState(env, user) {
   /* Banned people stay private: only staff can see them and their posts. */
   const staffViewer = isStaff(user);
   const bannedIds = new Set((users.results || []).filter((u) => u.bannedAt).map((u) => u.id));
+  const disabledIds = new Set((users.results || []).filter((u) => u.disabledAt).map((u) => u.id));
   const friendIds = await friendIdSet(env, user.id);
   /* Follower and following counts, for the profile page. */
   const followerCount = {};
@@ -1478,8 +1484,8 @@ async function buildState(env, user) {
 
   return {
     user,
-    discussions,
-    users: (users.results || []).filter((u) => staffViewer || !u.bannedAt).map((u) => ({
+    discussions: discussions.filter((d) => !disabledIds.has(d.ownerId)),
+    users: (users.results || []).filter((u) => !u.disabledAt && (staffViewer || !u.bannedAt)).map((u) => ({
       id: u.id,
       username: u.username,
       name: u.name,
@@ -1500,7 +1506,7 @@ async function buildState(env, user) {
       email: u.id === user.id ? (u.email || "") : undefined,
       lastIp: (staffViewer && isArchShapes(user)) ? (u.lastIp || null) : undefined,
     })),
-    posts: (posts.results || []).filter((p) => (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, user, friendIds, staffViewer)).map((p) => ({
+    posts: (posts.results || []).filter((p) => !disabledIds.has(p.userId) && (staffViewer || !bannedIds.has(p.userId)) && maySeePost(p, user, friendIds, staffViewer)).map((p) => ({
       id: p.id,
       userId: p.userId,
       caption: p.caption,
@@ -1518,7 +1524,7 @@ async function buildState(env, user) {
       asBrand: !!p.asBrand,
       discussionId: p.discussionId || null,
     })),
-    comments: (comments.results || []).filter((c) => staffViewer || !bannedIds.has(c.userId)),
+    comments: (comments.results || []).filter((c) => !disabledIds.has(c.userId) && (staffViewer || !bannedIds.has(c.userId))),
     likes: likeMap,
     dislikes: dislikeMap,
     commentLikes: commentLikeMap,
@@ -1681,6 +1687,9 @@ async function signin(request, env) {
   if (row.bannedAt) return fail("This account has been banned.", 403);
   if (row.timedOutUntil && row.timedOutUntil > Date.now()) return fail("This account is timed out for 1 day. Try again later.", 403);
 
+  /* A disabled account comes back with all its posts on the next sign in. */
+  await env.DB.prepare("UPDATE users SET disabled_at = NULL WHERE id = ?").bind(row.id).run();
+
   const signinIp = clientIp(request);
   if (signinIp) {
     await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIp, row.id).run().catch(() => {});
@@ -1802,6 +1811,14 @@ async function deleteAccount(request, env, user) {
   if (!typed || typed !== String(user.username || "").toLowerCase()) return fail("That username is not right.", 401);
   await addStaffLog(env, user, "account.delete", "@" + user.username + " (own account)");
   await wipeAccount(env, user.id);
+  return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
+}
+
+async function disableAccount(request, env, user) {
+  if (String(user.username || "").toLowerCase() === "leafrown") return fail("The Leafrown account cannot be disabled.", 403);
+  await env.DB.prepare("UPDATE users SET disabled_at = ? WHERE id = ?").bind(Date.now(), user.id).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run().catch(() => {});
+  await addStaffLog(env, user, "account.disable", "@" + user.username);
   return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
 }
 
@@ -2979,10 +2996,12 @@ async function searchAll(env, user, rawQuery) {
     const rows = await env.DB.prepare("SELECT id FROM users WHERE banned_at IS NOT NULL").all();
     bannedIds = new Set((rows.results || []).map((r) => r.id));
   }
+  const disabledRows = await env.DB.prepare("SELECT id FROM users WHERE disabled_at IS NOT NULL").all();
+  const disabledIds = new Set((disabledRows.results || []).map((r) => r.id));
   const [people, posts, comments, discRows] = await Promise.all([
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt,
+              (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.disabled_at AS disabledAt,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
@@ -3012,10 +3031,10 @@ async function searchAll(env, user, rawQuery) {
     ).bind(like, like, like, like).all(),
   ]);
   const friendIds = await friendIdSet(env, user.id);
-  const postRows = (postRowsFilter(posts.results || [], bannedIds, user, friendIds, staffViewer));
+  const postRows = (postRowsFilter(posts.results || [], bannedIds, user, friendIds, staffViewer, disabledIds));
   const postIds = postRows.map((p) => p.id);
   let likeRows = [];
-  let commentRows = (comments.results || []).filter((c) => !bannedIds.has(c.userId));
+  let commentRows = (comments.results || []).filter((c) => !disabledIds.has(c.userId) && !bannedIds.has(c.userId));
   if (postIds.length) {
     const marks = postIds.map(() => "?").join(",");
     const [pl, cl, dl] = await Promise.all([
@@ -3045,7 +3064,7 @@ async function searchAll(env, user, rawQuery) {
                 (image IS NOT NULL) AS hasImage, images AS imagesJson
            FROM posts WHERE id IN (${marks3})`
       ).bind(...extraIds).all();
-      needPosts = postRowsFilter(found.results || [], bannedIds, user, friendIds, staffViewer);
+      needPosts = postRowsFilter(found.results || [], bannedIds, user, friendIds, staffViewer, disabledIds);
       const needIds = needPosts.map((p) => p.id);
       if (needIds.length) {
         const m4 = needIds.map(() => "?").join(",");
@@ -3079,8 +3098,8 @@ async function searchAll(env, user, rawQuery) {
     }
     const outComments = commentRows.filter((c) => byId[c.postId]);
     return json({
-      discussions: (discRows.results || []).filter((d) => !bannedIds.has(d.ownerId)).map(discussionRowToJson),
-      people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
+      discussions: (discRows.results || []).filter((d) => !disabledIds.has(d.ownerId) && !bannedIds.has(d.ownerId)).map(discussionRowToJson),
+      people: (people.results || []).filter((u) => !u.disabledAt && (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
         id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
         createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
       })),
@@ -3090,11 +3109,11 @@ async function searchAll(env, user, rawQuery) {
     });
   }
   return json({
-    people: (people.results || []).filter((u) => (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
+    people: (people.results || []).filter((u) => !u.disabledAt && (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
       id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
       createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
     })),
-    discussions: (discRows.results || []).filter((d) => !bannedIds.has(d.ownerId)).map(discussionRowToJson),
+    discussions: (discRows.results || []).filter((d) => !disabledIds.has(d.ownerId) && !bannedIds.has(d.ownerId)).map(discussionRowToJson),
     posts: postRows.map((p) => ({
       id: p.id, userId: p.userId, caption: p.caption,
       tags: p.tags ? String(p.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
@@ -3722,6 +3741,11 @@ export async function onRequest(context) {
     if (path === "/me/delete" && method === "POST") {
       if (!user) return fail("Sign in first.", 401);
       return await deleteAccount(request, env, user);
+    }
+
+    if (path === "/me/disable" && method === "POST") {
+      if (!user) return fail("Sign in first.", 401);
+      return await disableAccount(request, env, user);
     }
 
     if (path === "/settings" && method === "PATCH") {

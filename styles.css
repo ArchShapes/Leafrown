@@ -1269,7 +1269,7 @@ img.avatar {
 
 textarea.field {
   min-height: 110px;
-  resize: vertical;
+  resize: none;
   line-height: 1.6;
 }
 
@@ -5418,22 +5418,20 @@ html[data-mobile="on"] .field {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
   order: 0;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--surface);
+  border: 0;
+  background: transparent;
   color: var(--muted);
-  transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  transition: color 0.16s var(--ease);
 }
 .set-opt-icon .icon {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 .set-card .set-opt.on .set-opt-icon {
   color: var(--accent);
-  border-color: transparent;
 }
 .set-opt-text {
   display: flex;
@@ -5563,6 +5561,42 @@ label {
 .btn:active:not(:disabled),
 .link-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+/* Card buttons sit a little closer to the text edge. */
+.set-card > .btn,
+.set-card > .danger-actions {
+  margin-left: -8px;
+}
+.danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Empty pages show a small line drawing above the text. */
+.empty-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 20px;
+  border: 0;
+  border-radius: 0;
+  text-align: center;
+}
+.empty-art p {
+  margin: 0;
+}
+.empty-art-svg {
+  width: 112px;
+  height: 78px;
+  opacity: 0.8;
+}
+.empty-back {
+  margin-top: 16px;
+  text-align: center;
 }
 
 /* A short fade and rise when the page switches to another. */
