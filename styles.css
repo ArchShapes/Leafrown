@@ -45,13 +45,13 @@
   --radius-md: 11px;
   --radius-sm: 9px;
   --radius-pill: 11px;
-  --radius-search: 20px;
+  --radius-search: 30px;
   /* Flat by default. Only floating panels (modals, menus) get a shadow. */
   --shadow: none;
   --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --input-shadow: 0 1px 2px rgba(52, 49, 44, 0.06), 0 6px 18px rgba(52, 49, 44, 0.10);
+  --input-shadow: 0 1px 2px rgba(52, 49, 44, 0.03), 0 4px 12px rgba(52, 49, 44, 0.05);
 }
 
 html[data-font="plus"] { --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -907,7 +907,7 @@ img.avatar {
   padding-bottom: 11px;
   padding-left: 42px;
   border-radius: var(--radius-search);
-  background: var(--bg);
+  background: transparent;
 }
 
 /* .field sets padding with a shorthand later in the file. Longhands win
@@ -1141,7 +1141,7 @@ img.avatar {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.18);
+  box-shadow: 0 4px 12px rgba(20, 16, 10, 0.10);
 }
 
 .follow-menu[hidden] {
@@ -1254,7 +1254,7 @@ img.avatar {
   padding: 12px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: var(--bg);
+  background: transparent;
   color: inherit;
   font: inherit;
   font-size: 15px;
@@ -2185,7 +2185,7 @@ textarea.field {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.18);
+  box-shadow: 0 4px 12px rgba(20, 16, 10, 0.10);
   animation: rise 0.2s var(--ease) both;
 }
 
@@ -2230,7 +2230,7 @@ textarea.field {
   font-weight: 500;
   line-height: 1.45;
   text-align: center;
-  box-shadow: 0 8px 24px rgba(20, 16, 10, 0.25);
+  box-shadow: 0 4px 12px rgba(20, 16, 10, 0.12);
   opacity: 0;
   transform: translate(-50%, 8px);
   pointer-events: none;
@@ -3646,7 +3646,7 @@ body.dm-thread-open .main { padding-bottom: 10px; }
 .comment-form .field {
   border: 1px solid var(--border-strong);
   border-radius: 17px;
-  background: var(--bg);
+  background: transparent;
   padding: 10px 14px;
   box-shadow: none;
 }
