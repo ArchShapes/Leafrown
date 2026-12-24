@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.84";
+const APP_VERSION = "14.85";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1030,15 +1030,27 @@ function viewerHidesComments() {
   return !!(row && row.hideComments);
 }
 
+/* One toast node stays in place and slides softly. A new message swaps the
+   text and restarts the timer, so fast messages never overlap or jump. */
+let toastNode = null;
 let toastTimer = 0;
+let toastRemoveTimer = 0;
 function toast(message) {
-  document.querySelector(".toast")?.remove();
-  const node = el("div", { class: "toast", role: "status", text: message });
-  document.body.append(node);
   clearTimeout(toastTimer);
+  clearTimeout(toastRemoveTimer);
+  if (!toastNode || !toastNode.isConnected) {
+    toastNode = el("div", { class: "toast", role: "status" });
+    document.body.append(toastNode);
+  }
+  toastNode.textContent = message;
+  toastNode.classList.add("show");
   toastTimer = setTimeout(() => {
-    node.classList.add("leaving");
-    setTimeout(() => node.remove(), 240);
+    if (!toastNode) return;
+    toastNode.classList.remove("show");
+    toastRemoveTimer = setTimeout(() => {
+      if (toastNode) toastNode.remove();
+      toastNode = null;
+    }, 240);
   }, 3200);
 }
 
@@ -1299,6 +1311,30 @@ function setExpPref(on) {
   }
   applyExp();
 }
+
+/* ---------- mobile user interface ---------- */
+
+/* On when the link has ?mobile=true, or on a phone, or on a tall screen. */
+function mobileUiWanted() {
+  const param = new URLSearchParams(location.search).get("mobile");
+  if (param !== null) {
+    const value = String(param).toLowerCase();
+    if (["1", "true", "on", "yes"].includes(value)) return true;
+    if (["0", "false", "off", "no"].includes(value)) return false;
+  }
+  const narrow = !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
+  const touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  const ratio = window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 1;
+  return narrow || (touch && ratio <= 0.75) || ratio <= 0.55;
+}
+
+function applyMobileUi() {
+  if (mobileUiWanted()) document.documentElement.dataset.mobile = "on";
+  else delete document.documentElement.dataset.mobile;
+}
+
+window.addEventListener("resize", applyMobileUi);
+window.addEventListener("orientationchange", applyMobileUi);
 
 /* ---------- font ---------- */
 
@@ -3911,7 +3947,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1484",
+      icon: "/favicon.svg?v=1485",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -4799,6 +4835,17 @@ function profileView(viewer, username) {
                     const open = panel.hidden;
                     panel.hidden = !open;
                     button.setAttribute("aria-expanded", open ? "true" : "false");
+                    if (open) {
+                      /* Keep the menu inside the screen, even on a phone. */
+                      const rect = button.getBoundingClientRect();
+                      const width = Math.min(250, window.innerWidth - 16);
+                      const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+                      panel.style.position = "fixed";
+                      panel.style.width = width + "px";
+                      panel.style.left = left + "px";
+                      panel.style.right = "auto";
+                      panel.style.top = (rect.bottom + 8) + "px";
+                    }
                   },
                 },
                 icon("gear")
@@ -6619,7 +6666,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1484",
+      icon: "/favicon.svg?v=1485",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -7266,6 +7313,7 @@ async function boot() {
   applyTheme();
   applyNav();
   applyExp();
+  applyMobileUi();
   applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}

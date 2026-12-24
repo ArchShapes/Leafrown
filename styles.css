@@ -179,17 +179,6 @@ img {
   }
 }
 
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
 .card,
 .post,
 .composer,
@@ -1152,12 +1141,11 @@ img.avatar {
   right: 0;
   z-index: 30;
   width: 250px;
+  max-width: calc(100vw - 16px);
   padding: 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgba(20, 16, 10, 0.18);
 }
 
@@ -2240,14 +2228,23 @@ textarea.field {
   z-index: 1000;
   max-width: calc(100vw - 32px);
   padding: 12px 22px;
-  border-radius: var(--radius-md);
+  border-radius: calc(var(--radius-md) + 10px);
   background: var(--accent);
   color: #ffffff;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
   box-shadow: 0 8px 24px rgba(20, 16, 10, 0.25);
-  transform: translateX(-50%);
-  animation: toast-in 0.3s var(--ease) both;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 /* Settings */
@@ -3263,10 +3260,6 @@ textarea.field {
   0% { box-shadow: 0 0 0 0 var(--halo); }
   100% { box-shadow: 0 0 0 10px rgba(0, 0, 0, 0); }
 }
-@keyframes toast-out {
-  to { opacity: 0; transform: translate(-50%, 6px); }
-}
-
 /* Refreshed lists paint in place. No entrance motion on each update. */
 
 .card, .post, .empty {
@@ -3378,9 +3371,6 @@ button:disabled {
 .modal-card, .sheet {
   animation: sheet-in 0.3s var(--ease) both;
 }
-.toast.leaving {
-  animation: toast-out 0.25s ease-in both;
-}
 .comment-target .comment-bubble {
   animation: target-pulse 0.9s var(--ease) 2;
 }
@@ -3491,19 +3481,17 @@ button:disabled {
 /* Panels and backdrops fade in together. */
 .modal-back { animation: back-in 0.2s ease both; }
 
-/* Toasts rise in. */
-.toast { animation: rise-in 0.25s var(--ease) both; }
-
 /* New posts land softly. */
 .post.new-post-in { animation: rise-in 0.4s var(--ease) both; }
 
 
 
 @media (prefers-reduced-motion: reduce) {
-  .main.enter, .main.enter .cards > *, .main.enter .people-list > *, .toast, .post.new-post-in,
+  .main.enter, .main.enter .cards > *, .main.enter .people-list > *, .post.new-post-in,
   .act.liked .icon, .act.disliked .icon, .act.liked:hover .icon {
     animation: none;
   }
+  .toast { transition: none; }
 }
 
 
@@ -4676,9 +4664,9 @@ textarea.field {
 .create-card .field { font-size: 17px; padding: 15px 18px; }
 .create-choice-card .notice { font-size: 15.5px; }
 .create-choice-foot .btn,
-.create-foot .btn { font-size: 15px; padding: 8px 20px; min-height: 40px; }
+.create-foot .btn { font-size: 14px; padding: 5px 18px; min-height: 34px; }
 .create-choice-foot .link-btn,
-.create-foot .link-btn { font-size: 15px; padding: 8px 16px; min-height: 40px; }
+.create-foot .link-btn { font-size: 14px; padding: 6px 14px; min-height: 34px; }
 .create-back-row {
   display: flex;
   justify-content: flex-start;
@@ -5220,5 +5208,159 @@ html[data-ui="experimental"] .link-btn {
   border-radius: var(--radius);
 }
 html[data-ui="experimental"] .field {
+  border-radius: var(--radius);
+}
+
+/* ---------- Mobile user interface ----------
+   On for ?mobile=true, and on phones or tall screens. Single column, a
+   floating bottom menu, and soft surfaces. */
+html[data-mobile="on"] .shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-mobile="on"] .rail {
+  display: none;
+}
+html[data-mobile="on"] .side {
+  position: fixed;
+  top: auto;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 10px;
+  z-index: 10;
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+  height: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--nav-bg);
+  box-shadow: var(--input-shadow);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-mobile="on"] .side .brand,
+html[data-mobile="on"] .side .side-foot {
+  display: none;
+}
+html[data-mobile="on"] .navlink.nav-people {
+  display: none;
+}
+html[data-mobile="on"] .side-staff .navlink.nav-people {
+  display: flex;
+}
+html[data-mobile="on"] .navlink.nav-global,
+html[data-mobile="on"] .navlink.nav-discussions {
+  display: none;
+}
+html[data-mobile="on"] .nav {
+  flex-direction: row;
+  flex: 1;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0 auto;
+  width: 100%;
+}
+html[data-mobile="on"] .navlink {
+  flex: 1;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+html[data-mobile="on"] .navlink .icon {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+}
+html[data-mobile="on"] .navlink.active {
+  background: none;
+}
+html[data-mobile="on"] .navlink.active .icon {
+  border-radius: var(--radius-md);
+  background: var(--active);
+}
+html[data-mobile="on"] .navlink .nav-badge {
+  display: none;
+}
+html[data-mobile="on"] .nav .navlink {
+  order: 1;
+}
+html[data-mobile="on"] .navlink[href="#/home"] {
+  order: 1;
+}
+html[data-mobile="on"] .navlink.nav-notifications {
+  order: 2;
+}
+html[data-mobile="on"] .navlink[href="#/friends"] {
+  order: 3;
+}
+html[data-mobile="on"] .navlink.nav-create {
+  order: 4;
+}
+html[data-mobile="on"] .navlink[href^="#/u/"] {
+  order: 5;
+}
+html[data-mobile="on"] .navlink[href="#/settings"] {
+  order: 6;
+}
+html[data-mobile="on"] .navlink[href="#/feedback"] {
+  order: 7;
+}
+html[data-mobile="on"] .navlink[href="#/dms"] {
+  order: 8;
+}
+html[data-mobile="on"] .main {
+  max-width: none;
+  margin: 0 auto;
+  padding: 16px 10px 112px;
+}
+html[data-mobile="on"] .post-img {
+  max-height: 520px;
+}
+html[data-mobile="on"] .toast {
+  bottom: 96px;
+}
+html[data-mobile="on"] .page-head {
+  margin-bottom: 20px;
+}
+html[data-mobile="on"] .page-head h1 {
+  font-size: 24px;
+}
+html[data-mobile="on"] .post,
+html[data-mobile="on"] .set-card,
+html[data-mobile="on"] .create-card,
+html[data-mobile="on"] .create-choice-card,
+html[data-mobile="on"] .alert {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+html[data-mobile="on"] .set-card,
+html[data-mobile="on"] .create-card,
+html[data-mobile="on"] .create-choice-card {
+  margin-top: 16px;
+  padding: 20px 18px 16px;
+}
+html[data-mobile="on"] .set-card + .set-card {
+  margin-top: 16px;
+  padding-top: 20px;
+}
+html[data-mobile="on"] .composer {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+html[data-mobile="on"] .btn,
+html[data-mobile="on"] .link-btn {
+  border-radius: var(--radius);
+}
+html[data-mobile="on"] .field {
   border-radius: var(--radius);
 }
