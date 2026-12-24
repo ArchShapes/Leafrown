@@ -906,7 +906,7 @@ img.avatar {
   padding-right: 16px;
   padding-bottom: 11px;
   padding-left: 42px;
-  border-radius: var(--radius-search);
+  border-radius: var(--radius-search) !important;
   background: transparent;
 }
 
@@ -914,7 +914,7 @@ img.avatar {
    only when this rule is more specific, so keep .field.search-field. */
 .field.search-field {
   padding-left: 42px;
-  border-radius: var(--radius-search);
+  border-radius: var(--radius-search) !important;
 }
 
 .search-icon {
