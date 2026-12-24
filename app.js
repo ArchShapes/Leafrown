@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.02";
+const APP_VERSION = "15.03";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3957,7 +3957,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1502",
+      icon: "/favicon.svg?v=1503",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -5217,22 +5217,24 @@ function createView(user, forDiscussion = null, options = {}) {
   const choiceGlobal = el(
     "button",
     {
-      class: "card create-choice-option",
+      class: "create-choice-option",
       type: "button",
       "aria-pressed": "false",
       onclick: () => { createView._choice = "post"; render(); },
     },
+    icon("globe"),
     el("span", { class: "create-choice-name", text: "Global Post" }),
     el("span", { class: "create-choice-hint", text: "A normal post for everyone." })
   );
   const choiceDiscussion = el(
     "button",
     {
-      class: "card create-choice-option",
+      class: "create-choice-option",
       type: "button",
       "aria-pressed": "false",
       onclick: () => { createView._choice = "discussion"; render(); },
     },
+    icon("hash"),
     el("span", { class: "create-choice-name", text: "Discussion" }),
     el("span", { class: "create-choice-hint", text: "A place like a profile, for one topic. People post inside it." })
   );
@@ -5240,7 +5242,7 @@ function createView(user, forDiscussion = null, options = {}) {
   if (!forDiscussion && !createChoice) {
     wrap.append(choiceWrap);
     /* Tips and shortcuts under the two choices, so Create does not feel empty. */
-    const tips = el("div", { class: "card create-tips" });
+    const tips = el("div", { class: "create-tips" });
     tips.append(el("h2", { class: "section-title", text: "Tips" }));
     const tipList = el("ul", { class: "create-tips-list" });
     for (const tip of [
@@ -5265,7 +5267,7 @@ function createView(user, forDiscussion = null, options = {}) {
     wrap.append(tips);
 
     /* Starter captions fill the form so a new post is quick to begin. */
-    const ideas = el("div", { class: "card create-tips create-extra" });
+    const ideas = el("div", { class: "create-tips create-extra" });
     ideas.append(el("h2", { class: "section-title", text: "Post ideas" }));
     const ideaRow = el("div", { class: "create-ideas" });
     for (const idea of [
@@ -5946,7 +5948,7 @@ function settingsView() {
 
   const fontCard = el("div", { class: "card set-card" });
   fontCard.append(el("h2", { class: "section-title", text: "Font" }));
-  fontCard.append(el("p", { class: "notice", text: "Choose the font for all text. Plus Jakarta Sans is the default." }));
+  
   const fontGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "Font" });
   for (const value of FONT_PREFS) {
     const on = fontPref() === value;
@@ -6851,7 +6853,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1502",
+      icon: "/favicon.svg?v=1503",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -7543,7 +7545,7 @@ async function boot() {
   rememberNotifications();
   setInterval(() => {
     pollNotifications();
-  }, 15020);
+  }, 15030);
 }
 
 boot();

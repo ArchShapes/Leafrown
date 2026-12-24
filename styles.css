@@ -4660,7 +4660,7 @@ textarea.field {
   line-height: 1.55;
 }
 /* Bullets match the text color, not the accent. */
-.create-tips-list li::marker { color: var(--text); }
+.create-tips-list li::marker { color: var(--muted); }
 .create-tips-links {
   display: flex;
   flex-wrap: wrap;
@@ -5726,7 +5726,6 @@ label {
 }
 
 /* Hover: gentle lift + stronger shadow, still calm. */
-.card:hover,
 .post:hover,
 .set-card:hover,
 .create-card:hover,
@@ -5752,7 +5751,6 @@ html[data-theme="dark"] .empty,
 html[data-theme="dark"] .alert {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.12);
 }
-html[data-theme="dark"] .card:hover,
 html[data-theme="dark"] .post:hover,
 html[data-theme="dark"] .set-card:hover,
 html[data-theme="dark"] .create-card:hover,
