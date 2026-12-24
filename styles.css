@@ -462,10 +462,6 @@ img.avatar {
   box-shadow: none;
 }
 
-/* The card class sets a radius later. Keep the line under the composer straight. */
-.card.composer {
-  border-radius: 0;
-}
 
 .composer-hint {
   color: var(--muted);
