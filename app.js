@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "14.80";
+const APP_VERSION = "14.81";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3885,7 +3885,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1480",
+      icon: "/favicon.svg?v=1481",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -6047,6 +6047,7 @@ function terminalView(user) {
   const output = el("div", { class: "terminal-output", role: "log", "aria-live": "polite" });
   const history = [];
   let historyIndex = -1;
+  let busy = false;
 
   const input = el("input", {
     class: "terminal-input",
@@ -6057,6 +6058,9 @@ function terminalView(user) {
     spellcheck: "false",
     "aria-label": "Terminal command",
   });
+  const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
+  const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
+  const field = el("span", { class: "terminal-field" }, mirror, caret, input);
 
   const addLine = (content, extraClass) => {
     const node = el("div", { class: "terminal-line" + (extraClass ? " " + extraClass : "") });
@@ -6066,43 +6070,81 @@ function terminalView(user) {
     body.scrollTop = body.scrollHeight;
   };
 
+  /* The block cursor sits under the next character, like a classic terminal. */
+  const syncCaret = () => {
+    const pos = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+    mirror.textContent = input.value.slice(0, pos);
+    const width = caret.offsetWidth || 8;
+    const x = Math.max(0, Math.min(mirror.offsetWidth, field.clientWidth - width));
+    caret.style.transform = "translate(" + x + "px, -50%)";
+  };
+
   const form = el(
     "form",
     {
       class: "terminal-form",
       onsubmit: async (event) => {
         event.preventDefault();
+        if (busy) return;
         const line = input.value.trim();
-        input.value = "";
         if (!line) return;
         history.unshift(line);
         historyIndex = -1;
+        input.value = "";
+        syncCaret();
         if (line.toLowerCase() === "clear") {
           output.replaceChildren();
           return;
         }
         addLine(el("span", { class: "terminal-echo" }, el("span", { class: "terminal-user", text: prompt }), " " + line), "command");
+        /* Lock the input until the answer is on screen, so commands keep their order. */
+        busy = true;
+        form.classList.add("busy");
+        form.classList.remove("focused");
+        input.disabled = true;
+        input.setAttribute("placeholder", "Running\u2026");
         try {
           const result = await api("/terminal", { method: "POST", body: { command: line } });
-          for (const text of result.lines || []) addLine(text);
+          for (const text of result?.lines || []) addLine(text);
         } catch (err) {
-          addLine(err.message, "error");
+          addLine(err?.message || "The command failed.", "error");
+        } finally {
+          busy = false;
+          input.removeAttribute("placeholder");
+          input.disabled = false;
+          form.classList.remove("busy");
+          input.focus();
+          form.classList.add("focused");
+          syncCaret();
         }
-        if (/^(ban|banip|staff)\b/i.test(line)) refresh().catch(() => {});
+        if (/^(ban|banip|staff|verified)\b/i.test(line)) refresh().catch(() => {});
       },
     },
     el("label", { class: "terminal-prompt", for: "terminal-input", text: prompt }),
-    input
+    field
   );
 
   input.addEventListener("keydown", (event) => {
+    if (busy) {
+      event.preventDefault();
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     if (!history.length) return;
     event.preventDefault();
     if (event.key === "ArrowUp") historyIndex = Math.min(history.length - 1, historyIndex + 1);
     else historyIndex = Math.max(-1, historyIndex - 1);
     input.value = historyIndex >= 0 ? history[historyIndex] : "";
+    syncCaret();
   });
+  input.addEventListener("focus", () => {
+    form.classList.add("focused");
+    syncCaret();
+  });
+  input.addEventListener("blur", () => form.classList.remove("focused"));
+  input.addEventListener("input", syncCaret);
+  input.addEventListener("keyup", syncCaret);
+  input.addEventListener("click", syncCaret);
 
   const body = el("div", { class: "terminal-body" }, output, form);
   wrap.append(
@@ -6123,7 +6165,10 @@ function terminalView(user) {
 
   addLine("Connected to Leafrown Terminal. Type help for commands.", "muted");
   addLine("Signed in as @" + user.username + " (" + (admin ? "admin" : "staff") + ").", "muted");
-  setTimeout(() => input.focus(), 0);
+  setTimeout(() => {
+    input.focus();
+    syncCaret();
+  }, 0);
   return wrap;
 }
 
@@ -6511,7 +6556,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1480",
+      icon: "/favicon.svg?v=1481",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {

@@ -57,6 +57,13 @@ CREATE TABLE IF NOT EXISTS staff_logs (
 );
 CREATE INDEX IF NOT EXISTS staff_logs_created ON staff_logs(created_at DESC);
 
+-- Verified badge given or removed in the terminal.
+CREATE TABLE IF NOT EXISTS verified_access (
+  username   TEXT PRIMARY KEY,
+  allowed    INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS password_resets (
   id          TEXT PRIMARY KEY,
   user_id     TEXT NOT NULL,

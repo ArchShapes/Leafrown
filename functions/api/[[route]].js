@@ -88,22 +88,31 @@ function nameIsReserved(value, self = null) {
   return false;
 }
 
-/* Staff given or removed in the terminal. Loaded once per request. */
+/* Staff and verified accounts changed in the terminal. Loaded once per request. */
 let STAFF_GRANTS = new Set();
 let STAFF_REMOVED = new Set();
+let VERIFIED_GRANTS = new Set();
+let VERIFIED_REMOVED = new Set();
 
-async function loadStaffAccess(env) {
-  const rows = await env.DB.prepare("SELECT username, allowed FROM staff_access").all().catch(() => ({ results: [] }));
-  const grants = new Set();
-  const removed = new Set();
-  for (const row of rows.results || []) {
-    const name = String(row.username || "").toLowerCase();
-    if (!name) continue;
-    if (row.allowed) grants.add(name);
-    else removed.add(name);
-  }
-  STAFF_GRANTS = grants;
-  STAFF_REMOVED = removed;
+async function loadTerminalAccess(env) {
+  const read = async (table) => {
+    const grants = new Set();
+    const removed = new Set();
+    const rows = await env.DB.prepare("SELECT username, allowed FROM " + table).all().catch(() => ({ results: [] }));
+    for (const row of rows.results || []) {
+      const name = String(row.username || "").toLowerCase();
+      if (!name) continue;
+      if (row.allowed) grants.add(name);
+      else removed.add(name);
+    }
+    return { grants, removed };
+  };
+  const staff = await read("staff_access");
+  const verified = await read("verified_access");
+  STAFF_GRANTS = staff.grants;
+  STAFF_REMOVED = staff.removed;
+  VERIFIED_GRANTS = verified.grants;
+  VERIFIED_REMOVED = verified.removed;
 }
 
 function isStaff(fields) {
@@ -124,7 +133,11 @@ function isArchShapes(fields) {
 function isVerified(fields) {
   if (!fields) return false;
   if (fields.verified !== undefined && fields.verified !== null) return !!fields.verified;
-  return VERIFIED_NAMES.includes(String(fields.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(fields.name || "").toLowerCase());
+  const values = [String(fields.username || "").toLowerCase(), String(fields.name || "").toLowerCase()].filter(Boolean);
+  if (!values.length) return false;
+  /* A removal in the terminal beats the built-in verified list. */
+  if (values.some((value) => VERIFIED_REMOVED.has(value))) return false;
+  return values.some((value) => VERIFIED_GRANTS.has(value) || VERIFIED_NAMES.includes(value));
 }
 
 /* Staff log: deletions, postings, bans, staff changes and the rest.
@@ -1101,6 +1114,11 @@ async function ensureSchema(env) {
      )`
   ).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS staff_logs_created ON staff_logs(created_at DESC)").run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS verified_access (
+       username TEXT PRIMARY KEY, allowed INTEGER NOT NULL, updated_at INTEGER NOT NULL
+     )`
+  ).run();
 
   const postColumns = await columnsFor("posts");
   if (!postColumns.includes("tags")) {
@@ -3307,6 +3325,8 @@ async function runTerminal(request, env, user) {
         "  iplist                   List accounts with their last IP",
         "  staff give <username>    Give staff to an account",
         "  staff remove <username>  Remove staff from an account",
+        "  verified add <username>   Give the verified badge",
+        "  verified remove <username> Remove the verified badge",
         "  logs                     Show staff logs"
       );
     }
@@ -3364,12 +3384,14 @@ async function runTerminal(request, env, user) {
     return json({ lines });
   }
 
+  /* Admin-only commands. The check sits here and again inside each branch. */
   if (!admin) {
-    if (["iplist", "staff", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
-    return fail("Unknown command: " + command + ". Type help for commands.");
+    if (["iplist", "staff", "verified", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
+    return fail("Command not found: " + command + ". Type help for commands.");
   }
 
   if (command === "iplist") {
+    if (!admin) return fail("Only @archshapes can use iplist.", 403);
     const rows = (await env.DB.prepare("SELECT username, name, last_ip AS lastIp FROM users WHERE last_ip IS NOT NULL AND last_ip != '' ORDER BY username LIMIT 500").all()).results || [];
     if (!rows.length) return json({ lines: ["No IPs saved yet."] });
     const lines = ["Accounts with a saved IP (" + rows.length + "):"];
@@ -3378,6 +3400,7 @@ async function runTerminal(request, env, user) {
   }
 
   if (command === "staff") {
+    if (!admin) return fail("Only @archshapes can use staff.", 403);
     const verb = parts[1] ? parts[1].toLowerCase() : "";
     const wanted = parts.slice(2).join(" ").trim();
     if (verb !== "give" && verb !== "remove") return fail("Use: staff give <username> or staff remove <username>.");
@@ -3403,14 +3426,39 @@ async function runTerminal(request, env, user) {
     return json({ lines: ["@" + target.username + " is no longer staff."] });
   }
 
+  if (command === "verified") {
+    if (!admin) return fail("Only @archshapes can use verified.", 403);
+    const verb = parts[1] ? parts[1].toLowerCase() : "";
+    const wanted = parts.slice(2).join(" ").trim();
+    if (verb !== "add" && verb !== "remove") return fail("Use: verified add <username> or verified remove <username>.");
+    if (!wanted) return fail("Type a username: verified " + verb + " <username>.");
+    const target = await terminalAccount(env, wanted);
+    if (!target) return fail("No account named @" + wanted.replace(/^@/, "") + ".");
+    const handle = String(target.username).toLowerCase();
+    const allowed = verb === "add" ? 1 : 0;
+    await env.DB.prepare(
+      "INSERT INTO verified_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
+    ).bind(handle, allowed, Date.now()).run();
+    await addStaffLog(env, user, verb === "add" ? "verified.give" : "verified.remove", "@" + target.username);
+    if (verb === "add") {
+      VERIFIED_GRANTS.add(handle);
+      VERIFIED_REMOVED.delete(handle);
+      return json({ lines: ["@" + target.username + " is verified now."] });
+    }
+    VERIFIED_REMOVED.add(handle);
+    VERIFIED_GRANTS.delete(handle);
+    return json({ lines: ["@" + target.username + " is no longer verified."] });
+  }
+
   if (command === "logs") {
+    if (!admin) return fail("Only @archshapes can use logs.", 403);
     const rows = (await env.DB.prepare("SELECT actor_username AS actor, action, detail, created_at AS createdAt FROM staff_logs ORDER BY created_at DESC LIMIT 60").all().catch(() => ({ results: [] }))).results || [];
     if (!rows.length) return json({ lines: ["No logs yet."] });
     const lines = rows.map((row) => terminalTime(row.createdAt) + "  @" + row.actor + "  " + row.action + (row.detail ? "  " + row.detail : ""));
     return json({ lines });
   }
 
-  return fail("Unknown command: " + command + ". Type help for commands.");
+  return fail("Command not found: " + command + ". Type help for commands.");
 }
 
 /* ---------- entry ---------- */
@@ -3426,7 +3474,7 @@ export async function onRequest(context) {
 
   try {
     await ensureSchema(env);
-    await loadStaffAccess(env);
+    await loadTerminalAccess(env);
 
     /* Writes must come from this site. A form on another site cannot
        make them, because the browser will not send this check. */
