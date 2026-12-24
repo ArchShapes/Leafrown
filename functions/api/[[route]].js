@@ -3282,7 +3282,7 @@ async function updateSettings(request, env, user) {
 
 /* ---------- terminal (staff) ---------- */
 
-const TERMINAL_VERSION = "1.0.0";
+const TERMINAL_VERSION = "1.1.0";
 
 function terminalTime(stamp) {
   try {
@@ -3317,6 +3317,7 @@ async function runTerminal(request, env, user) {
       "  banip <username>         Ban the last IP of an account",
       "  ban <username>           Ban an account",
       "  banlist                  List banned accounts",
+      "  stafflist                List staff accounts",
       "  version                  Show the terminal version",
     ];
     if (admin) {
@@ -3363,6 +3364,17 @@ async function runTerminal(request, env, user) {
     return json({
       lines: [admin ? "Banned IP " + target.lastIp + " (@" + target.username + ")." : "Banned the IP for @" + target.username + "."],
     });
+  }
+
+  if (command === "stafflist") {
+    const rows = (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || [];
+    const staff = rows.filter((row) => isStaff(row));
+    if (!staff.length) return json({ lines: ["No staff accounts."] });
+    const lines = ["Staff accounts (" + staff.length + "):"];
+    for (const row of staff) {
+      lines.push("  @" + row.username + "  " + row.name + (isArchShapes(row) ? "  (admin)" : ""));
+    }
+    return json({ lines });
   }
 
   if (command === "banlist") {
