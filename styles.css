@@ -5584,6 +5584,7 @@ label {
   justify-content: center;
   gap: 12px;
   padding: 48px 20px;
+  background: transparent;
   border: 0;
   border-radius: 0;
   text-align: center;
@@ -5649,8 +5650,7 @@ label {
 .set-card,
 .create-card,
 .nudge,
-.publish-card,
-.empty {
+.publish-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
