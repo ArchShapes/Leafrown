@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.00";
+const APP_VERSION = "15.02";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -20,7 +20,7 @@ const EMPTY_DATA = {
   feedback: [],
   reports: [],
   ipBans: [],
-      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "geist" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "plus" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -3815,7 +3815,9 @@ function searchView(user) {
     }
 
     if (!people.length && !posts.length && !comments.length && !discussionsFound.length) {
-      box.replaceChildren(emptyState("No results found."));
+      const noRes = emptyState("No results found.");
+      noRes.classList.remove("empty");
+      box.replaceChildren(noRes);
     }
   };
 
@@ -3955,7 +3957,7 @@ function desktopNotification(notification) {
   try {
     const note = new Notification("Leafrown", {
       body: notificationText(notification),
-      icon: "/favicon.svg?v=1500",
+      icon: "/favicon.svg?v=1502",
       tag: notification.id,
     });
     note.onclick = () => {
@@ -6849,7 +6851,7 @@ function dmPopup(item) {
   try {
     const note = new Notification(name + " sent you a message", {
       body: words || "Open Leafrown to read it.",
-      icon: "/favicon.svg?v=1500",
+      icon: "/favicon.svg?v=1502",
       tag: "dm-" + item.otherId,
     });
     note.onclick = () => {
@@ -7541,7 +7543,7 @@ async function boot() {
   rememberNotifications();
   setInterval(() => {
     pollNotifications();
-  }, 15000);
+  }, 15020);
 }
 
 boot();
