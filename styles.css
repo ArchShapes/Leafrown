@@ -5645,7 +5645,6 @@ label {
 
 /* Natural cards: gentle containers so the UI feels less flat/liminal. */
 .card,
-.post,
 .composer,
 .set-card,
 .create-card,
@@ -5658,9 +5657,12 @@ label {
   box-shadow: none;
 }
 
-/* Posts keep their hairline rhythm but gain a soft surface + corner. */
+/* Posts stay flat: hairline separator, no card. */
 .post {
-  border-bottom: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   padding: 20px 22px 14px;
   margin-bottom: 14px;
 }
