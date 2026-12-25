@@ -5851,13 +5851,26 @@ html[data-theme="dark"] .check-box {
   height: 15px;
 }
 
+/* Search loading: the spinner only, with no words. */
+.search-loading {
+  display: grid;
+  place-items: center;
+  padding: 46px 0;
+  color: var(--muted);
+}
+.search-loading .spinner {
+  width: 22px;
+  height: 22px;
+}
+
 /* v1517: Experimental User Interface. A top bar, a left menu, a recent
    posts strip above the feed, card posts, and a people rail on Home. */
 html[data-ui="experimental"] .x-topbar {
   position: sticky;
   top: 0;
   z-index: 9;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr minmax(180px, 460px) 1fr;
   align-items: center;
   gap: 18px;
   min-height: 60px;
@@ -5867,6 +5880,7 @@ html[data-ui="experimental"] .x-topbar {
 }
 html[data-ui="experimental"] .x-brand {
   flex: none;
+  justify-self: start;
   font-family: "Caveat", "Segoe Script", cursive;
   font-size: 34px;
   font-weight: 600;
@@ -5877,8 +5891,8 @@ html[data-ui="experimental"] .x-top-search {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 220px;
-  max-width: 300px;
+  justify-self: center;
+  width: 100%;
   min-width: 0;
 }
 html[data-ui="experimental"] .x-top-search-icon {
@@ -5904,82 +5918,6 @@ html[data-ui="experimental"] .x-top-input {
 html[data-ui="experimental"] .x-top-input:focus {
   outline: none;
   border-color: var(--border-focus);
-}
-html[data-ui="experimental"] .x-top-nav {
-  display: flex;
-  align-items: stretch;
-  align-self: stretch;
-  flex: 1 1 auto;
-  justify-content: center;
-  gap: 2px;
-}
-html[data-ui="experimental"] .x-top-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 1 96px;
-  min-width: 56px;
-  color: var(--muted);
-  border-bottom: 3px solid transparent;
-}
-html[data-ui="experimental"] .x-top-link:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-html[data-ui="experimental"] .x-top-link.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-html[data-ui="experimental"] .x-top-link .icon {
-  width: 23px;
-  height: 23px;
-}
-html[data-ui="experimental"] .x-top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-html[data-ui="experimental"] .x-top-act {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface-soft);
-  color: var(--text);
-}
-html[data-ui="experimental"] .x-top-act:hover {
-  border-color: var(--border-strong);
-}
-html[data-ui="experimental"] .x-top-act.active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-html[data-ui="experimental"] .x-top-act .icon {
-  width: 20px;
-  height: 20px;
-}
-html[data-ui="experimental"] .x-top-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 11px;
-  font-weight: 700;
-}
-html[data-ui="experimental"] .x-top-face .avatar {
-  width: 38px;
-  height: 38px;
 }
 html[data-ui="experimental"] .shell.x-shell {
   grid-template-columns: 240px minmax(0, 1fr) 300px;
@@ -6143,7 +6081,8 @@ html[data-ui="experimental"] .x-rail-empty {
   font-size: 13px;
 }
 html[data-ui="experimental"] .home-view > .page-head,
-html[data-ui="experimental"] .home-view .search-form {
+html[data-ui="experimental"] .home-view .search-form,
+html[data-ui="experimental"] .search-page {
   display: none;
 }
 html[data-ui="experimental"] .x-stories {
@@ -6334,20 +6273,15 @@ html[data-ui="experimental"] .set-card-nav {
 }
 @media (max-width: 760px) {
   html[data-ui="experimental"] .x-topbar {
+    display: flex;
     flex-wrap: wrap;
     gap: 10px;
     padding: 8px 12px;
-  }
-  html[data-ui="experimental"] .x-top-nav {
-    display: none;
   }
   html[data-ui="experimental"] .x-top-search {
     order: 3;
     flex: 1 1 100%;
     max-width: none;
-  }
-  html[data-ui="experimental"] .x-top-actions {
-    margin-left: auto;
   }
 }
 /* Phones keep the bottom menu, as in the Classic look. */

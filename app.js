@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.17";
+const APP_VERSION = "15.18";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3703,6 +3703,8 @@ let targetCommentId = null;
 let homeQuery = "";
 let profileQuery = "";
 let friendsQuery = "";
+let homeSearchTimer = 0;
+let profileSearchTimer = 0;
 
 function unreadCount() {
   return (data.notifications || []).filter((n) => !n.read).length;
@@ -3784,7 +3786,11 @@ function searchView(user) {
       return;
     }
     const mine = ++seq;
-    box.replaceChildren(el("div", { class: "empty" }, el("p", { text: "Searching…" })));
+    box.replaceChildren(
+      el("div", { class: "search-loading", role: "status", "aria-label": "Searching" },
+        el("span", { class: "spinner", "aria-hidden": "true" })
+      )
+    );
     let result;
     try {
       result = await api("/search?q=" + encodeURIComponent(q));
@@ -3860,7 +3866,7 @@ function searchView(user) {
     timer = setTimeout(run, 250);
   });
 
-  wrap.append(el("div", { class: "search" }, el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")), input));
+  wrap.append(el("div", { class: "search search-page" }, el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")), input));
   wrap.append(box);
   if (current) run();
   else paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
@@ -4415,10 +4421,15 @@ function homeView(user, globalOnly = false) {
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(homeQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); clearTimeout(homeSearchTimer); go("#/search?q=" + encodeURIComponent(homeQuery.trim())); } },
       searchField("Search posts, people and comments", homeQuery, (event) => {
         homeQuery = event.currentTarget.value;
         paint();
+        /* Typing opens the search page, the same as Enter. */
+        const value = homeQuery.trim();
+        clearTimeout(homeSearchTimer);
+        if (!value) return;
+        homeSearchTimer = setTimeout(() => { if (homeQuery.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
       }, "search"))
   );
   wrap.append(feed);
@@ -4935,10 +4946,15 @@ function profileView(viewer, username) {
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); go("#/search?q=" + encodeURIComponent(profileQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); clearTimeout(profileSearchTimer); go("#/search?q=" + encodeURIComponent(profileQuery.trim())); } },
       searchField("Search this profile", profileQuery, (event) => {
         profileQuery = event.currentTarget.value;
         paint();
+        /* Typing opens the search page, the same as Enter. */
+        const value = profileQuery.trim();
+        clearTimeout(profileSearchTimer);
+        if (!value) return;
+        profileSearchTimer = setTimeout(() => { if (profileQuery.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
       }, "search"))
   );
   wrap.append(feed);
@@ -7216,6 +7232,11 @@ function viewFor(user) {
     const q = new URLSearchParams(location.hash.split("?")[1] || location.search || "");
     const editId = q.get("edit") || "";
     if (editId) return createEditView(user, editId);
+    /* "+ New post" opens the Global Post form at once. Clean the link after. */
+    if (q.get("type") === "post") {
+      createView._choice = "post";
+      history.replaceState(null, "", location.pathname + location.search + "#/create");
+    }
     const discussHandle = q.get("discussion") || "";
     return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
   }
@@ -7342,39 +7363,35 @@ function recentRail(user, mode = "home") {
 
 /* ---------- experimental user interface parts ---------- */
 
-/* Top bar: brand, search, main pages and account actions. */
+/* Top bar: brand, the centered search bar, and account actions.
+   Page links live only in the side menu. */
 function experimentalTopbar(user) {
   const current = route();
-  const navItems = [
-    { href: "#/", label: "Home", name: "home", active: current.name === "home" },
-    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
-    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global" },
-    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion" },
-    { href: "#/friends", label: "People", name: "users", active: current.name === "friends" },
-  ];
-  const nav = el("nav", { class: "x-top-nav", "aria-label": "Main" });
-  for (const item of navItems) {
-    nav.append(
-      el(
-        "a",
-        {
-          class: "x-top-link" + (item.active ? " active" : ""),
-          href: item.href,
-          title: item.label,
-          "aria-label": item.label,
-          "aria-current": item.active ? "page" : null,
-        },
-        icon(item.name)
-      )
-    );
-  }
+  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  const startQuery = current.name === "search" ? params.get("q") || "" : "";
+  let searchTimer = 0;
   const input = el("input", {
     class: "field x-top-input",
     type: "search",
     placeholder: "Search Leafrown",
     "aria-label": "Search posts, people and comments",
     autocomplete: "off",
+    value: startQuery || null,
+    oninput: (event) => {
+      const value = event.currentTarget.value.trim();
+      clearTimeout(searchTimer);
+      if (!value) return;
+      /* Typing opens the search page, the same as Enter. */
+      searchTimer = setTimeout(() => { if (input.value.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
+    },
   });
+  if (startQuery) {
+    setTimeout(() => {
+      if (!document.body.contains(input)) return;
+      input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) {}
+    }, 0);
+  }
   const search = el(
     "form",
     {
@@ -7382,6 +7399,7 @@ function experimentalTopbar(user) {
       role: "search",
       onsubmit: (event) => {
         event.preventDefault();
+        clearTimeout(searchTimer);
         const q = input.value.trim();
         if (q) go("#/search?q=" + encodeURIComponent(q));
       },
@@ -7389,26 +7407,11 @@ function experimentalTopbar(user) {
     el("span", { class: "x-top-search-icon", "aria-hidden": "true" }, icon("search")),
     input
   );
-  const badge = unreadCount();
-  const actions = el(
-    "div",
-    { class: "x-top-actions" },
-    el(
-      "a",
-      { class: "x-top-act" + (current.name === "notifications" ? " active" : ""), href: "#/notifications", title: "Notifications", "aria-label": "Notifications" },
-      icon("bell"),
-      badge ? el("span", { class: "x-top-badge", text: String(badge) }) : null
-    ),
-    el("a", { class: "x-top-act" + (current.name === "settings" || current.name === "terminal" ? " active" : ""), href: "#/settings", title: "Settings", "aria-label": "Settings" }, icon("gear")),
-    el("a", { class: "x-top-face", href: "#/u/" + encodeURIComponent(user.username), title: user.name || user.username, "aria-label": "Profile" }, avatar(user, "sm"))
-  );
   return el(
     "header",
     { class: "x-topbar" },
     el("a", { class: "x-brand", href: "#/", text: "Leafrown" }),
-    search,
-    nav,
-    actions
+    search
   );
 }
 
@@ -7497,7 +7500,7 @@ function xRecentStrip(user) {
   track.append(
     el(
       "a",
-      { class: "x-story x-story-new", href: "#/create", title: "New post" },
+      { class: "x-story x-story-new", href: "#/create?type=post", title: "New post" },
       el("span", { class: "x-story-plus", "aria-hidden": "true" }, icon("plus")),
       el("span", { class: "x-story-new-label", text: "New post" })
     )
