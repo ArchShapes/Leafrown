@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.12";
+const APP_VERSION = "15.13";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -4371,8 +4371,10 @@ function feedTabs(active) {
   return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
 }
 
+const COMPOSER_HINTS = ["Share something...", "What's in your mind?", "How do you feel today?", "Share your feelings..."];
+
 function homeView(user, globalOnly = false) {
-  const wrap = el("div");
+  const wrap = el("div", { class: "home-view" });
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
   if (nudge) wrap.append(nudge);
@@ -4397,7 +4399,7 @@ function homeView(user, globalOnly = false) {
       "a",
       { class: "composer", href: "#/create" },
       avatar(user),
-      el("span", { class: "composer-hint", text: "Share something…" })
+      el("span", { class: "composer-hint", text: COMPOSER_HINTS[Math.floor(Math.random() * COMPOSER_HINTS.length)] })
     )
   );
   wrap.append(feed);

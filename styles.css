@@ -5815,3 +5815,49 @@ html[data-theme="dark"] .empty-back .link-btn {
   .modal-actions .btn { flex: 1 1 120px; }
   .prompt-form .field { font-size: 16px; }
 }
+
+/* v1513: home page has a smaller search bar and composer, and no line
+   under the composer. */
+.home-view .search {
+  margin-bottom: 12px;
+}
+.home-view .field.search-field {
+  padding-top: 7px;
+  padding-right: 14px;
+  padding-bottom: 7px;
+  padding-left: 36px;
+  font-size: 14px;
+}
+.home-view .search-icon {
+  left: 12px;
+}
+.home-view .search-icon .icon {
+  width: 15px;
+  height: 15px;
+}
+.home-view .composer {
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 4px 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.home-view .composer:hover {
+  border-color: transparent;
+}
+.home-view .composer .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+.home-view .composer-hint {
+  font-size: 14px;
+}
+html[data-mobile="on"] .home-view .composer {
+  padding: 4px 0 10px;
+  margin-bottom: 16px;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
