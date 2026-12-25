@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.18";
+const APP_VERSION = "15.19";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2850,7 +2850,7 @@ function reportDialog(target) {
       "div",
       { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Report" },
       el("h2", { class: "modal-title", text: "Report" }),
-      el("p", { class: "modal-body", text: "Pick a reason. Staff will see it in Settings > Reports." }),
+      el("p", { class: "modal-body", text: "Pick a reason." }),
       reasonGroup,
       el("div", { class: "modal-actions" }, cancelButton, sendButton)
     );
@@ -3782,7 +3782,7 @@ function searchView(user) {
     const urlQuery = q ? "?q=" + encodeURIComponent(q) : "";
     if (location.hash !== "#/search" + urlQuery) history.replaceState(null, "", location.pathname + "#/search" + urlQuery);
     if (q.length < 2) {
-      paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
+      box.replaceChildren();
       return;
     }
     const mine = ++seq;
@@ -3857,7 +3857,7 @@ function searchView(user) {
     }
 
     if (!people.length && !posts.length && !comments.length && !discussionsFound.length) {
-      box.replaceChildren();
+      box.replaceChildren(emptyState("No posts found!"));
     }
   };
 
@@ -3869,7 +3869,6 @@ function searchView(user) {
   wrap.append(el("div", { class: "search search-page" }, el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")), input));
   wrap.append(box);
   if (current) run();
-  else paintEmpty("Type at least 2 letters. Search looks in post text, tags, people, bios and comments.");
   setTimeout(() => input.focus(), 0);
   return wrap;
 }
