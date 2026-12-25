@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.19";
+const APP_VERSION = "15.20";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3704,7 +3704,6 @@ let homeQuery = "";
 let profileQuery = "";
 let friendsQuery = "";
 let homeSearchTimer = 0;
-let profileSearchTimer = 0;
 
 function unreadCount() {
   return (data.notifications || []).filter((n) => !n.read).length;
@@ -4935,8 +4934,6 @@ function profileView(viewer, username) {
 
   if (own && editingProfile) wrap.append(wrapEditLikeComments({ className: "edit-profile-modal", title: "Edit profile", form: editProfileForm(user), close: () => { editingProfile = false; render(); } }));
 
-  wrap.append(el("h2", { class: "section-title", text: "Posts" }));
-
   const feed = el("div");
   const paint = () => {
     const query = profileQuery.trim().toLowerCase();
@@ -4944,18 +4941,15 @@ function profileView(viewer, username) {
     feed.replaceChildren(postFeed(viewer, shown, query, "profile"));
   };
 
+  /* The profile search filters the posts in place. It stays on the profile. */
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); clearTimeout(profileSearchTimer); go("#/search?q=" + encodeURIComponent(profileQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); paint(); } },
       searchField("Search this profile", profileQuery, (event) => {
         profileQuery = event.currentTarget.value;
         paint();
-        /* Typing opens the search page, the same as Enter. */
-        const value = profileQuery.trim();
-        clearTimeout(profileSearchTimer);
-        if (!value) return;
-        profileSearchTimer = setTimeout(() => { if (profileQuery.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
       }, "search"))
   );
+  wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   wrap.append(feed);
   paint();
   return wrap;
@@ -7494,7 +7488,7 @@ function experimentalSidebar(user) {
 
 /* Recent posts as a horizontal strip at the top of Home. */
 function xRecentStrip(user) {
-  const posts = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  const posts = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
   const track = el("div", { class: "x-stories-track" });
   track.append(
     el(
@@ -7540,7 +7534,7 @@ function xRecentStrip(user) {
 
 /* Right side: recent discussions and people, like a contacts card. */
 function experimentalRail(user) {
-  const rail = el("aside", { class: "rail x-rail", "aria-label": "Recent discussions and people" });
+  const rail = el("aside", { class: "rail x-rail", "aria-label": "Recent discussions, people and tags" });
   const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
   const discCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "Recent discussions" }));
   if (!discs.length) {
@@ -7575,6 +7569,29 @@ function experimentalRail(user) {
     }
   }
   rail.append(peopleCard);
+  const tagCounts = new Map();
+  for (const post of data.posts || []) {
+    for (const tag of post.tags || []) {
+      const key = String(tag).trim();
+      if (key) tagCounts.set(key, (tagCounts.get(key) || 0) + 1);
+    }
+  }
+  const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const tagCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "Popular tags" }));
+  if (!tags.length) {
+    tagCard.append(el("p", { class: "x-rail-empty", text: "No tags yet." }));
+  } else {
+    const tagList = el("div", { class: "x-tag-list" });
+    for (const [tag, count] of tags) {
+      tagList.append(
+        el("a", { class: "x-tag", href: "#/search?q=" + encodeURIComponent(tag) },
+          el("span", { text: "#" + tag }),
+          el("span", { class: "x-tag-count", text: String(count) }))
+      );
+    }
+    tagCard.append(tagList);
+  }
+  rail.append(tagCard);
   return rail;
 }
 
@@ -7626,13 +7643,12 @@ function render() {
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
   const useExperimental = experimentalUi();
-  const shell = el(
-    "div",
-    { class: "shell" + (useExperimental ? " x-shell" : "") },
-    useExperimental ? experimentalSidebar(user) : sidebar(user),
-    el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-    current.name === "home" ? (useExperimental ? experimentalRail(user) : recentRail(user, "home")) : null
-  );
+  const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
+  const railNode = current.name === "home" ? (useExperimental ? experimentalRail(user) : recentRail(user, "home")) : null;
+  /* Experimental: the feed, then the side cards, then the menu at the very right. */
+  const shell = useExperimental
+    ? el("div", { class: "shell x-shell" }, mainNode, railNode, experimentalSidebar(user))
+    : el("div", { class: "shell" }, sidebar(user), mainNode, railNode);
   if (useExperimental) {
     app.append(el("div", { class: "x-app" }, experimentalTopbar(user), shell));
   } else {

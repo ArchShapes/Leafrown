@@ -5919,15 +5919,18 @@ html[data-ui="experimental"] .x-top-input:focus {
   outline: none;
   border-color: var(--border-focus);
 }
+/* Full width: the feed grows, the side cards follow, and the menu sits
+   at the very right edge with no empty margin outside it. */
 html[data-ui="experimental"] .shell.x-shell {
-  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 300px 240px;
   column-gap: 26px;
-  max-width: 1440px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
+  padding-left: 24px;
   min-height: calc(100vh - 61px);
 }
 html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)) {
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 240px;
 }
 html[data-ui="experimental"] .shell.x-shell .main {
   width: 100%;
@@ -5942,8 +5945,8 @@ html[data-ui="experimental"] .x-side {
   height: calc(100vh - 61px);
   overflow-y: auto;
   gap: 14px;
-  padding: 18px 14px 22px;
-  border-right: 1px solid var(--border);
+  padding: 18px 16px 22px 18px;
+  border-left: 1px solid var(--border);
   background: transparent;
 }
 html[data-ui="experimental"] .x-side-me {
@@ -6025,7 +6028,8 @@ html[data-ui="experimental"] .shell.x-shell .rail {
   gap: 18px;
   width: 100%;
   min-width: 0;
-  padding: 24px 20px 40px 0;
+  padding: 24px 0 40px;
+  overflow: visible;
 }
 html[data-ui="experimental"] .x-rail-card {
   display: flex;
@@ -6080,6 +6084,33 @@ html[data-ui="experimental"] .x-rail-empty {
   color: var(--muted);
   font-size: 13px;
 }
+/* Tags wrap onto more lines. The card never scrolls sideways. */
+html[data-ui="experimental"] .x-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow: visible;
+}
+html[data-ui="experimental"] .x-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-ui="experimental"] .x-tag:hover {
+  background: var(--hover);
+}
+html[data-ui="experimental"] .x-tag-count {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-family: "Brass Mono", ui-monospace, monospace;
+}
 html[data-ui="experimental"] .home-view > .page-head,
 html[data-ui="experimental"] .home-view .search-form,
 html[data-ui="experimental"] .search-page {
@@ -6118,23 +6149,19 @@ html[data-ui="experimental"] .x-stories-tab .icon {
   width: 18px;
   height: 18px;
 }
+/* The recent posts fit the card width in equal columns, so there is no
+   sideways scroll. On a narrow screen they wrap to more rows. */
 html[data-ui="experimental"] .x-stories-track {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: none;
-}
-html[data-ui="experimental"] .x-stories-track::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+  overflow: visible;
 }
 html[data-ui="experimental"] .x-story {
   display: flex;
-  flex: none;
   flex-direction: column;
-  width: 142px;
-  height: 196px;
+  min-width: 0;
+  height: 188px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -6219,56 +6246,35 @@ html[data-ui="experimental"] .set-card-nav {
   display: none;
 }
 @media (max-width: 1150px) {
-  html[data-ui="experimental"] .shell.x-shell {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
+  html[data-ui="experimental"] .shell.x-shell,
+  html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)),
   html[data-ui="experimental"] .shell.x-shell:has(.rail) {
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 220px;
   }
   html[data-ui="experimental"] .shell.x-shell .rail {
     display: none;
   }
 }
+/* Narrow desktops keep the menu on the right as a slim column, not a top bar. */
 @media (max-width: 960px) {
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side {
-    position: static;
-    display: block;
-    height: auto;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side > .x-side-me,
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side > .x-shortcuts,
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side > .x-side-foot {
-    display: none;
-  }
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side .nav {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    width: max-content;
-    gap: 4px;
-  }
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side .navlink {
-    flex: none;
-    flex-direction: row;
-    gap: 6px;
-    width: auto;
-    padding: 6px 10px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  html[data-ui="experimental"]:not([data-mobile="on"]) .x-side .navlink .icon {
-    width: 18px;
-    height: 18px;
-  }
   html[data-ui="experimental"] .shell.x-shell,
   html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)),
   html[data-ui="experimental"] .shell.x-shell:has(.rail) {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 196px;
+    column-gap: 16px;
+    padding-left: 14px;
+  }
+  html[data-ui="experimental"] .x-side {
+    padding: 14px 10px 18px 12px;
+  }
+  html[data-ui="experimental"] .x-side .navlink {
+    gap: 10px;
+    padding: 9px 8px;
+    font-size: 14px;
+  }
+  html[data-ui="experimental"] .x-side .navlink .icon {
+    width: 20px;
+    height: 20px;
   }
 }
 @media (max-width: 760px) {
