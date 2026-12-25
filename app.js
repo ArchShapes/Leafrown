@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.20";
+const APP_VERSION = "15.21";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7645,9 +7645,9 @@ function render() {
   const useExperimental = experimentalUi();
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
   const railNode = current.name === "home" ? (useExperimental ? experimentalRail(user) : recentRail(user, "home")) : null;
-  /* Experimental: the feed, then the side cards, then the menu at the very right. */
+  /* Experimental: the menu at the very left, the feed, then the side cards. */
   const shell = useExperimental
-    ? el("div", { class: "shell x-shell" }, mainNode, railNode, experimentalSidebar(user))
+    ? el("div", { class: "shell x-shell" }, experimentalSidebar(user), mainNode, railNode)
     : el("div", { class: "shell" }, sidebar(user), mainNode, railNode);
   if (useExperimental) {
     app.append(el("div", { class: "x-app" }, experimentalTopbar(user), shell));

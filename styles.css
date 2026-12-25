@@ -5919,24 +5919,34 @@ html[data-ui="experimental"] .x-top-input:focus {
   outline: none;
   border-color: var(--border-focus);
 }
-/* Full width: the feed grows, the side cards follow, and the menu sits
-   at the very right edge with no empty margin outside it. */
+/* Full width: the menu sits at the left edge, the feed stays a calm
+   reading width in the middle, and the side cards sit at the right edge. */
 html[data-ui="experimental"] .shell.x-shell {
-  grid-template-columns: minmax(0, 1fr) 300px 240px;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
   column-gap: 26px;
   max-width: none;
   margin: 0;
-  padding-left: 24px;
+  padding: 0;
   min-height: calc(100vh - 61px);
 }
 html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)) {
-  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-columns: 240px minmax(0, 1fr);
 }
 html[data-ui="experimental"] .shell.x-shell .main {
   width: 100%;
-  max-width: none;
-  justify-self: stretch;
+  max-width: 720px;
+  justify-self: center;
   padding: 24px 0 140px;
+}
+/* Posts and photos stay compact, so they do not fill a wide screen. */
+html[data-ui="experimental"] .post-img {
+  max-height: 440px;
+}
+html[data-ui="experimental"] .post-img-grid {
+  max-height: 460px;
+}
+html[data-ui="experimental"] .post-img-grid .post-img {
+  max-height: 460px;
 }
 html[data-ui="experimental"] .x-side {
   position: sticky;
@@ -5945,8 +5955,8 @@ html[data-ui="experimental"] .x-side {
   height: calc(100vh - 61px);
   overflow-y: auto;
   gap: 14px;
-  padding: 18px 16px 22px 18px;
-  border-left: 1px solid var(--border);
+  padding: 18px 18px 22px 16px;
+  border-right: 1px solid var(--border);
   background: transparent;
 }
 html[data-ui="experimental"] .x-side-me {
@@ -6028,7 +6038,7 @@ html[data-ui="experimental"] .shell.x-shell .rail {
   gap: 18px;
   width: 100%;
   min-width: 0;
-  padding: 24px 0 40px;
+  padding: 24px 24px 40px 0;
   overflow: visible;
 }
 html[data-ui="experimental"] .x-rail-card {
@@ -6153,7 +6163,7 @@ html[data-ui="experimental"] .x-stories-tab .icon {
    sideways scroll. On a narrow screen they wrap to more rows. */
 html[data-ui="experimental"] .x-stories-track {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 10px;
   overflow: visible;
 }
@@ -6233,11 +6243,14 @@ html[data-ui="experimental"] .x-story-new-label {
   text-align: center;
 }
 html[data-ui="experimental"] .post {
-  margin-bottom: 16px;
-  padding: 18px 20px 12px;
+  margin-bottom: 14px;
+  padding: 14px 16px 10px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
+}
+html[data-ui="experimental"] .post-text-only .post-text {
+  font-size: 17px;
 }
 html[data-ui="experimental"] .post:hover {
   border-color: var(--border-strong);
@@ -6249,23 +6262,23 @@ html[data-ui="experimental"] .set-card-nav {
   html[data-ui="experimental"] .shell.x-shell,
   html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)),
   html[data-ui="experimental"] .shell.x-shell:has(.rail) {
-    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-columns: 220px minmax(0, 1fr);
   }
   html[data-ui="experimental"] .shell.x-shell .rail {
     display: none;
   }
 }
-/* Narrow desktops keep the menu on the right as a slim column, not a top bar. */
+/* Narrow desktops keep the menu on the left as a slim column, not a top bar. */
 @media (max-width: 960px) {
   html[data-ui="experimental"] .shell.x-shell,
   html[data-ui="experimental"] .shell.x-shell:not(:has(.rail)),
   html[data-ui="experimental"] .shell.x-shell:has(.rail) {
-    grid-template-columns: minmax(0, 1fr) 196px;
+    grid-template-columns: 196px minmax(0, 1fr);
     column-gap: 16px;
-    padding-left: 14px;
+    padding-right: 14px;
   }
   html[data-ui="experimental"] .x-side {
-    padding: 14px 10px 18px 12px;
+    padding: 14px 12px 18px 12px;
   }
   html[data-ui="experimental"] .x-side .navlink {
     gap: 10px;
@@ -6297,6 +6310,7 @@ html[data-mobile="on"][data-ui="experimental"] .shell.x-shell:has(.rail) {
   grid-template-columns: minmax(0, 1fr);
 }
 html[data-mobile="on"][data-ui="experimental"] .shell.x-shell .main {
+  max-width: none;
   padding: 14px 10px 120px;
 }
 html[data-mobile="on"][data-ui="experimental"] .x-side {
