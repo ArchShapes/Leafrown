@@ -5847,7 +5847,7 @@ html[data-theme="dark"] .empty-back .link-btn {
 .home-view .composer {
   gap: 10px;
   margin-bottom: 16px;
-  padding: 4px 0 10px;
+  padding: 14px 0 10px 16px;
   border: 0;
   background: transparent;
   border-radius: 0;
@@ -5864,7 +5864,7 @@ html[data-theme="dark"] .empty-back .link-btn {
   font-size: 14px;
 }
 html[data-mobile="on"] .home-view .composer {
-  padding: 4px 0 10px;
+  padding: 14px 0 10px 16px;
   margin-bottom: 16px;
   border: 0;
   background: transparent;
