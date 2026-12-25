@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.16";
+const APP_VERSION = "15.17";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -213,6 +213,8 @@ const ICON_PATHS = {
   panelLeft: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
   panelRight: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
   type: '<path d="M4.5 7.5V5h15v2.5M12 5v14M9 19h6"/>',
+  clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 1.8"/>',
+  layout: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17M8.5 8.5v11"/>',
 };
 
 function icon(name) {
@@ -1295,7 +1297,7 @@ function navPref() {
 }
 
 function applyNav() {
-  document.documentElement.dataset.nav = navPref();
+  document.documentElement.dataset.nav = experimentalUi() ? "exp" : navPref();
 }
 
 function setNavPref(pref) {
@@ -1307,6 +1309,39 @@ function setNavPref(pref) {
     /* Private mode may block storage. The sidebar still moves for this visit. */
   }
   applyNav();
+}
+
+/* ---------- experimental user interface ---------- */
+
+/* Off by default. The Classic look stays the normal Leafrown interface. */
+const UI_KEY = "leafrown-ui";
+
+function uiPref() {
+  try {
+    return localStorage.getItem(UI_KEY) === "experimental" ? "experimental" : "classic";
+  } catch (err) {
+    return "classic";
+  }
+}
+
+function experimentalUi() {
+  return uiPref() === "experimental";
+}
+
+function applyUi() {
+  if (experimentalUi()) document.documentElement.dataset.ui = "experimental";
+  else delete document.documentElement.dataset.ui;
+  applyNav();
+}
+
+function setUiPref(pref) {
+  try {
+    if (pref === "experimental") localStorage.setItem(UI_KEY, "experimental");
+    else localStorage.removeItem(UI_KEY);
+  } catch (err) {
+    /* Private mode may block storage. The look still changes for this visit. */
+  }
+  applyUi();
 }
 
 /* ---------- mobile user interface ---------- */
@@ -4370,7 +4405,7 @@ function homeView(user, globalOnly = false) {
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
   if (nudge) wrap.append(nudge);
-
+  if (!globalOnly && experimentalUi()) wrap.append(xRecentStrip(user));
 
   const feed = el("div");
   const paint = () => {
@@ -5849,6 +5884,41 @@ function settingsView() {
   fontCard.append(fontGroup);
   wrap.append(fontCard);
 
+  /* Experimental look: a new layout with the same Leafrown features. */
+  const uiCard = el("div", { class: "card set-card x-ui-card" });
+  uiCard.append(el("h2", { class: "section-title", text: "Experimental User Interface" }));
+  uiCard.append(el("p", { class: "notice", text: "Try a new layout with a top bar, recent posts at the top and posts as cards." }));
+  const uiGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "User interface" });
+  for (const option of [
+    { value: "classic", name: "Classic", hint: "The normal Leafrown layout", icon: "panelLeft" },
+    { value: "experimental", name: "Experimental", hint: "Top bar, recent strip and card posts", icon: "layout" },
+  ]) {
+    const on = uiPref() === option.value;
+    uiGroup.append(
+      el(
+        "label",
+        { class: "set-opt" + (on ? " on" : "") },
+        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(option.icon)),
+        el("input", {
+          type: "radio",
+          name: "ui",
+          value: option.value,
+          checked: on ? true : null,
+          onchange: () => {
+            setUiPref(option.value);
+            render();
+          },
+        }),
+        el("span", { class: "set-opt-text" },
+          el("span", { class: "set-opt-name", text: option.name }),
+          el("span", { class: "set-opt-hint", text: option.hint })
+        )
+      )
+    );
+  }
+  uiCard.append(uiGroup);
+  wrap.append(uiCard);
+
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
 
@@ -7270,6 +7340,242 @@ function recentRail(user, mode = "home") {
   return rail;
 }
 
+/* ---------- experimental user interface parts ---------- */
+
+/* Top bar: brand, search, main pages and account actions. */
+function experimentalTopbar(user) {
+  const current = route();
+  const navItems = [
+    { href: "#/", label: "Home", name: "home", active: current.name === "home" },
+    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
+    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global" },
+    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion" },
+    { href: "#/friends", label: "People", name: "users", active: current.name === "friends" },
+  ];
+  const nav = el("nav", { class: "x-top-nav", "aria-label": "Main" });
+  for (const item of navItems) {
+    nav.append(
+      el(
+        "a",
+        {
+          class: "x-top-link" + (item.active ? " active" : ""),
+          href: item.href,
+          title: item.label,
+          "aria-label": item.label,
+          "aria-current": item.active ? "page" : null,
+        },
+        icon(item.name)
+      )
+    );
+  }
+  const input = el("input", {
+    class: "field x-top-input",
+    type: "search",
+    placeholder: "Search Leafrown",
+    "aria-label": "Search posts, people and comments",
+    autocomplete: "off",
+  });
+  const search = el(
+    "form",
+    {
+      class: "x-top-search",
+      role: "search",
+      onsubmit: (event) => {
+        event.preventDefault();
+        const q = input.value.trim();
+        if (q) go("#/search?q=" + encodeURIComponent(q));
+      },
+    },
+    el("span", { class: "x-top-search-icon", "aria-hidden": "true" }, icon("search")),
+    input
+  );
+  const badge = unreadCount();
+  const actions = el(
+    "div",
+    { class: "x-top-actions" },
+    el(
+      "a",
+      { class: "x-top-act" + (current.name === "notifications" ? " active" : ""), href: "#/notifications", title: "Notifications", "aria-label": "Notifications" },
+      icon("bell"),
+      badge ? el("span", { class: "x-top-badge", text: String(badge) }) : null
+    ),
+    el("a", { class: "x-top-act" + (current.name === "settings" || current.name === "terminal" ? " active" : ""), href: "#/settings", title: "Settings", "aria-label": "Settings" }, icon("gear")),
+    el("a", { class: "x-top-face", href: "#/u/" + encodeURIComponent(user.username), title: user.name || user.username, "aria-label": "Profile" }, avatar(user, "sm"))
+  );
+  return el(
+    "header",
+    { class: "x-topbar" },
+    el("a", { class: "x-brand", href: "#/", text: "Leafrown" }),
+    search,
+    nav,
+    actions
+  );
+}
+
+/* Left menu with the person at the top and recent discussions as shortcuts. */
+function experimentalSidebar(user) {
+  const current = route();
+  const items = [
+    { href: "#/", label: "Home", name: "home", active: current.name === "home" },
+    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
+    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
+    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
+    { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
+    { href: "#/notifications", label: "Notifications", name: "bell", active: current.name === "notifications", cls: "nav-notifications", badge: unreadCount() },
+    {
+      href: "#/u/" + encodeURIComponent(user.username),
+      label: "Profile",
+      name: "user",
+      active: current.name === "profile" && String(current.username).toLowerCase() === user.username.toLowerCase(),
+    },
+    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" || current.name === "terminal" },
+  ];
+  if (user.staff) items.push({ href: "#/feedback", label: "Feedback", name: "comment", active: current.name === "feedback" });
+  const nav = el("nav", { class: "nav", "aria-label": "Main" });
+  for (const item of items) {
+    nav.append(
+      el(
+        "a",
+        {
+          href: item.href,
+          class: "navlink" + (item.active ? " active" : "") + (item.cls ? " " + item.cls : ""),
+          "aria-label": item.label,
+          title: item.label,
+          "aria-current": item.active ? "page" : null,
+        },
+        icon(item.name),
+        el("span", { text: item.label }),
+        item.badge ? el("span", { class: "nav-badge", text: String(item.badge) }) : null
+      )
+    );
+  }
+  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 4);
+  const shortcuts = discs.length
+    ? el(
+        "div",
+        { class: "x-shortcuts" },
+        el("h3", { class: "x-shortcuts-title", text: "Your shortcuts" }),
+        ...discs.map((d) =>
+          el(
+            "a",
+            { class: "x-shortcut", href: "#" + discussionHref(d) },
+            discussionLogo(d, "sm"),
+            el("span", { text: d.name || d.handle })
+          )
+        )
+      )
+    : null;
+  return el(
+    "aside",
+    { class: "side x-side" + (user.staff ? " side-staff" : "") },
+    el(
+      "a",
+      { class: "x-side-me", href: "#/u/" + encodeURIComponent(user.username) },
+      avatar(user),
+      el("span", { class: "x-side-name", text: user.name || user.username })
+    ),
+    nav,
+    shortcuts,
+    el(
+      "div",
+      { class: "x-side-foot" },
+      el(
+        "a",
+        { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
+        avatar(user, "sm"),
+        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
+      ),
+      el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
+    )
+  );
+}
+
+/* Recent posts as a horizontal strip at the top of Home. */
+function xRecentStrip(user) {
+  const posts = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  const track = el("div", { class: "x-stories-track" });
+  track.append(
+    el(
+      "a",
+      { class: "x-story x-story-new", href: "#/create", title: "New post" },
+      el("span", { class: "x-story-plus", "aria-hidden": "true" }, icon("plus")),
+      el("span", { class: "x-story-new-label", text: "New post" })
+    )
+  );
+  for (const post of posts) {
+    const author = userById(post.userId);
+    const img = (post.imageUrls && post.imageUrls[0]) || post.imageUrl || post.gifUrl || "";
+    const text = (post.caption || "").trim().replace(/\s+/g, " ");
+    const title = text || "Photo post";
+    track.append(
+      el(
+        "a",
+        { class: "x-story", href: postHref(post.id, "home"), title },
+        img
+          ? el("img", { class: "x-story-img", src: img, alt: "", loading: "lazy" })
+          : el("span", { class: "x-story-text", text: text ? (text.length > 60 ? text.slice(0, 60) + "\u2026" : text) : "Photo post" }),
+        el(
+          "span",
+          { class: "x-story-body" },
+          author ? avatar(author, "sm") : null,
+          el("span", { class: "x-story-name", text: author ? author.name || author.username : "Leafrown" })
+        )
+      )
+    );
+  }
+  return el(
+    "section",
+    { class: "card x-stories", "aria-label": "Recent posts" },
+    el(
+      "div",
+      { class: "x-stories-head" },
+      el("span", { class: "x-stories-tab active" }, icon("clock"), el("span", { text: "Recent posts" })),
+      el("a", { class: "x-stories-tab", href: "#/global" }, icon("globe"), el("span", { text: "Global" }))
+    ),
+    track
+  );
+}
+
+/* Right side: recent discussions and people, like a contacts card. */
+function experimentalRail(user) {
+  const rail = el("aside", { class: "rail x-rail", "aria-label": "Recent discussions and people" });
+  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
+  const discCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "Recent discussions" }));
+  if (!discs.length) {
+    discCard.append(el("p", { class: "x-rail-empty", text: "No discussions yet." }));
+  } else {
+    for (const d of discs) {
+      discCard.append(
+        el(
+          "a",
+          { class: "x-rail-item", href: "#" + discussionHref(d) },
+          discussionLogo(d, "sm"),
+          el("span", { class: "x-rail-text" }, el("span", { class: "x-rail-name", text: d.name || d.handle }), el("span", { class: "x-rail-sub", text: "@" + d.handle }))
+        )
+      );
+    }
+  }
+  rail.append(discCard);
+  const people = (data.users || []).filter((u) => u.id !== user.id).slice(0, 8);
+  const peopleCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "People" }));
+  if (!people.length) {
+    peopleCard.append(el("p", { class: "x-rail-empty", text: "Nobody here yet." }));
+  } else {
+    for (const person of people) {
+      peopleCard.append(
+        el(
+          "a",
+          { class: "x-rail-item", href: "#/u/" + encodeURIComponent(person.username) },
+          avatar(person, "sm"),
+          el("span", { class: "x-rail-text" }, el("span", { class: "x-rail-name", text: person.name || person.username }), el("span", { class: "x-rail-sub", text: "@" + person.username }))
+        )
+      );
+    }
+  }
+  rail.append(peopleCard);
+  return rail;
+}
+
 function render() {
   app.replaceChildren();
   if (!bootChecked) {
@@ -7317,15 +7623,19 @@ function render() {
   const key = current.name + ":" + (current.id || current.username || current.handle || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
-  app.append(
-    el(
-      "div",
-      { class: "shell" },
-      sidebar(user),
-      el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
-      current.name === "home" ? recentRail(user, "home") : null
-    )
+  const useExperimental = experimentalUi();
+  const shell = el(
+    "div",
+    { class: "shell" + (useExperimental ? " x-shell" : "") },
+    useExperimental ? experimentalSidebar(user) : sidebar(user),
+    el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user)),
+    current.name === "home" ? (useExperimental ? experimentalRail(user) : recentRail(user, "home")) : null
   );
+  if (useExperimental) {
+    app.append(el("div", { class: "x-app" }, experimentalTopbar(user), shell));
+  } else {
+    app.append(shell);
+  }
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
@@ -7398,7 +7708,7 @@ async function waitForFonts() {
 
 async function boot() {
   applyTheme();
-  applyNav();
+  applyUi();
   applyMobileUi();
   applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
