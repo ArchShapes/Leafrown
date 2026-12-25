@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.15";
+const APP_VERSION = "15.16";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1770,12 +1770,6 @@ function landingView(user) {
               el(
                 "div",
                 { class: "landing-mini-feed" },
-                el(
-                  "div",
-                  { class: "landing-mini-composer" },
-                  el("span", { class: "landing-mini-you", text: "Y" }),
-                  el("span", { text: "Share something..." })
-                ),
                 el(
                   "article",
                   { class: "landing-mini-post" },
@@ -4371,8 +4365,6 @@ function feedTabs(active) {
   return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
 }
 
-const COMPOSER_HINTS = ["Share something...", "What's in your mind?", "How do you feel today?", "Share your feelings..."];
-
 function homeView(user, globalOnly = false) {
   const wrap = el("div", { class: "home-view" });
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
@@ -4393,14 +4385,6 @@ function homeView(user, globalOnly = false) {
         homeQuery = event.currentTarget.value;
         paint();
       }, "search"))
-  );
-  wrap.append(
-    el(
-      "a",
-      { class: "composer", href: "#/create" },
-      avatar(user),
-      el("span", { class: "composer-hint", text: COMPOSER_HINTS[Math.floor(Math.random() * COMPOSER_HINTS.length)] })
-    )
   );
   wrap.append(feed);
   paint();
