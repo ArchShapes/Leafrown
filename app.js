@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.11";
+const APP_VERSION = "15.12";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2459,8 +2459,14 @@ async function loadDraftForEdit(post) {
 async function startEditPost(post) {
   const user = me();
   if (!canEditPost(post, user)) return;
-  editLoadKey = "";
   editLoadError = "";
+  try {
+    await loadDraftForEdit(post);
+  } catch (err) {
+    toast(err.message || "That post could not be opened for editing.");
+    return;
+  }
+  editLoadKey = "id:" + post.id + "|done";
   go("#/create?edit=" + encodeURIComponent(post.id));
 }
 
@@ -3009,20 +3015,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onclick: () => sharePost(post),
       },
       icon("share")
-    ),
-    viewer.id !== author.id
-      ? el(
-          "button",
-          {
-            class: "act" + (followingInfo(author.id) ? " followed" : ""),
-            type: "button",
-            title: followingInfo(author.id) ? "Following" : "Follow",
-            "aria-label": followingInfo(author.id) ? "You follow " + author.name : "Follow " + author.name,
-            onclick: (event) => withSpinner(event.currentTarget, () => toggleFollow(author)),
-          },
-          icon("heart")
-        )
-      : null
+    )
   );
 
   if (canEditPost(post, viewer)) {
@@ -4154,18 +4147,9 @@ function shuffleList(list) {
   return copy;
 }
 
-/* The loading circle at the end of a feed. It shows while posts load. */
-function feedLoader() {
-  return el(
-    "div",
-    { class: "feed-loading" },
-    el("span", { class: "spinner", "aria-hidden": "true" }),
-    el("span", { class: "feed-loading-text", text: "Loading posts…" })
-  );
-}
-
+/* An empty marker at the end of a feed. It holds the scroll watcher. */
 function feedSentinel() {
-  return el("div", { class: "feed-sentinel" }, feedLoader());
+  return el("div", { class: "feed-sentinel" });
 }
 
 /* Only the posts that were not seen before, in order. */
@@ -4411,7 +4395,7 @@ function homeView(user, globalOnly = false) {
   wrap.append(
     el(
       "a",
-      { class: "card composer", href: "#/create" },
+      { class: "composer", href: "#/create" },
       avatar(user),
       el("span", { class: "composer-hint", text: "Share something…" })
     )
@@ -5194,13 +5178,7 @@ function createEditView(user, postId) {
       }
     })();
   }
-  wrap.append(
-    el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
-    el("div", { class: "feed-loading" },
-      el("span", { class: "spinner", "aria-hidden": "true" }),
-      el("span", { class: "feed-loading-text", text: "Loading post…" })
-    )
-  );
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Edit post" })));
   return wrap;
 }
 
@@ -5253,111 +5231,7 @@ function createView(user, forDiscussion = null, options = {}) {
   choiceWrap.append(choiceGlobal, choiceDiscussion);
   if (!forDiscussion && !createChoice) {
     wrap.append(choiceWrap);
-    /* Tips and shortcuts under the two choices, so Create does not feel empty. */
-    const tips = el("div", { class: "create-tips" });
-    tips.append(el("h2", { class: "section-title", text: "Tips" }));
-    const tipList = el("ul", { class: "create-tips-list" });
-    for (const tip of [
-      "One post can hold up to 7 photos.",
-      "Tags help people find your post in search.",
-      "Use a Discussion when you want one place for a topic.",
-      "In post options you can choose who can comment.",
-      "You can edit or delete your post after you share it.",
-      "You can paste an image straight into the post form.",
-    ]) {
-      tipList.append(el("li", { text: tip }));
-    }
-    tips.append(tipList);
-    tips.append(
-      el(
-        "div",
-        { class: "create-tips-links" },
-        el("a", { class: "link-btn", href: "#/global", text: "See global posts" }),
-        el("a", { class: "link-btn", href: "#/discussions", text: "Browse discussions" })
-      )
-    );
-    wrap.append(tips);
-
-    /* Starter captions fill the form so a new post is quick to begin. */
-    const ideas = el("div", { class: "create-tips create-extra" });
-    ideas.append(el("h2", { class: "section-title", text: "Post ideas" }));
-    const ideaRow = el("div", { class: "create-ideas" });
-    for (const idea of [
-      { label: "Share something I made", text: "I made this: " },
-      { label: "Ask a question", text: "Question: " },
-      { label: "Recommend something", text: "You should try this: " },
-      { label: "Tell a short story", text: "Story time: " },
-    ]) {
-      ideaRow.append(
-        el("button", {
-          class: "link-btn create-idea",
-          type: "button",
-          text: idea.label,
-          onclick: () => {
-            createView._choice = "post";
-            draft.caption = idea.text;
-            render();
-            const cap = document.getElementById("caption");
-            if (cap) {
-              cap.focus();
-              cap.setSelectionRange(cap.value.length, cap.value.length);
-            }
-          },
-        })
-      );
-    }
-    ideas.append(ideaRow);
-    wrap.append(ideas);
-
-    /* Up to four active discussions, so Create links into the community. */
-    const topDiscs = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0)).slice(0, 4);
-    if (topDiscs.length) {
-      const discCard = el("div", { class: "card create-tips create-extra" });
-      discCard.append(el("h2", { class: "section-title", text: "Popular discussions" }));
-      const discList = el("div", { class: "people-list create-disc-list" });
-      for (const disc of topDiscs) discList.append(discussionRow(disc));
-      discCard.append(discList);
-      discCard.append(
-        el(
-          "div",
-          { class: "create-tips-links" },
-          el("a", { class: "link-btn", href: "#/discussions", text: "See all discussions" })
-        )
-      );
-      wrap.append(discCard);
-    }
-
-    /* The person's latest posts, with a link back to each one. */
-    const myPosts = (data.posts || [])
-      .filter((post) => post.userId === user.id)
-      .slice()
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, 3);
-    if (myPosts.length) {
-      const mineCard = el("div", { class: "card create-tips create-extra" });
-      mineCard.append(el("h2", { class: "section-title", text: "Your latest posts" }));
-      const mineList = el("div", { class: "create-post-list" });
-      for (const post of myPosts) {
-        const text = String(post.caption || "").trim().replace(/\s+/g, " ");
-        const label = text ? (text.length > 90 ? text.slice(0, 90) + "..." : text) : "Photo post";
-        mineList.append(
-          el("a", {
-            class: "create-post-link",
-            href: "#/post/" + encodeURIComponent(post.id),
-            text: label,
-          })
-        );
-      }
-      mineCard.append(mineList);
-      mineCard.append(
-        el(
-          "div",
-          { class: "create-tips-links" },
-          el("a", { class: "link-btn", href: "#/u/" + encodeURIComponent(user.username), text: "Open my profile" })
-        )
-      );
-      wrap.append(mineCard);
-    }
+    wrap.append(tickerPosts());
   }
 
   /* Card 1: a new discussion, made in three short steps.
@@ -5772,13 +5646,13 @@ function createView(user, forDiscussion = null, options = {}) {
     el(
       "div",
       { class: "post-options" },
-      checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments", "comment"),
-      checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments", "image"),
-      checkBox(draft.friendsOnly, (on) => { draft.friendsOnly = on; }, "Only allow friends to view my post", "users"),
-      checkBox(draft.friendsComment, (on) => { draft.friendsComment = on; }, "Make non-friends not able to comment", "userX"),
-      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Make non-followers not able to comment", "userMinus"),
+      checkBox(draft.allowComments, (on) => { draft.allowComments = on; }, "Allow comments"),
+      checkBox(draft.allowGifs, (on) => { draft.allowGifs = on; }, "Allow GIFs in comments"),
+      checkBox(draft.friendsOnly, (on) => { draft.friendsOnly = on; }, "Only allow friends to view my post"),
+      checkBox(draft.friendsComment, (on) => { draft.friendsComment = on; }, "Make non-friends not able to comment"),
+      checkBox(draft.followersOnly, (on) => { draft.followersOnly = on; }, "Make non-followers not able to comment"),
       String(user.username || "").toLowerCase() === "archshapes"
-        ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown", "shield")
+        ? checkBox(draft.asBrand, (on) => { draft.asBrand = on; }, "Post as Leafrown")
         : null
     )
   );
@@ -7039,6 +6913,34 @@ function notFound(message) {
 }
 
 /* ---------- sidebar ---------- */
+
+const TICKER_SAMPLES = [
+  { name: "Moss", username: "moss", caption: "First sprout of spring.", img: "/sample-posts/moss.jpg" },
+  { name: "Pebble", username: "pebble", caption: "Morning walk through the garden.", img: "/sample-posts/pebble.jpg" },
+  { name: "Fern", username: "fern", caption: "New fronds unfurling.", img: "/sample-posts/fern.jpg" },
+  { name: "Juniper", username: "juniper", caption: "Planted this last weekend.", img: "/sample-posts/juniper.jpg" },
+  { name: "Cedar", username: "cedar", caption: "Sunlight through the canopy.", img: "/sample-posts/cedar.jpg" },
+  { name: "Rowan", username: "rowan", caption: "What is growing in your garden this week?", img: "/sample-posts/rowan.jpg" },
+];
+
+function tickerPosts() {
+  const wrap = el("div", { class: "create-ticker", "aria-hidden": "true" });
+  const items = TICKER_SAMPLES;
+  const card = (item) =>
+    el("div", { class: "ticker-post" },
+      el("div", { class: "ticker-head" }, avatar(item, "sm"), el("span", { class: "ticker-name", text: item.name }), el("span", { class: "ticker-user", text: "@" + item.username })),
+      el("p", { class: "ticker-caption", text: item.caption }),
+      el("img", { class: "ticker-img", src: item.img + "?v=1333", alt: "", loading: "lazy" }));
+  const group = () => {
+    const g = el("div", { class: "ticker-row" });
+    for (const item of items) g.append(card(item));
+    return g;
+  };
+  /* The same row twice, back to back. The move is one row long, so the
+     reset lands on the same card. It never ends and never jumps. */
+  wrap.append(el("div", { class: "ticker-track ticker-track-row" }, group(), group(), group(), group()));
+  return wrap;
+}
 
 function sidebar(user) {
   const current = route();

@@ -5482,21 +5482,21 @@ html[data-mobile="on"] .field {
   align-items: center;
   width: 100%;
   gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-soft);
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font-size: 14px;
   line-height: 1.4;
   cursor: pointer;
 }
 .create-card .post-options .check:hover {
-  background: var(--hover);
-  border-color: var(--border-strong);
+  background: transparent;
+  border-color: transparent;
 }
 .create-card .post-options .check:has(.check-input:checked) {
-  border-color: var(--border-strong);
+  border-color: transparent;
 }
 
 /* Quick feedback, short transitions, and no layout jumps. */
@@ -5722,11 +5722,13 @@ label {
 }
 
 .composer {
-  padding: 16px 18px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border-bottom: 0;
+  padding: 4px 0 18px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
   box-shadow: none;
+  margin-bottom: 24px;
 }
 
 .empty {
@@ -5754,6 +5756,23 @@ label {
 }
 
 
+
+html[data-mobile="on"] .composer {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 4px 0 18px;
+  margin-bottom: 24px;
+}
+
+/* Back buttons use the page background in dark mode, so they blend in. */
+html[data-theme="dark"] .back-link,
+html[data-theme="dark"] .create-back-row .link-btn,
+html[data-theme="dark"] .create-choice-foot .link-btn,
+html[data-theme="dark"] .empty-back .link-btn {
+  background: var(--bg);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .card,
