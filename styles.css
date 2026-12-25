@@ -1446,10 +1446,19 @@ textarea.field {
   text-decoration: underline;
 }
 
-.terms-link {
+/* The terms link looks and acts like the Sign in link. */
+.switch .text-link.terms-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
   text-decoration: none;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
-.terms-link:hover {
+.switch .text-link.terms-link:hover {
+  color: var(--accent);
   text-decoration: underline;
 }
 
