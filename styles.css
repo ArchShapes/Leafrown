@@ -6657,13 +6657,15 @@ html[data-ui="experimental"] .create-form .create-foot {
   gap: 10px;
 }
 html[data-ui="experimental"] .create-form .create-foot .btn.primary {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  min-width: 80px;
   min-height: 42px;
   border-radius: 12px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 html[data-ui="experimental"] .create-form .create-foot .link-btn {
+  min-width: 80px;
   min-height: 42px;
 }
 @media (max-width: 640px) {
