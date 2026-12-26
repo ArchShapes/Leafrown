@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.32";
+const APP_VERSION = "15.33";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5514,7 +5514,7 @@ function createView(user, forDiscussion = null, options = {}) {
         el(
           "div",
           { class: "create-choice-foot" },
-          el("button", { class: "link-btn", type: "button", text: "Back", onclick: backToChoices }),
+          el("button", { class: "btn", type: "button", text: "Back", onclick: backToChoices }),
           nextNameButton
         ),
       );
@@ -5550,7 +5550,7 @@ function createView(user, forDiscussion = null, options = {}) {
         el(
           "div",
           { class: "create-choice-foot" },
-          el("button", { class: "link-btn", type: "button", text: "Back", onclick: () => { discDraft.name = dNameInput.value.trim(); setDiscStep(1); } }),
+          el("button", { class: "btn", type: "button", text: "Back", onclick: () => { discDraft.name = dNameInput.value.trim(); setDiscStep(1); } }),
           skipButton,
           nextLogoButton
         ),
@@ -5593,7 +5593,7 @@ function createView(user, forDiscussion = null, options = {}) {
         el(
           "div",
           { class: "create-choice-foot" },
-          el("button", { class: "link-btn", type: "button", text: "Back", onclick: () => setDiscStep(2) }),
+          el("button", { class: "btn", type: "button", text: "Back", onclick: () => setDiscStep(2) }),
           dCreateButton
         ),
       );
