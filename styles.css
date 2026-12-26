@@ -84,6 +84,7 @@ html[data-theme="dark"] {
   --toast-text: #1e1d1b;
   --gray-btn: #48453f;
   --halo: rgba(217, 119, 87, 0.2);
+  --lift: rgba(255, 255, 255, 0.05);
   --tile-filter: brightness(1.08);
   --shadow: none;
   --shadow-hover: none;
@@ -2087,7 +2088,7 @@ textarea.field {
 .drop {
   display: block;
   width: 100%;
-  padding: 40px 24px;
+  padding: 28px 24px;
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface-soft);
@@ -2101,6 +2102,10 @@ textarea.field {
 .drop:hover {
   border-color: var(--border-focus);
   color: var(--text);
+}
+.drop .icon {
+  width: 26px;
+  height: 26px;
 }
 
 .preview-wrap {
@@ -3806,6 +3811,11 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   background: var(--surface);
 }
 .captcha-box[hidden] { display: none; }
+/* In dark mode the box is a tiny bit lighter than the page, like the soft
+   cards in the app. */
+html[data-theme="dark"] .captcha-box {
+  background: var(--surface-soft);
+}
 /* Our own captcha box, in the app's style. The real Cloudflare widget runs
    behind it with no box of its own, so nothing here is drawn by Cloudflare.
    The check square is flat, like the settings tick boxes. */
@@ -5775,13 +5785,15 @@ html[data-mobile="on"] .composer {
   margin-bottom: 24px;
 }
 
-/* In dark mode, back buttons and option rows have no fill. They show the
-   surface behind them, so their color always matches the app background. */
+/* In dark mode, option rows have no fill. Back buttons get a tiny lift, so
+   they sit a little lighter than the surface behind them. */
 html[data-theme="dark"] .back-link,
 html[data-theme="dark"] .create-back-row .link-btn,
 html[data-theme="dark"] .create-choice-foot .link-btn,
 html[data-theme="dark"] .empty-back .link-btn,
-html[data-theme="dark"] .terminal-back,
+html[data-theme="dark"] .terminal-back {
+  background: var(--lift);
+}
 html[data-theme="dark"] .create-choice-option,
 html[data-theme="dark"] .set-card .set-opt,
 html[data-theme="dark"] .set-card .set-opt.on,

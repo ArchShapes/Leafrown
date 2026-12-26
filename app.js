@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.21";
+const APP_VERSION = "15.22";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5651,9 +5651,10 @@ function createView(user, forDiscussion = null, options = {}) {
       el("button", {
         class: "drop",
         type: "button",
-        text: "Choose a photo",
+        "aria-label": "Choose a photo",
+        title: "Choose a photo",
         onclick: () => fileInput.click(),
-      }),
+      }, icon("camera")),
       el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
     );
   }
