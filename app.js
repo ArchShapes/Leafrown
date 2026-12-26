@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.23";
+const APP_VERSION = "15.24";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -215,6 +215,7 @@ const ICON_PATHS = {
   type: '<path d="M4.5 7.5V5h15v2.5M12 5v14M9 19h6"/>',
   clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 1.8"/>',
   layout: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17M8.5 8.5v11"/>',
+  terminal: '<path d="m4.5 7.5 4.6 4.5-4.6 4.5"/><path d="M11.5 16.5h8"/>',
 };
 
 function icon(name) {
@@ -1334,6 +1335,29 @@ function applyUi() {
   applyNav();
 }
 
+/* Remember that this browser tried the experimental look, so the invite
+   shows only once. */
+const UI_TRIED_KEY = "leafrown-ui-tried";
+const UI_DISMISS_KEY = "leafrown-ui-dismissed";
+let uiPromptOpen = false;
+let uiPromptDone = false;
+
+function readFlag(key) {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch (err) {
+    return false;
+  }
+}
+
+function writeFlag(key) {
+  try {
+    localStorage.setItem(key, "1");
+  } catch (err) {
+    /* Private mode may block storage. The invite still closes for this visit. */
+  }
+}
+
 function setUiPref(pref) {
   try {
     if (pref === "experimental") localStorage.setItem(UI_KEY, "experimental");
@@ -1341,7 +1365,47 @@ function setUiPref(pref) {
   } catch (err) {
     /* Private mode may block storage. The look still changes for this visit. */
   }
+  if (pref === "experimental") writeFlag(UI_TRIED_KEY);
   applyUi();
+}
+
+/* A small invite to the experimental UI, for people who never tried it. */
+function maybeUiPrompt() {
+  if (uiPromptOpen || uiPromptDone) return;
+  if (!me()) return;
+  if (route().name === "landing") return;
+  if (experimentalUi()) return;
+  if (document.querySelector(".modal-back")) return;
+  if (readFlag(UI_TRIED_KEY) || readFlag(UI_DISMISS_KEY)) return;
+  uiPromptOpen = true;
+  uiPromptDone = true;
+  const previous = document.activeElement;
+  const close = (enable) => {
+    document.removeEventListener("keydown", onKey);
+    back.remove();
+    uiPromptOpen = false;
+    if (enable) {
+      setUiPref("experimental");
+      render();
+      return;
+    }
+    writeFlag(UI_DISMISS_KEY);
+    if (previous && previous.focus && document.contains(previous)) previous.focus();
+  };
+  const onKey = (event) => { if (event.key === "Escape") close(false); };
+  const enableButton = el("button", { class: "btn primary", type: "button", text: "Enable", onclick: () => close(true) });
+  const dismissButton = el("button", { class: "btn", type: "button", text: "Dismiss", onclick: () => close(false) });
+  const dialog = el(
+    "div",
+    { class: "modal eui-modal", role: "dialog", "aria-modal": "true", "aria-label": "Try the experimental new UI!" },
+    el("h2", { class: "modal-title", text: "Try the experimental new UI!" }),
+    el("p", { class: "modal-body", text: "A new layout with a top bar, recent posts at the top and posts as cards. You can switch back to Classic in Settings." }),
+    el("div", { class: "modal-actions" }, dismissButton, enableButton)
+  );
+  const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
+  document.body.append(back);
+  document.addEventListener("keydown", onKey);
+  enableButton.focus();
 }
 
 /* ---------- mobile user interface ---------- */
@@ -6166,7 +6230,7 @@ function settingsView() {
     const terminalCard = el("div", { class: "card set-card" });
     terminalCard.append(el("h2", { class: "section-title", text: "Terminal" }));
     terminalCard.append(el("p", { class: "notice", text: "Run staff commands from the Leafrown terminal." }));
-    terminalCard.append(el("button", { class: "btn", type: "button", text: "Open Terminal", onclick: () => go("#/terminal") }));
+    terminalCard.append(el("button", { class: "btn", type: "button", onclick: () => go("#/terminal") }, icon("terminal"), "Open Terminal"));
     wrap.append(terminalCard);
 
     const reportCard = el("div", { class: "card set-card" });
@@ -6406,6 +6470,7 @@ function terminalView(user) {
         el("span", { class: "terminal-dot", "aria-hidden": "true" }),
         el("span", { class: "terminal-dot", "aria-hidden": "true" }),
         el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+        el("span", { class: "terminal-glyph", "aria-hidden": "true" }, icon("terminal")),
         el("span", { class: "terminal-title", text: "leafrown terminal" })
       ),
       body
@@ -7661,6 +7726,7 @@ function render() {
   }
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
+  maybeUiPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and
      never let you tap a person or the search box. */

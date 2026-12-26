@@ -6409,3 +6409,36 @@ html[data-ui="experimental"] .post {
     transition: none;
   }
 }
+
+/* v1524: Experimental menu items are gray until they are the current page.
+   The side cards scroll with the feed, not in their own scroll box.
+   Settings options have no outline unless chosen. The terminal shows a >_ mark. */
+html[data-ui="experimental"] .x-side .navlink {
+  color: var(--muted);
+}
+html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active {
+  color: var(--accent);
+}
+html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active .icon {
+  color: var(--accent);
+}
+html[data-ui="experimental"] .shell.x-shell .rail {
+  position: static;
+  top: auto;
+  height: auto;
+  overflow: visible;
+}
+.set-card .set-opt,
+.set-card .set-opt:hover {
+  border-color: transparent;
+}
+.terminal-glyph {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  color: var(--accent);
+}
+.terminal-glyph .icon {
+  width: 16px;
+  height: 16px;
+}
