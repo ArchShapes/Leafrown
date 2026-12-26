@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.25";
+const APP_VERSION = "15.26";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7626,8 +7626,7 @@ function xRecentStrip(user) {
     el(
       "div",
       { class: "x-stories-head" },
-      el("span", { class: "x-stories-tab active" }, icon("clock"), el("span", { text: "Recent posts" })),
-      el("a", { class: "x-stories-tab", href: "#/global" }, icon("globe"), el("span", { text: "Global" }))
+      el("span", { class: "x-stories-tab active" }, icon("clock"), el("span", { text: "Recent posts" }))
     ),
     track
   );

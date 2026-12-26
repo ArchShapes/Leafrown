@@ -6477,9 +6477,8 @@ html[data-ui="experimental"] .x-story-body {
 html[data-ui="experimental"] .x-story-quote .x-story-text {
   -webkit-line-clamp: 4;
   padding: 14px 12px 0;
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 15px;
-  line-height: 1.3;
+  font-size: 14px;
+  line-height: 1.45;
 }
 .act-label {
   display: none;
