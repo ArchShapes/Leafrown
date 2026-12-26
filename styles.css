@@ -6706,3 +6706,9 @@ html[data-ui="experimental"] .create-form .create-foot .link-btn {
     font-size: 11px;
   }
 }
+
+.search-ai-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}

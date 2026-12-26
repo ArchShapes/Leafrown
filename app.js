@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.31";
+const APP_VERSION = "15.32";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3873,7 +3873,13 @@ function searchView(user) {
     const posts = result.posts || [];
     const comments = result.comments || [];
     const discussionsFound = result.discussions || [];
+    const aiTerms = Array.isArray(result.aiTerms) ? result.aiTerms : [];
     box.replaceChildren();
+
+    /* Show the related words the AI added, so the extra matches make sense. */
+    if (aiTerms.length) {
+      box.append(el("p", { class: "search-ai-note", text: "AI also searched: " + aiTerms.join(", ") }));
+    }
 
     if (discussionsFound.length) {
       box.append(el("h2", { class: "section-title", text: "Discussions" }));
