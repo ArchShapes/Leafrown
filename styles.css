@@ -6487,11 +6487,11 @@ html[data-ui="experimental"] .post-actions {
   border-top: 1px solid var(--border);
 }
 html[data-ui="experimental"] .post-actions .act {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 44px;
   height: 42px;
   gap: 8px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 10px;
   color: var(--muted);
   font-size: 13.5px;
@@ -6508,7 +6508,7 @@ html[data-ui="experimental"] .post-actions .act-count {
   font-weight: 500;
 }
 html[data-ui="experimental"] .post-actions .act:nth-child(1) { order: 1; }
-html[data-ui="experimental"] .post-actions .act:nth-child(2) { order: 4; flex: 0 0 auto; padding: 0 10px; }
+html[data-ui="experimental"] .post-actions .act:nth-child(2) { order: 4; padding: 0 10px; }
 html[data-ui="experimental"] .post-actions .act:nth-child(3) { order: 2; }
 html[data-ui="experimental"] .post-actions .act:nth-child(4) { order: 3; }
 html[data-ui="experimental"] .post-actions .edit-post-btn { order: 8; flex: 0 0 auto; }
