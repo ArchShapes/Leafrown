@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.30";
+const APP_VERSION = "15.31";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6414,7 +6414,70 @@ function terminalView(user) {
   const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
   const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
   const field = el("span", { class: "terminal-field" }, mirror, caret, input);
-  const running = el("span", { class: "terminal-running", role: "status", text: "Running\u2026" });
+  /* While a command runs, a small spinner and a status label show in place
+     of the prompt: "Finding user...", "Loading banned accounts...", and so on. */
+  const spinFrames = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
+  const calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const spin = el("span", { class: "terminal-spin", "aria-hidden": "true" });
+  const runningText = el("span", { class: "terminal-running-text" });
+  const running = el("span", { class: "terminal-running", role: "status" }, spin, runningText);
+  let spinTimer = 0;
+
+  const loadingLabel = (raw) => {
+    const parts = raw.split(/\s+/);
+    const command = (parts[0] || "").toLowerCase();
+    const handle = (parts[1] || "").replace(/^@/, "");
+    if (command === "ban" || command === "banip") return handle ? "Finding user @" + handle : "Finding user";
+    if (command === "staff" || command === "verified") {
+      const target = (parts[2] || "").replace(/^@/, "");
+      return target ? "Finding user @" + target : "Finding user";
+    }
+    if (command === "help") return "Loading commands";
+    if (command === "version") return "Checking version";
+    if (command === "banlist") return "Loading banned accounts";
+    if (command === "stafflist") return "Loading staff accounts";
+    if (command === "verifiedlist") return "Loading verified accounts";
+    if (command === "iplist") return "Loading IP addresses";
+    if (command === "logs") return "Reading staff logs";
+    return "Running " + (command || "command");
+  };
+
+  const startLoading = (raw) => {
+    runningText.textContent = loadingLabel(raw) + "\u2026";
+    spin.textContent = calm ? "" : spinFrames[0];
+    clearInterval(spinTimer);
+    if (calm) return;
+    let frame = 0;
+    spinTimer = setInterval(() => {
+      frame = (frame + 1) % spinFrames.length;
+      spin.textContent = spinFrames[frame];
+    }, 80);
+  };
+
+  const stopLoading = () => {
+    clearInterval(spinTimer);
+    spinTimer = 0;
+    spin.textContent = "";
+    runningText.textContent = "";
+  };
+
+  /* Errors read like a shell: a short reason, then the exit code. */
+  const errorLine = (err) => {
+    let message = String(err?.message || "The command failed.").trim();
+    let code = Number(err?.status) || 1;
+    const missing = message.match(/^No account named @(.+?)\.?$/i);
+    const unknown = message.match(/^Command not found: ([^.\s]+)/i);
+    if (missing) {
+      message = "User not found: @" + missing[1];
+      code = 1;
+    } else if (unknown) {
+      message = "Command not found: " + unknown[1];
+      code = 127;
+    } else {
+      message = message.replace(/\.$/, "");
+    }
+    return message + ", exit code " + code;
+  };
 
   const addLine = (content, extraClass) => {
     const node = el("div", { class: "terminal-line" + (extraClass ? " " + extraClass : "") });
@@ -6456,11 +6519,14 @@ function terminalView(user) {
         form.classList.add("busy");
         form.classList.remove("focused");
         input.disabled = true;
+        startLoading(line);
         try {
           const result = await api("/terminal", { method: "POST", body: { command: line } });
+          stopLoading();
           for (const text of result?.lines || []) addLine(text);
         } catch (err) {
-          addLine(err?.message || "The command failed.", "error");
+          stopLoading();
+          addLine(errorLine(err), "error");
         } finally {
           busy = false;
           input.disabled = false;
