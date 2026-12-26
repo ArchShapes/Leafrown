@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.28";
+const APP_VERSION = "15.29";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5639,8 +5639,11 @@ function createView(user, forDiscussion = null, options = {}) {
     );
   }
 
-  /* Show the handle, like the rest of the app, not the display name. */
-  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : experimentalUi() ? "Create Post" : "Global Post" }));
+  /* Show the handle, like the rest of the app, not the display name.
+     The experimental new-post form has no title row. */
+  if (!(experimentalUi() && !editingPostId && !forDiscussion)) {
+    card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
+  }
   if (showPostCard && experimentalUi()) {
     card.append(
       el(
@@ -5680,6 +5683,16 @@ function createView(user, forDiscussion = null, options = {}) {
   );
 
   const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
+  const tagsInput = el("input", {
+    class: "field",
+    id: "tags",
+    maxlength: "120",
+    placeholder: experimentalUi() ? "Add tags\u2026" : "funny, cats, art",
+    value: draft.tags || null,
+    oninput: (event) => { draft.tags = event.currentTarget.value; },
+    "aria-label": "Tags",
+  });
+  let tagsInToolbar = false;
 
   if (draft.gif) {
     card.append(
@@ -5739,37 +5752,36 @@ function createView(user, forDiscussion = null, options = {}) {
       title: "Choose a photo",
       onclick: () => fileInput.click(),
     }, icon("camera"), el("span", { class: "drop-label", text: "Photo" }));
-    const pasteHint = el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." });
     if (experimentalUi()) {
+      /* Tags live in the Add to Your Post row, and there is no hint text. */
+      tagsInToolbar = true;
       card.append(
         el(
           "div",
           { class: "create-toolbar" },
           el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
-          dropButton
-        ),
-        pasteHint
+          el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton)
+        )
       );
     } else {
-      card.append(dropButton, pasteHint);
+      card.append(
+        dropButton,
+        el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
+      );
     }
   }
 
+  if (!tagsInToolbar) {
+    card.append(
+      el(
+        "div",
+        { class: "field-group" },
+        el("label", { class: "label", for: "tags", text: "Tags" }),
+        tagsInput
+      )
+    );
+  }
   card.append(
-    el(
-      "div",
-      { class: "field-group" },
-      el("label", { class: "label", for: "tags", text: "Tags" }),
-      el("input", {
-        class: "field",
-        id: "tags",
-        maxlength: "120",
-        placeholder: "funny, cats, art",
-        value: draft.tags || null,
-        oninput: (event) => { draft.tags = event.currentTarget.value; },
-        "aria-label": "Tags",
-      })
-    ),
     el(
       "div",
       { class: "post-options" },

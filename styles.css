@@ -6544,12 +6544,30 @@ html[data-ui="experimental"] .create-form > .create-card {
 }
 html[data-ui="experimental"] .create-form .create-choice-title {
   margin: 0 0 4px;
-  padding: 0 0 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 0;
   color: var(--text);
   font-size: 17px;
   font-weight: 700;
   text-align: center;
+}
+html[data-ui="experimental"] .create-toolbar-actions {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+html[data-ui="experimental"] .create-toolbar .field {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-size: 13.5px;
 }
 html[data-ui="experimental"] .create-form .create-back-row {
   margin: 0 0 8px;
@@ -6649,6 +6667,15 @@ html[data-ui="experimental"] .create-form .create-foot .link-btn {
   min-height: 42px;
 }
 @media (max-width: 640px) {
+  html[data-ui="experimental"] .create-toolbar {
+    flex-wrap: wrap;
+  }
+  html[data-ui="experimental"] .create-toolbar-label {
+    flex: 1 1 100%;
+  }
+  html[data-ui="experimental"] .create-toolbar .field {
+    max-width: none;
+  }
   html[data-ui="experimental"] .post-actions {
     gap: 0;
   }
