@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.26";
+const APP_VERSION = "15.27";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3077,7 +3077,6 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onclick: () => toggleLike(post.id),
       },
       icon("thumbsUp"),
-      el("span", { class: "act-label", text: "Like" }),
       el("span", { class: "act-count", hidden: !likes.length, text: String(likes.length) })
     ),
     el(
@@ -3103,7 +3102,6 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onclick: () => openCommentsModal(post.id),
       },
       icon("comment"),
-      el("span", { class: "act-label", text: "Comment" }),
       el("span", { class: "act-count", hidden: !commentCount, "data-comments-count": "1", text: String(commentCount) })
     ),
     el(
@@ -3115,8 +3113,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         "aria-label": "Share post",
         onclick: () => sharePost(post),
       },
-      icon("share"),
-      el("span", { class: "act-label", text: "Share" })
+      icon("share")
     )
   );
 

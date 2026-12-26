@@ -6445,8 +6445,8 @@ html[data-ui="experimental"] .shell.x-shell .rail {
 
 /* v1525: Experimental side cards stick and scroll on their own (they have
    an end), while the posts keep scrolling with the page. Recent posts show
-   text captions only. Posts get a Like / Comment / Share bar like a feed.
-   Cancel and Post sit right under the post form card. */
+   text captions only. Posts get a Like / Comment / Share icon bar like a
+   feed. Cancel and Post sit right under the post form card. */
 html[data-ui="experimental"] .shell.x-shell .rail {
   position: sticky;
   top: 85px;
@@ -6480,10 +6480,6 @@ html[data-ui="experimental"] .x-story-quote .x-story-text {
   font-size: 14px;
   line-height: 1.45;
 }
-.act-label {
-  display: none;
-  white-space: nowrap;
-}
 html[data-ui="experimental"] .post-actions {
   gap: 4px;
   margin-top: 12px;
@@ -6500,9 +6496,6 @@ html[data-ui="experimental"] .post-actions .act {
   color: var(--muted);
   font-size: 13.5px;
   font-weight: 600;
-}
-html[data-ui="experimental"] .post-actions .act-label {
-  display: inline;
 }
 html[data-ui="experimental"] .post-actions .act .icon {
   flex: none;
