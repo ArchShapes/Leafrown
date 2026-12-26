@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.22";
+const APP_VERSION = "15.23";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2969,16 +2969,20 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
     if (gifImg.complete && gifImg.naturalWidth) gifImg.classList.add("loaded");
     card.append(el("div", { class: "post-img-wrap post-gif-wrap" }, gifImg));
   } else if (postImages.length) {
-    const img = (src, alt) =>
-      el("img", {
+    const img = (src, alt) => {
+      const node = el("img", {
         class: "post-img",
         alt: alt || post.caption || "Post image",
-        loading: "lazy",
-        onload: (event) => event.currentTarget.classList.add("loaded"),
+        loading: "eager",
+        decoding: "async",
         onerror: (event) => { const t = event.currentTarget; const p = t.parentElement; t.remove(); if (p && p.tagName !== "ARTICLE" && !p.children.length) p.remove(); },
-        src,
         onclick: () => openImageZoom(src, alt || post.caption || "Post image"),
+        src,
       });
+      node.addEventListener("load", () => node.classList.add("loaded"));
+      if (node.complete && node.naturalWidth) node.classList.add("loaded");
+      return node;
+    };
     if (postImages.length === 1) {
       card.append(el("div", { class: "post-img-wrap" }, img(postImages[0])));
     } else {

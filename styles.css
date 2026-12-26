@@ -6366,3 +6366,46 @@ html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active .icon {
   background: var(--active);
   color: var(--text);
 }
+
+/* v1523: Every post is a card. Photos span the full card width with square
+   corners, like a Facebook photo, and fade in when they load. */
+.post {
+  --post-pad-x: 22px;
+  margin: 0 0 14px;
+  padding: 18px var(--post-pad-x) 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.post:hover {
+  border-color: var(--border-strong);
+}
+html[data-ui="experimental"] .post {
+  --post-pad-x: 16px;
+}
+.post-img-wrap,
+.post-img-grid,
+.post-gif-wrap {
+  margin-left: calc(-1 * var(--post-pad-x));
+  margin-right: calc(-1 * var(--post-pad-x));
+  max-width: none;
+  border-radius: 0;
+}
+/* Photos fade in like GIFs. No pop, no jump. */
+.post-img,
+.post-gif {
+  border-radius: 0;
+  transition: opacity 0.45s ease;
+}
+.post-img.loaded {
+  opacity: 1;
+}
+@media (max-width: 780px) {
+  .post { --post-pad-x: 14px; padding: 16px var(--post-pad-x) 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-img {
+    transition: none;
+  }
+}
