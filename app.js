@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.24";
+const APP_VERSION = "15.25";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -198,6 +198,8 @@ const ICON_PATHS = {
   share: '<path d="M12 15.5V4.2"/><path d="M8 8.2l4-4 4 4"/><path d="M5.5 13.2v6.6h13v-6.6"/>',
   thumbsDown:
     '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
+  thumbsUp:
+    '<path d="M16.5 19.5V10l-2.6-6a1.9 1.9 0 0 0-3.6.8v4.2H5.9a1.9 1.9 0 0 0-1.9 2.2l.8 5.2a1.9 1.9 0 0 0 1.9 1.6z"/><path d="M16.5 19.5h2.8a1.2 1.2 0 0 0 1.2-1.2v-6.4a1.2 1.2 0 0 0-1.2-1.2h-2.8"/>',
   chevronDown: '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
   chevronUp: '<path d="M6.5 14.5 12 9l5.5 5.5"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="M3.8 17.3l4.9-4.5 3.2 2.9 3-2.5 5.3 4.9"/>',
@@ -3074,7 +3076,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         "aria-pressed": liked ? "true" : "false",
         onclick: () => toggleLike(post.id),
       },
-      icon("heart"),
+      icon("thumbsUp"),
+      el("span", { class: "act-label", text: "Like" }),
       el("span", { class: "act-count", hidden: !likes.length, text: String(likes.length) })
     ),
     el(
@@ -3100,6 +3103,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         onclick: () => openCommentsModal(post.id),
       },
       icon("comment"),
+      el("span", { class: "act-label", text: "Comment" }),
       el("span", { class: "act-count", hidden: !commentCount, "data-comments-count": "1", text: String(commentCount) })
     ),
     el(
@@ -3111,7 +3115,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
         "aria-label": "Share post",
         onclick: () => sharePost(post),
       },
-      icon("share")
+      icon("share"),
+      el("span", { class: "act-label", text: "Share" })
     )
   );
 
@@ -5638,7 +5643,22 @@ function createView(user, forDiscussion = null, options = {}) {
   }
 
   /* Show the handle, like the rest of the app, not the display name. */
-  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
+  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : experimentalUi() ? "Create Post" : "Global Post" }));
+  if (showPostCard && experimentalUi()) {
+    card.append(
+      el(
+        "div",
+        { class: "create-author" },
+        avatar(user, "sm"),
+        el(
+          "div",
+          { class: "create-author-text" },
+          el("span", { class: "create-author-name", text: user.name || user.username }),
+          el("span", { class: "create-author-sub", text: forDiscussion ? "Posting in @" + forDiscussion.handle : "Global Post" })
+        )
+      )
+    );
+  }
 
   card.append(
     el(
@@ -5715,16 +5735,27 @@ function createView(user, forDiscussion = null, options = {}) {
       );
     }
   } else {
-    card.append(
-      el("button", {
-        class: "drop",
-        type: "button",
-        "aria-label": "Choose a photo",
-        title: "Choose a photo",
-        onclick: () => fileInput.click(),
-      }, icon("camera")),
-      el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
-    );
+    const dropButton = el("button", {
+      class: "drop",
+      type: "button",
+      "aria-label": "Choose a photo",
+      title: "Choose a photo",
+      onclick: () => fileInput.click(),
+    }, icon("camera"), el("span", { class: "drop-label", text: "Photo" }));
+    const pasteHint = el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." });
+    if (experimentalUi()) {
+      card.append(
+        el(
+          "div",
+          { class: "create-toolbar" },
+          el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
+          dropButton
+        ),
+        pasteHint
+      );
+    } else {
+      card.append(dropButton, pasteHint);
+    }
   }
 
   card.append(
@@ -7558,7 +7589,11 @@ function experimentalSidebar(user) {
 
 /* Recent posts as a horizontal strip at the top of Home. */
 function xRecentStrip(user) {
-  const posts = (data.posts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+  /* Only text posts: the strip shows captions, with no image tiles. */
+  const posts = (data.posts || [])
+    .filter((p) => !(p.imageUrls?.length || p.imageUrl || p.gifUrl) && (p.caption || "").trim())
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 5);
   const track = el("div", { class: "x-stories-track" });
   track.append(
     el(
@@ -7570,16 +7605,12 @@ function xRecentStrip(user) {
   );
   for (const post of posts) {
     const author = userById(post.userId);
-    const img = (post.imageUrls && post.imageUrls[0]) || post.imageUrl || post.gifUrl || "";
     const text = (post.caption || "").trim().replace(/\s+/g, " ");
-    const title = text || "Photo post";
     track.append(
       el(
         "a",
-        { class: "x-story", href: postHref(post.id, "home"), title },
-        img
-          ? el("img", { class: "x-story-img", src: img, alt: "", loading: "lazy" })
-          : el("span", { class: "x-story-text", text: text ? (text.length > 60 ? text.slice(0, 60) + "\u2026" : text) : "Photo post" }),
+        { class: "x-story x-story-quote", href: postHref(post.id, "home"), title: text },
+        el("span", { class: "x-story-text", text: text.length > 90 ? text.slice(0, 90) + "\u2026" : text }),
         el(
           "span",
           { class: "x-story-body" },
