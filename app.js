@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.33";
+const APP_VERSION = "15.34";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1401,7 +1401,7 @@ function maybeUiPrompt() {
     "div",
     { class: "modal eui-modal", role: "dialog", "aria-modal": "true", "aria-label": "Try the experimental new UI!" },
     el("h2", { class: "modal-title", text: "Try the experimental new UI!" }),
-    el("p", { class: "modal-body", text: "A new layout with a top bar, recent posts at the top and posts as cards. You can switch back to Classic in Settings." }),
+    el("p", { class: "modal-body", text: "A new layout with a top bar, a side menu and posts as cards. You can switch back to Classic in Settings." }),
     el("div", { class: "modal-actions" }, dismissButton, enableButton)
   );
   const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
@@ -3827,8 +3827,7 @@ function discussionRow(disc) {
 
 
 function searchView(user) {
-  const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Search" })));
+  const wrap = el("div", { class: "search-view" });
   const params = new URLSearchParams(location.hash.split("?")[1] || location.search || "");
   let current = params.get("q") || "";
 
@@ -4485,7 +4484,6 @@ function homeView(user, globalOnly = false) {
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
   if (nudge) wrap.append(nudge);
-  if (!globalOnly && experimentalUi()) wrap.append(xRecentStrip(user));
 
   const feed = el("div");
   const paint = () => {
@@ -6011,11 +6009,11 @@ function settingsView() {
   /* Experimental look: a new layout with the same Leafrown features. */
   const uiCard = el("div", { class: "card set-card x-ui-card" });
   uiCard.append(el("h2", { class: "section-title", text: "Experimental User Interface" }));
-  uiCard.append(el("p", { class: "notice", text: "Try a new layout with a top bar, recent posts at the top and posts as cards." }));
+      uiCard.append(el("p", { class: "notice", text: "Try a new layout with a top bar, a side menu and posts as cards." }));
   const uiGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "User interface" });
   for (const option of [
     { value: "classic", name: "Classic", hint: "The normal Leafrown layout", icon: "panelLeft" },
-    { value: "experimental", name: "Experimental", hint: "Top bar, recent strip and card posts", icon: "layout" },
+    { value: "experimental", name: "Experimental", hint: "Top bar, side menu and card posts", icon: "layout" },
   ]) {
     const on = uiPref() === option.value;
     uiGroup.append(
@@ -7665,51 +7663,6 @@ function experimentalSidebar(user) {
       ),
       el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
     )
-  );
-}
-
-/* Recent posts as a horizontal strip at the top of Home. */
-function xRecentStrip(user) {
-  /* Only text posts: the strip shows captions, with no image tiles. */
-  const posts = (data.posts || [])
-    .filter((p) => !(p.imageUrls?.length || p.imageUrl || p.gifUrl) && (p.caption || "").trim())
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 5);
-  const track = el("div", { class: "x-stories-track" });
-  track.append(
-    el(
-      "a",
-      { class: "x-story x-story-new", href: "#/create?type=post", title: "New post" },
-      el("span", { class: "x-story-plus", "aria-hidden": "true" }, icon("plus")),
-      el("span", { class: "x-story-new-label", text: "New post" })
-    )
-  );
-  for (const post of posts) {
-    const author = userById(post.userId);
-    const text = (post.caption || "").trim().replace(/\s+/g, " ");
-    track.append(
-      el(
-        "a",
-        { class: "x-story x-story-quote", href: postHref(post.id, "home"), title: text },
-        el("span", { class: "x-story-text", text: text.length > 90 ? text.slice(0, 90) + "\u2026" : text }),
-        el(
-          "span",
-          { class: "x-story-body" },
-          author ? avatar(author, "sm") : null,
-          el("span", { class: "x-story-name", text: author ? author.name || author.username : "Leafrown" })
-        )
-      )
-    );
-  }
-  return el(
-    "section",
-    { class: "card x-stories", "aria-label": "Recent posts" },
-    el(
-      "div",
-      { class: "x-stories-head" },
-      el("span", { class: "x-stories-tab active" }, icon("clock"), el("span", { text: "Recent posts" }))
-    ),
-    track
   );
 }
 

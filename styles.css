@@ -6144,122 +6144,6 @@ html[data-ui="experimental"] .home-view .search-form,
 html[data-ui="experimental"] .search-page {
   display: none;
 }
-html[data-ui="experimental"] .x-stories {
-  margin-bottom: 18px;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--surface);
-}
-html[data-ui="experimental"] .x-stories-head {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-html[data-ui="experimental"] .x-stories-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: -1px;
-  padding: 8px 2px 10px;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 600;
-}
-html[data-ui="experimental"] .x-stories-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-html[data-ui="experimental"] .x-stories-tab .icon {
-  width: 18px;
-  height: 18px;
-}
-/* The recent posts fit the card width in equal columns, so there is no
-   sideways scroll. On a narrow screen they wrap to more rows. */
-html[data-ui="experimental"] .x-stories-track {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 10px;
-  overflow: visible;
-}
-html[data-ui="experimental"] .x-story {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  height: 188px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-soft);
-  color: var(--text);
-}
-html[data-ui="experimental"] .x-story:hover {
-  border-color: var(--border-strong);
-}
-html[data-ui="experimental"] .x-story-img {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  object-fit: cover;
-}
-html[data-ui="experimental"] .x-story-text {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 12px 10px;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-html[data-ui="experimental"] .x-story-body {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-}
-html[data-ui="experimental"] .x-story-body .avatar {
-  width: 26px;
-  height: 26px;
-  font-size: 11px;
-}
-html[data-ui="experimental"] .x-story-name {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html[data-ui="experimental"] .x-story-new {
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border-style: dashed;
-  font-size: 13px;
-  font-weight: 600;
-}
-html[data-ui="experimental"] .x-story-plus {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-html[data-ui="experimental"] .x-story-plus .icon {
-  width: 22px;
-  height: 22px;
-}
-html[data-ui="experimental"] .x-story-new-label {
-  padding: 0 10px;
-  text-align: center;
-}
 html[data-ui="experimental"] .post {
   margin-bottom: 14px;
   padding: 14px 16px 10px;
@@ -6462,29 +6346,6 @@ html[data-ui="experimental"] .shell.x-shell .rail {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-bottom: 24px;
-}
-html[data-ui="experimental"] .x-story {
-  height: 164px;
-}
-html[data-ui="experimental"] .x-story-text {
-  display: -webkit-box;
-  flex: 0 1 auto;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  min-height: 0;
-  padding-bottom: 0;
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.45;
-}
-html[data-ui="experimental"] .x-story-body {
-  margin-top: auto;
-}
-html[data-ui="experimental"] .x-story-quote .x-story-text {
-  -webkit-line-clamp: 4;
-  padding: 14px 12px 0;
-  font-size: 14px;
-  line-height: 1.45;
 }
 html[data-ui="experimental"] .post-actions {
   gap: 4px;
@@ -6709,4 +6570,80 @@ html[data-ui="experimental"] .create-form .create-foot .link-btn {
   margin: 0 0 12px;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* v1534: EUI polish. No Recent posts strip at the top of Home. The side
+   menu stays still and fits the screen, so it never scrolls on its own.
+   The current menu item gets a soft accent pill. The top search bar shows
+   a soft ring when it has focus. */
+@media (min-width: 781px) {
+  html[data-ui="experimental"] .x-side {
+    overflow-y: hidden;
+  }
+  html[data-ui="experimental"] .x-side .navlink.active,
+  html[data-ui="experimental"] .x-side .navlink.active:hover {
+    background: var(--halo);
+  }
+  html[data-ui="experimental"] .x-shortcuts {
+    gap: 2px;
+  }
+  html[data-ui="experimental"] .x-rail-card {
+    padding: 14px 16px;
+  }
+  html[data-ui="experimental"] .x-rail-title {
+    font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  html[data-ui="experimental"] .x-top-input:focus {
+    box-shadow: 0 0 0 3px var(--halo);
+  }
+}
+@media (min-width: 781px) and (max-height: 840px) {
+  html[data-ui="experimental"] .x-side {
+    gap: 8px;
+    padding: 12px 16px 12px 14px;
+  }
+  html[data-ui="experimental"] .x-side-me {
+    gap: 10px;
+    padding: 2px 8px 6px;
+    font-size: 16px;
+  }
+  html[data-ui="experimental"] .x-side-me .avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 14px;
+  }
+  html[data-ui="experimental"] .x-side .navlink {
+    gap: 10px;
+    padding: 7px 10px;
+    font-size: 15px;
+  }
+  html[data-ui="experimental"] .x-side .navlink .icon {
+    width: 20px;
+    height: 20px;
+  }
+  html[data-ui="experimental"] .x-shortcuts {
+    gap: 0;
+    padding-top: 8px;
+  }
+  html[data-ui="experimental"] .x-shortcut {
+    padding: 5px 10px;
+  }
+  html[data-ui="experimental"] .x-side-foot {
+    gap: 2px;
+    padding: 4px 6px;
+  }
+  html[data-ui="experimental"] .x-side-foot .me-row {
+    padding: 5px 8px;
+  }
+}
+@media (min-width: 781px) and (max-height: 700px) {
+  html[data-ui="experimental"] .x-shortcuts {
+    display: none;
+  }
+}
+@media (min-width: 781px) and (max-height: 560px) {
+  html[data-ui="experimental"] .x-side {
+    overflow-y: auto;
+  }
 }
