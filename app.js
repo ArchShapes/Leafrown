@@ -7052,7 +7052,6 @@ function notFound(message) {
 
 const TICKER_SAMPLES = [
   { name: "Moss", username: "moss", caption: "First sprout of spring.", img: "/sample-posts/moss.jpg" },
-  { name: "Pebble", username: "pebble", caption: "Morning walk through the garden.", img: "/sample-posts/pebble.jpg" },
   { name: "Fern", username: "fern", caption: "New fronds unfurling.", img: "/sample-posts/fern.jpg" },
   { name: "Juniper", username: "juniper", caption: "Planted this last weekend.", img: "/sample-posts/juniper.jpg" },
   { name: "Cedar", username: "cedar", caption: "Sunlight through the canopy.", img: "/sample-posts/cedar.jpg" },
