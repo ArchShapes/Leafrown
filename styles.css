@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
 @font-face {
@@ -6029,12 +6029,6 @@ html[data-mobile="on"] .post {
 
 /* ---------- Comfort ---------- */
 
-/* The current page is easy to spot. */
-.navlink.active,
-.navlink.active .icon {
-  color: var(--accent);
-}
-
 /* The box you are typing in gets an orange edge. */
 .field:focus {
   border-color: var(--accent);
@@ -6097,3 +6091,81 @@ html[data-mobile="on"] .post {
   box-shadow: none;
 }
 .terminal-caret { background: var(--accent); }
+
+/* ---------- Claude-style: warm paper, serif titles, layered cards ---------- */
+:root {
+  --tray: #f0eee6;
+  --tray-line: #e5e1d6;
+  --font-title: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+}
+html[data-theme="dark"] {
+  --tray: #2b2a27;
+  --tray-line: #3a3834;
+}
+
+.main h1,
+.section-title,
+.rail-title,
+.modal-title {
+  font-family: var(--font-title);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.main h1 { font-size: 30px; }
+.section-title { font-size: 19px; }
+.rail-title { font-size: 17px; }
+
+/* A post sits on a tray: white sheet on top, buttons on the layer behind. */
+.main .post {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 5px;
+  margin-bottom: 18px;
+  background: var(--tray);
+  border: 1px solid var(--tray-line);
+  border-radius: 20px;
+}
+.main .post > :not(.post-actions) {
+  margin: 0;
+  padding-left: 20px;
+  padding-right: 20px;
+  background: var(--surface);
+}
+.main .post > :first-child {
+  padding-top: 18px;
+  border-radius: 15px 15px 0 0;
+}
+.main .post > :has(+ .post-actions) {
+  padding-bottom: 18px;
+  border-radius: 0 0 15px 15px;
+  box-shadow: 0 1px 2px rgba(60, 50, 30, 0.08);
+}
+.main .post > .post-actions {
+  margin: 0;
+  padding: 5px 10px 0;
+}
+
+/* Other boxes get the same second layer as a soft frame. */
+.set-card,
+.create-choice-card,
+.create-card,
+.edit-form,
+.rail-card,
+.modal {
+  border: 1px solid var(--tray-line);
+  box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--tray-line);
+}
+.set-card { margin-bottom: 24px; }
+.create-choice-card:hover {
+  box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--accent);
+}
+
+/* No spinning circle in the side columns. */
+.side .spinner,
+.rail .spinner {
+  display: none;
+}
+.main .create-choice-option { border: 1px solid var(--tray-line) !important; box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--tray-line) !important; }
+.main .create-choice-option:hover { box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--accent) !important; }
+.create-choice-name { font-family: var(--font-title); font-weight: 600; }
