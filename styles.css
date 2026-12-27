@@ -3247,6 +3247,13 @@ textarea.field {
   vertical-align: middle;
   object-fit: contain;
 }
+.verified-badge {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+  object-fit: contain;
+}
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-wrap {
   min-height: 180px;

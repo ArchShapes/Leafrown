@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.50";
+const APP_VERSION = "15.51";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -651,10 +651,10 @@ function isVerified(user) {
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
   return VERIFIED_NAMES.includes(String(user.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(user.name || "").toLowerCase());
 }
-/* Verified accounts get the seal with a check, so it looks different from staff. */
+/* Verified accounts get the badge image. */
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
-  return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, icon("verified"));
+  return el("img", { class: "verified-badge", src: "verifiedbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
 }
 
 function bannedTag(user, viewer) {
