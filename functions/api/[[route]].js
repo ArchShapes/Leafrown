@@ -3439,7 +3439,9 @@ async function runTerminal(request, env, user) {
     const lines = [
       "Staff commands:",
       "  banip <username>         Ban the last IP of an account",
+      "  unbanip <username|ip>    Remove an IP ban",
       "  ban <username>           Ban an account",
+      "  unban <username>         Unban an account",
       "  banlist                  List banned accounts",
       "  stafflist                List staff accounts",
       "  verifiedlist             List verified accounts",
@@ -3488,6 +3490,36 @@ async function runTerminal(request, env, user) {
     await addStaffLog(env, user, "ip.ban", target.lastIp);
     return json({
       lines: [admin ? "Banned IP " + target.lastIp + " (@" + target.username + ")." : "Banned the IP for @" + target.username + "."],
+    });
+  }
+
+  if (command === "unban") {
+    if (!arg) return fail("Type a username: unban <username>.");
+    const target = await terminalAccount(env, arg);
+    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
+    if (!target.bannedAt) return json({ lines: ["@" + target.username + " is not banned."] });
+    await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").bind(target.id).run();
+    await addStaffLog(env, user, "user.unban", "@" + target.username);
+    return json({ lines: ["Unbanned @" + target.username + " (" + target.name + ")."] });
+  }
+
+  if (command === "unbanip") {
+    if (!arg) return fail("Type a username or IP: unbanip <username or IP>.");
+    /* A raw IP is only allowed for @archshapes. Others use the username. */
+    const rawIp = /^[0-9a-fA-F:.]+$/.test(arg) && /[:.]/.test(arg);
+    if (rawIp && !admin) return fail("Only @archshapes can use IP addresses.", 403);
+    const target = rawIp ? null : await terminalAccount(env, arg);
+    if (!rawIp && !target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
+    const ip = rawIp ? arg : target.lastIp;
+    if (!ip) return fail("No IP is saved for @" + target.username + " yet.");
+    const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first();
+    if (!row) {
+      return json({ lines: [admin ? "IP " + ip + " is not banned." : "The IP for @" + target.username + " is not banned."] });
+    }
+    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(ip).run();
+    await addStaffLog(env, user, "ip.unban", ip);
+    return json({
+      lines: [admin ? "Unbanned IP " + ip + (target ? " (@" + target.username + ")" : "") + "." : "Unbanned the IP for @" + target.username + "."],
     });
   }
 

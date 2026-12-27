@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.37";
+const APP_VERSION = "15.38";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -28,6 +28,7 @@ let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
 let editingDiscussion = null;
+let settingsCategory = "appearance"; // the chosen tab in Settings
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
@@ -3139,13 +3140,8 @@ function openCommentsModal(postId) {
       text: label,
       onclick: () => {
         sort = key;
-        list.replaceChildren(
-          el("div", { class: "feed-loading" },
-            el("span", { class: "spinner", "aria-hidden": "true" }),
-            el("span", { class: "feed-loading-text", text: "Loading…" })
-          )
-        );
-        setTimeout(() => { paint(); scroller.scrollTop = 0; }, 120);
+        paint();
+        scroller.scrollTop = 0;
       },
     });
   const chips = { top: sortButton("top", "Top"), new: sortButton("new", "Newest") };
@@ -4312,11 +4308,17 @@ function feedPage(user, posts, source) {
   return feed;
 }
 
-/* Asks for the browser permission while the person is on the home page. */
+/* A small popup that asks for the browser permission while the person is on
+   the home page. It floats over the page, so the search bar sits right under
+   the Home title. Close hides it until the tab is closed. */
 function notificationNudge(user) {
   if (!("Notification" in window)) return null;
   if (Notification.permission !== "default") return null;
+  try {
+    if (sessionStorage.getItem("leafrown-notify-popup") === "1") return null;
+  } catch (err) {}
 
+  let pop;
   const button = el("button", {
     class: "btn primary",
     type: "button",
@@ -4344,18 +4346,29 @@ function notificationNudge(user) {
       });
     },
   }, icon("bell"), "Allow");
+  const close = el("button", {
+    class: "notify-pop-close",
+    type: "button",
+    title: "Close",
+    "aria-label": "Close notification popup",
+    onclick: () => {
+      try { sessionStorage.setItem("leafrown-notify-popup", "1"); } catch (err) {}
+      pop.remove();
+    },
+  }, icon("x"));
 
-  return el(
+  pop = el(
     "div",
-    { class: "card nudge" },
+    { class: "notify-pop", role: "dialog", "aria-label": "Receive notifications" },
     el(
       "div",
       { class: "nudge-main" },
       el("p", { class: "nudge-title", text: "Receive notifications!" }),
       el("p", { class: "nudge-text", text: "Receive notifications from Leafrown by allowing notifications." })
     ),
-    button
+    el("div", { class: "notify-pop-actions" }, button, close)
   );
+  return pop;
 }
 
 function feedTabs(active) {
@@ -4368,7 +4381,6 @@ function homeView(user, globalOnly = false) {
   const wrap = el("div", { class: "home-view" });
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
   const nudge = notificationNudge(user);
-  if (nudge) wrap.append(nudge);
 
   const feed = el("div");
   const results = el("div", { class: "search-results home-search-results", hidden: true });
@@ -4407,6 +4419,8 @@ function homeView(user, globalOnly = false) {
       }, "search"))
   );
   wrap.append(feed, results);
+  /* The permission ask floats in the corner and never pushes the feed down. */
+  if (nudge) wrap.append(nudge);
   paintFeed();
   if (homeQuery.trim()) showQuery(homeQuery);
   return wrap;
@@ -5769,6 +5783,16 @@ function settingsView() {
   const pref = themePref();
   const wrap = el("div");
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Settings" })));
+  /* Cards go into one bucket each. The text sidebar shows one bucket at a time. */
+  const sections = {
+    appearance: [],
+    notifications: [],
+    controls: [],
+    preferences: [],
+    feedback: [],
+    staff: [],
+    about: [],
+  };
 
   const card = el("div", { class: "card set-card" });
   card.append(el("h2", { class: "section-title", text: "Theme" }));
@@ -5806,7 +5830,7 @@ function settingsView() {
     );
   }
   card.append(group);
-  wrap.append(card);
+  sections.appearance.push(card);
 
   const nav = navPref();
   /* Hidden on phones: the menu is always at the bottom there. */
@@ -5844,7 +5868,7 @@ function settingsView() {
     );
   }
   navCard.append(navGroup);
-  wrap.append(navCard);
+  sections.appearance.push(navCard);
 
   const fontCard = el("div", { class: "card set-card" });
   fontCard.append(el("h2", { class: "section-title", text: "Font" }));
@@ -5875,7 +5899,7 @@ function settingsView() {
     );
   }
   fontCard.append(fontGroup);
-  wrap.append(fontCard);
+  sections.appearance.push(fontCard);
 
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
@@ -5979,7 +6003,7 @@ function settingsView() {
       )
     )
   );
-  wrap.append(noticeCard);
+  sections.notifications.push(noticeCard);
 
   const parentCard = el("div", { class: "card set-card" });
   parentCard.append(el("h2", { class: "section-title", text: "Parental Controls" }));
@@ -6070,7 +6094,7 @@ function settingsView() {
   feedbackCard.append(el("h2", { class: "section-title", text: "Feedback" }));
 
   feedbackCard.append(el("div", { class: "feedback-form" }, feedbackText, el("div", { class: "feedback-tools" }, attach, feedbackButton)));
-  wrap.append(feedbackCard);
+  sections.feedback.push(feedbackCard);
 
   parentCard.append(
     el("p", { class: "notice", text: "These rules are for your account only. They do not change other people's posts." }),
@@ -6087,7 +6111,7 @@ function settingsView() {
       )
     )
   );
-  wrap.append(parentCard);
+  sections.controls.push(parentCard);
 
   const prefCard = el("div", { class: "card set-card" });
   prefCard.append(el("h2", { class: "section-title", text: "Other Preferences" }));
@@ -6121,14 +6145,14 @@ function settingsView() {
       )
     )
   );
-  wrap.append(prefCard);
+  sections.preferences.push(prefCard);
 
   if (me() && me().staff) {
     const terminalCard = el("div", { class: "card set-card" });
     terminalCard.append(el("h2", { class: "section-title", text: "Terminal" }));
     terminalCard.append(el("p", { class: "notice", text: "Run staff commands from the Leafrown terminal." }));
     terminalCard.append(el("button", { class: "btn", type: "button", onclick: () => go("#/terminal") }, icon("terminal"), "Open Terminal"));
-    wrap.append(terminalCard);
+    sections.staff.push(terminalCard);
 
     const reportCard = el("div", { class: "card set-card" });
     reportCard.append(el("h2", { class: "section-title", text: "Reports" }));
@@ -6166,7 +6190,7 @@ function settingsView() {
       }
       reportCard.append(list);
     }
-    wrap.append(reportCard);
+    sections.staff.push(reportCard);
 
   }
 
@@ -6175,7 +6199,7 @@ function settingsView() {
   const aboutBtn = el("button", { class: "btn", type: "button", text: "About Leafrown" });
   aboutBtn.addEventListener("click", () => aboutDialog());
   aboutCard.append(aboutBtn);
-  wrap.append(aboutCard);
+  sections.about.push(aboutCard);
 
   const viewer = me();
   if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
@@ -6234,8 +6258,38 @@ function settingsView() {
     });
     dangerActions.append(delBtn, disBtn);
     deleteCard.append(dangerActions);
-    wrap.append(deleteCard);
+    sections.about.push(deleteCard);
   }
+
+  const tabs = [
+    { id: "appearance", label: "Appearance" },
+    { id: "notifications", label: "Notifications" },
+    { id: "controls", label: "Parental Controls" },
+    { id: "preferences", label: "Preferences" },
+    { id: "feedback", label: "Feedback" },
+    { id: "staff", label: "Staff" },
+    { id: "about", label: "About" },
+  ].filter((tab) => sections[tab.id].length);
+  let active = tabs.some((tab) => tab.id === settingsCategory) ? settingsCategory : tabs[0].id;
+  settingsCategory = active;
+
+  const cats = el("nav", { class: "settings-cats", "aria-label": "Settings categories" });
+  for (const tab of tabs) {
+    cats.append(
+      el("button", {
+        class: "settings-cat" + (tab.id === active ? " active" : ""),
+        type: "button",
+        text: tab.label,
+        "aria-current": tab.id === active ? "page" : null,
+        onclick: () => {
+          settingsCategory = tab.id;
+          render();
+        },
+      })
+    );
+  }
+  const content = el("div", { class: "settings-content" }, ...(sections[active] || []));
+  wrap.append(el("div", { class: "settings-layout" }, cats, content));
   return wrap;
 }
 
@@ -6284,7 +6338,7 @@ function terminalView(user) {
     const parts = raw.split(/\s+/);
     const command = (parts[0] || "").toLowerCase();
     const handle = (parts[1] || "").replace(/^@/, "");
-    if (command === "ban" || command === "banip") return handle ? "Finding user @" + handle : "Finding user";
+    if (command === "ban" || command === "banip" || command === "unban" || command === "unbanip") return handle ? "Finding user @" + handle : "Finding user";
     if (command === "staff" || command === "verified") {
       const target = (parts[2] || "").replace(/^@/, "");
       return target ? "Finding user @" + target : "Finding user";
@@ -6392,7 +6446,7 @@ function terminalView(user) {
           form.classList.add("focused");
           syncCaret();
         }
-        if (/^(ban|banip|staff|verified)\b/i.test(line)) refresh().catch(() => {});
+        if (/^(ban|banip|unban|unbanip|staff|verified)\b/i.test(line)) refresh().catch(() => {});
       },
     },
     el("label", { class: "terminal-prompt", for: "terminal-input", text: prompt }),
