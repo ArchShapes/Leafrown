@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
 @font-face {
@@ -6035,29 +6035,6 @@ html[data-mobile="on"] .post {
   box-shadow: 0 0 0 3px var(--halo);
 }
 
-/* Post buttons rest quietly and turn orange when you point at them. */
-.post .act {
-  color: var(--muted);
-}
-@media (hover: hover) {
-  .post .act:hover {
-    color: var(--accent);
-    background: var(--halo);
-  }
-}
-.post .act.liked,
-.post .act.disliked {
-  color: var(--accent);
-}
-
-/* Softer, matching corners on the main boxes. */
-.card,
-.post,
-.rail-card,
-.modal {
-  border-radius: 16px;
-}
-
 /* ---------- Terminal: warm charcoal with orange, in light and dark ---------- */
 .terminal {
   --surface: #262422;
@@ -6092,80 +6069,129 @@ html[data-mobile="on"] .post {
 }
 .terminal-caret { background: var(--accent); }
 
-/* ---------- Claude-style: warm paper, serif titles, layered cards ---------- */
-:root {
-  --tray: #f0eee6;
-  --tray-line: #e5e1d6;
-  --font-title: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+/* ---------- Redesign: quiet frame, one orange action, roomy pages ---------- */
+
+/* Sidebar: Create is the one action that stands out. */
+.side .navlink { font-weight: 500; }
+.side .navlink[href="#/create"] {
+  margin: 6px 0;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
-html[data-theme="dark"] {
-  --tray: #2b2a27;
-  --tray-line: #3a3834;
+.side .navlink[href="#/create"] .icon { color: inherit; }
+.side .navlink[href="#/create"]:hover { background: var(--accent-dark); }
+.side .side-foot {
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
 }
 
-.main h1,
-.section-title,
-.rail-title,
-.modal-title {
-  font-family: var(--font-title);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-.main h1 { font-size: 30px; }
-.section-title { font-size: 19px; }
-.rail-title { font-size: 17px; }
+/* Page titles are larger, with more air under them. */
+.main h1 { font-size: 30px; letter-spacing: -0.025em; margin-bottom: 20px; }
+.section-title { letter-spacing: -0.01em; }
 
-/* A post sits on a tray: white sheet on top, buttons on the layer behind. */
-.main .post {
+/* Search: one soft filled bar that turns white when used. */
+.main .search-field {
+  min-height: 46px;
+  background-color: var(--active);
+  border-color: transparent;
+  border-radius: 14px;
+}
+.main .search-field:focus { background-color: var(--surface); border-color: var(--accent); }
+
+/* Profile: a centered card with a warm cover. */
+.main .profile-head {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 5px;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
   margin-bottom: 18px;
-  background: var(--tray);
-  border: 1px solid var(--tray-line);
+  padding: 44px 24px 24px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(var(--halo) 0 100px, var(--surface) 100px);
+}
+.main .profile-head > .avatar { box-shadow: 0 0 0 5px var(--surface); }
+.main .profile-meta { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.main .profile-meta > * { justify-content: center; }
+
+/* Settings: heading outside, choices side by side as tiles. */
+.main .set-card {
+  padding: 24px;
+  margin-bottom: 16px;
   border-radius: 20px;
 }
-.main .post > :not(.post-actions) {
+.main .set-card .set-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.main .set-card .set-opt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   margin: 0;
-  padding-left: 20px;
-  padding-right: 20px;
+  padding: 16px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+.main .set-card .set-opt:hover { background: var(--hover); }
+.main .set-card .set-opt.on {
+  border-color: var(--accent);
+  background: var(--halo);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.main .set-opt .check-box { position: absolute; top: 14px; right: 14px; }
+
+/* Recent posts: no box, just a thin line beside the page. */
+.rail .rail-card {
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+}
+
+/* Empty lists look intentional. */
+.main .people > p {
+  padding: 40px 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Popups fit what is inside them: no empty space under the last button. */
+.modal.edit-profile-modal {
+  height: auto;
+  min-height: 0;
+  max-height: min(92dvh, 900px);
+  border-radius: 22px;
+}
+.edit-profile-modal .edit-modal-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0;
+}
+/* Save stays in reach at the bottom while you scroll. */
+.edit-profile-modal .create-foot {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  margin: 8px -20px 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
   background: var(--surface);
 }
-.main .post > :first-child {
-  padding-top: 18px;
-  border-radius: 15px 15px 0 0;
+.edit-profile-modal .create-foot .btn { min-width: 110px; }
+.edit-profile-modal .edit-modal-body .create-foot { display: flex; align-self: stretch; width: auto; max-width: none; }
+@media (max-width: 640px) {
+  .main .set-card { padding: 18px 14px; }
+  .main .set-card .set-options { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+  .main .set-card .set-opt { padding: 12px 10px 36px; }
+  .main .set-opt .check-box { top: auto; bottom: 10px; right: 10px; }
 }
-.main .post > :has(+ .post-actions) {
-  padding-bottom: 18px;
-  border-radius: 0 0 15px 15px;
-  box-shadow: 0 1px 2px rgba(60, 50, 30, 0.08);
-}
-.main .post > .post-actions {
-  margin: 0;
-  padding: 5px 10px 0;
-}
-
-/* Other boxes get the same second layer as a soft frame. */
-.set-card,
-.create-choice-card,
-.create-card,
-.edit-form,
-.rail-card,
-.modal {
-  border: 1px solid var(--tray-line);
-  box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--tray-line);
-}
-.set-card { margin-bottom: 24px; }
-.create-choice-card:hover {
-  box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--accent);
-}
-
-/* No spinning circle in the side columns. */
-.side .spinner,
-.rail .spinner {
-  display: none;
-}
-.main .create-choice-option { border: 1px solid var(--tray-line) !important; box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--tray-line) !important; }
-.main .create-choice-option:hover { box-shadow: 0 0 0 5px var(--tray), 0 0 0 6px var(--accent) !important; }
-.create-choice-name { font-family: var(--font-title); font-weight: 600; }
