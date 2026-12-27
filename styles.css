@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=add,arrow_back,arrow_upward,block,chat_bubble,check,check_circle,close,dark_mode,dashboard,delete,desktop_windows,dock_to_left,dock_to_right,edit,favorite,flag,gavel,group,home,image,ios_share,keep,keyboard_arrow_down,keyboard_arrow_up,light_mode,logout,mail,notifications,person,person_add,person_cancel,person_remove,photo_camera,public,reply,schedule,search,settings,shield,tag,terminal,text_fields,thumb_down,thumb_up&display=block");
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=add,arrow_back,arrow_upward,block,chat_bubble,check,check_circle,close,dark_mode,dashboard,delete,desktop_windows,dock_to_left,dock_to_right,edit,favorite,flag,gavel,group,home,image,ios_share,keep,keyboard_arrow_down,keyboard_arrow_up,light_mode,logout,mail,notifications,person,person_add,person_cancel,person_remove,photo_camera,public,reply,schedule,search,settings,shield,tag,terminal,text_fields,thumb_down,thumb_up,verified&display=block");
 @import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
@@ -3223,14 +3223,22 @@ textarea.field {
   min-width: 0;
   vertical-align: middle;
 }
-.staff-badge {
+/* Staff shield and verified seal sit on the name line as quiet outline glyphs. */
+.staff-badge,
+.verified-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
   color: var(--accent);
-  line-height: 1;
+  line-height: 0;
 }
-.staff-badge .icon { width: 14.5px; height: 14.5px; flex: none; }
+.staff-badge .icon,
+.verified-badge .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
 .post-gif-wrap .post-gif { max-height: 420px; object-fit: contain; background: var(--image-bg); }
 .post-gif-wrap {
   min-height: 180px;
@@ -3755,22 +3763,6 @@ body.dm-thread-open .main { padding-bottom: 10px; }
   text-decoration: none;
 }
 
-/* The check badge on verified accounts: white check on orange. */
-.verified-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  line-height: 1;
-}
-.verified-badge .icon { width: 10px; height: 10px; flex: none; stroke-width: 2.6; }
-/* In comments the badge sits 0.5px above the name line. */
-.comment-bubble .verified-badge { transform: translateY(-0.5px); }
 .brand-face { display: inline-flex; flex: none; }
 .brand-face .avatar { display: block; object-fit: cover; }
 
@@ -6209,8 +6201,7 @@ html[data-mobile="on"] .post {
 .comment-act.liked .icon::before,
 .comment-act.disliked .icon::before,
 .comment-act.pinned-on .icon::before,
-.follow-btn.primary .icon::before,
-.staff-badge .icon::before {
+.follow-btn.primary .icon::before {
   font-variation-settings: "FILL" 1;
 }
 .comment-meta .comment-trash {

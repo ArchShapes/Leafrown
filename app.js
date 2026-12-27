@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.36";
+const APP_VERSION = "15.37";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -200,6 +200,7 @@ const ICON_NAMES = {
   search: "search",
   flag: "flag",
   shield: "shield",
+  verified: "verified",
   ban: "block",
   unban: "check_circle",
   hammers: "gavel",
@@ -622,28 +623,10 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
   });
 }
 
+/* Staff get the shield badge. The outline style keeps it quiet next to the name. */
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  const svg = icon("shield");
-  svg.setAttribute("width", "14.5");
-  svg.setAttribute("height", "14.5");
-  /* The frame is tight on the shield, so it is the same size as the
-     verified badge instead of smaller inside a 24px frame. */
-  svg.setAttribute("viewBox", "5 3.5 14 17.5");
-  svg.setAttribute("fill", "currentColor");
-  /* A full shield with a white check, like the verified badge. No outline. */
-  const [body, check] = svg.querySelectorAll("path");
-  if (body) {
-    body.setAttribute("fill", "currentColor");
-    body.setAttribute("stroke", "none");
-  }
-  if (check) {
-    check.setAttribute("fill", "none");
-    check.setAttribute("stroke", "#fff");
-    check.setAttribute("stroke-width", "1.4");
-    check.setAttribute("transform", "translate(12 12) scale(1.08) translate(-12 -12)");
-  }
-  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, svg);
+  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, icon("shield"));
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
@@ -664,12 +647,10 @@ function isVerified(user) {
   if (user.verified !== undefined && user.verified !== null) return !!user.verified;
   return VERIFIED_NAMES.includes(String(user.username || "").toLowerCase()) || VERIFIED_NAMES.includes(String(user.name || "").toLowerCase());
 }
+/* Verified accounts get the seal with a check, so it looks different from staff. */
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
-  const svg = icon("check");
-  svg.setAttribute("width", "10");
-  svg.setAttribute("height", "10");
-  return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, svg);
+  return el("span", { class: "verified-badge", title: "Verified account", "aria-label": "Verified account" }, icon("verified"));
 }
 
 function bannedTag(user, viewer) {
