@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.41";
+const APP_VERSION = "15.42";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -39,6 +39,7 @@ let activeComments = null; // the open comments box, if any
 let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
+let userMenuOpen = false;
 let bootChecked = false; // false until the first login check ends
 let loadingData = false; // true while the app loads posts for a signed-in person
 const SIGNED_IN_KEY = "leafrown-signed-in";
@@ -7204,6 +7205,89 @@ function notFound(message) {
   );
 }
 
+/* ---------- top bar ---------- */
+
+function toggleUserMenu() {
+  userMenuOpen = !userMenuOpen;
+  render();
+}
+
+function topbar(user) {
+  const menuItems = [
+    { href: "#/u/" + encodeURIComponent(user.username), label: "Profile", name: "user" },
+    { href: "#/settings", label: "Settings", name: "gear" },
+  ];
+  if (user.staff) {
+    menuItems.push({ href: "#/feedback", label: "Feedback", name: "comment" });
+  }
+  return el(
+    "header",
+    { class: "topbar" },
+    el("a", { class: "topbar-brand", href: "#/", text: "Leafrown" }),
+    el(
+      "div",
+      { class: "topbar-right" },
+      el("a", { class: "btn topbar-create", href: "#/create" }, icon("plus"), el("span", { class: "topbar-create-label", text: "Create" })),
+      el(
+        "div",
+        { class: "user-menu" + (userMenuOpen ? " open" : "") },
+        el(
+          "button",
+          {
+            class: "user-menu-toggle",
+            type: "button",
+            "aria-label": "Account menu",
+            "aria-expanded": userMenuOpen ? "true" : "false",
+            onclick: (event) => {
+              event.stopPropagation();
+              toggleUserMenu();
+            },
+          },
+          avatar(user, "sm")
+        ),
+        userMenuOpen
+          ? el(
+              "div",
+              { class: "user-menu-panel", role: "menu" },
+              ...menuItems.map((item) =>
+                el(
+                  "a",
+                  {
+                    class: "user-menu-item",
+                    href: item.href,
+                    role: "menuitem",
+                    onclick: (event) => {
+                      event.preventDefault();
+                      userMenuOpen = false;
+                      go(item.href);
+                    },
+                  },
+                  icon(item.name),
+                  el("span", { text: item.label })
+                )
+              ),
+              el("div", { class: "user-menu-sep" }),
+              el(
+                "button",
+                {
+                  class: "user-menu-item",
+                  type: "button",
+                  role: "menuitem",
+                  onclick: async () => {
+                    userMenuOpen = false;
+                    await signOut();
+                  },
+                },
+                icon("logout"),
+                el("span", { text: "Log out" })
+              )
+            )
+          : null
+      )
+    )
+  );
+}
+
 /* ---------- sidebar ---------- */
 
 const TICKER_SAMPLES = [
@@ -7237,7 +7321,6 @@ function sidebar(user) {
   const current = route();
   const items = [
     { href: "#/", label: "Home", name: "home", active: current.name === "home" },
-    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
     { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
     { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
     { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
@@ -7256,7 +7339,6 @@ function sidebar(user) {
         current.name === "profile" &&
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
-    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" || current.name === "terminal" },
   ];
 
   if (user.staff) {
@@ -7295,18 +7377,7 @@ function sidebar(user) {
     "aside",
     { class: "side" + (user.staff ? " side-staff" : "") },
     el("a", { class: "brand", href: "#/", text: "Leafrown" }),
-    nav,
-    el(
-      "div",
-      { class: "side-foot" },
-      el(
-        "a",
-        { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
-        avatar(user, "sm"),
-        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
-      ),
-      el("button", { class: "navlink", type: "button", onclick: signOut }, icon("logout"), el("span", { text: "Sign out" }))
-    )
+    nav
   );
 }
 
@@ -7568,7 +7639,7 @@ function render() {
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
-  app.append(el("div", { class: "shell" }, sidebar(user), mainNode));
+  app.append(el("div", { class: "shell" }, topbar(user), sidebar(user), mainNode));
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
@@ -7579,6 +7650,7 @@ function render() {
 document.addEventListener("paste", pasteImage);
 
 window.addEventListener("hashchange", () => {
+  userMenuOpen = false;
   const next = route();
   if (next.name === "create" && route(lastRouteHash).name !== "create") createBackHash = lastRouteHash || "#/";
   lastRouteHash = location.hash || "#/";
@@ -7696,5 +7768,13 @@ async function boot() {
     pollNotifications();
   }, 15030);
 }
+
+document.addEventListener("click", (event) => {
+  if (!userMenuOpen) return;
+  const menu = document.querySelector(".user-menu");
+  if (menu && menu.contains(event.target)) return;
+  userMenuOpen = false;
+  render();
+});
 
 boot();

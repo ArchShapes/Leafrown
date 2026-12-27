@@ -6567,3 +6567,114 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
 }
 .create-modal-back .empty-art { padding: 22px 0; }
 .create-modal .boot-loading { padding: 40px 0; }
+
+/* v15.42: top bar with Create and account menu */
+:root { --topbar-h: 56px; }
+
+.shell { grid-template-rows: auto 1fr; }
+
+.topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--topbar-h);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--nav-bg);
+  backdrop-filter: blur(8px);
+}
+
+.topbar-brand {
+  display: none;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.topbar-create {
+  height: 34px;
+  padding: 0 12px;
+  gap: 6px;
+}
+
+.topbar-create-label { }
+
+.user-menu {
+  position: relative;
+}
+
+.user-menu-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 50%;
+  line-height: 0;
+}
+
+.user-menu-toggle:hover { opacity: 0.85; }
+
+.user-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(20, 16, 10, 0.06);
+}
+
+.user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.user-menu-item:hover { background: var(--hover); }
+
+.user-menu-sep {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--border);
+}
+
+.side {
+  position: sticky;
+  top: var(--topbar-h);
+  height: calc(100vh - var(--topbar-h));
+}
+
+@media (max-width: 780px) {
+  .topbar-brand { display: block; }
+  .topbar-create-label { display: none; }
+  .topbar-create { padding: 0 10px; }
+  .side { top: auto; height: auto; }
+}
