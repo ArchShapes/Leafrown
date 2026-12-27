@@ -715,7 +715,8 @@ const IP_BAN_MESSAGE = "Something went wrong, try again later.";
 
 async function ipIsBanned(env, ip) {
   if (!ip) return false;
-  const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first().catch(() => null);
+  const hashed = await sha256ForIp(ip);
+  const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(hashed).first().catch(() => null);
   return !!row;
 }
 
@@ -1722,8 +1723,7 @@ async function signup(request, env) {
   try {
     await env.DB.prepare(
       "INSERT INTO users (id, username, name, bio, password_hash, created_at, signup_ip_hash, last_ip, email, terms_version) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)"
-    )
-      .bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, ip, cleanEmail(body.email) || null, TERMS_VERSION)
+    ).bind(id, username, name || username, await hashPassword(password), createdAt, ipHash, ipHash, cleanEmail(body.email) || null, TERMS_VERSION)
       .run();
     if (ipHash) {
       await env.DB.prepare(
@@ -1789,7 +1789,8 @@ async function signin(request, env) {
 
   const signinIp = clientIp(request);
   if (signinIp) {
-    await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIp, row.id).run().catch(() => {});
+    const signinIpHash = await sha256ForIp(signinIp);
+    await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIpHash, row.id).run().catch(() => {});
   }
   const cookie = await startSession(request, env, row.id);
   const user = {
@@ -3284,21 +3285,31 @@ async function wipeBannedUser(env, userId) {
 async function setIpBan(request, env, user) {
   if (!isArchShapes(user)) return fail("Only @archshapes can do that.", 403);
   const body = await readJson(request);
+  const userId = String(body?.userId || "").trim();
   const ip = String(body?.ip || "").trim();
   const banned = !!body?.banned;
-  if (!ip || ip.length > 64) return fail("Pick a person with a last IP first.");
-  if (banned && ip === clientIp(request)) return fail("You cannot ban your own IP.", 403);
+  let ipHash = null;
+  if (userId) {
+    const u = await env.DB.prepare("SELECT last_ip AS lastIp FROM users WHERE id = ?").bind(userId).first();
+    if (!u || !u.lastIp) return fail("No IP is saved for that account yet.");
+    ipHash = String(u.lastIp);
+  } else {
+    if (!ip || ip.length > 64) return fail("Pick a person with a last IP first.");
+    ipHash = await sha256ForIp(ip);
+  }
+  const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
+  if (banned && requesterHash && ipHash === requesterHash) return fail("You cannot ban your own IP.", 403);
   if (banned) {
     await env.DB.prepare(
       "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
-    ).bind(ip, Date.now()).run();
+    ).bind(ipHash, Date.now()).run();
   } else {
-    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(ip).run();
+    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(ipHash).run();
   }
-  const left = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first();
+  const left = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ipHash).first();
   if (!!left !== banned) return fail("The IP ban did not save. Try again.", 500);
-  await addStaffLog(env, user, banned ? "ip.ban" : "ip.unban", ip);
-  return json({ ok: true, ip, banned });
+  await addStaffLog(env, user, banned ? "ip.ban" : "ip.unban", "hashed");
+  return json({ ok: true, ip: "hashed", banned });
 }
 
 async function setBan(request, env, user) {
@@ -3484,11 +3495,12 @@ async function runTerminal(request, env, user) {
     const target = await terminalAccount(env, arg);
     if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
     if (!target.lastIp) return fail("No IP is saved for @" + target.username + " yet.");
-    if (target.lastIp === clientIp(request)) return fail("You cannot ban your own IP.", 403);
+    const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
+    if (requesterHash && target.lastIp === requesterHash) return fail("You cannot ban your own IP.", 403);
     await env.DB.prepare(
       "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
     ).bind(target.lastIp, Date.now()).run();
-    await addStaffLog(env, user, "ip.ban", target.lastIp);
+    await addStaffLog(env, user, "ip.ban", "hashed");
     return json({
       lines: [admin ? "Banned IP " + target.lastIp + " (@" + target.username + ")." : "Banned the IP for @" + target.username + "."],
     });
@@ -3513,12 +3525,13 @@ async function runTerminal(request, env, user) {
     if (!rawIp && !target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
     const ip = rawIp ? arg : target.lastIp;
     if (!ip) return fail("No IP is saved for @" + target.username + " yet.");
-    const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(ip).first();
+    const lookupIp = rawIp ? await sha256ForIp(arg) : ip;
+    const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(lookupIp).first();
     if (!row) {
-      return json({ lines: [admin ? "IP " + ip + " is not banned." : "The IP for @" + target.username + " is not banned."] });
+      return json({ lines: [admin ? "IP " + (rawIp ? arg : "(hashed)") + " is not banned." : "The IP for @" + target.username + " is not banned."] });
     }
-    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(ip).run();
-    await addStaffLog(env, user, "ip.unban", ip);
+    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(lookupIp).run();
+    await addStaffLog(env, user, "ip.unban", "hashed");
     return json({
       lines: [admin ? "Unbanned IP " + ip + (target ? " (@" + target.username + ")" : "") + "." : "Unbanned the IP for @" + target.username + "."],
     });
@@ -3702,10 +3715,12 @@ export async function onRequest(context) {
     /* A banned IP gets only a plain error. Staff can still get in. */
     if (user && !isStaff(user) && await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
 
-    /* Keep the last IP current. Write only when it changes. */
-    if (user && requestIp) {
+    /* Keep the last IP current. Store only a hash, so a leaked database
+       never reveals a raw IP. Write only when it changes. */
+    const requestIpHash = requestIp ? await sha256ForIp(requestIp) : null;
+    if (user && requestIpHash) {
       await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ? AND (last_ip IS NULL OR last_ip != ?)")
-        .bind(requestIp, user.id, requestIp).run().catch(() => {});
+        .bind(requestIpHash, user.id, requestIpHash).run().catch(() => {});
     }
 
     /* Rate limit. A signed-in account gets a fixed number of writes

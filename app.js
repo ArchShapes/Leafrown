@@ -709,14 +709,10 @@ function banButtons(target, viewer) {
     onclick: async (event) => {
       const choice = await banChoiceDialog(target, banned, canBanIp);
       if (!choice) return;
-      if (choice === "ip") {
-        if (!target.lastIp) {
-          toast("No last IP is saved for " + target.name + " yet.");
-          return;
-        }
+              if (choice === "ip") {
         await withSpinner(event.currentTarget, async () => {
           try {
-            await api("/admin/ip-ban", { method: "POST", body: { ip: target.lastIp, banned: true } });
+            await api("/admin/ip-ban", { method: "POST", body: { userId: target.id, banned: true } });
             toast(target.name + "'s IP is banned.");
             await reload();
           } catch (err) {
