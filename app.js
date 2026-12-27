@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.38";
+const APP_VERSION = "15.39";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -4136,9 +4136,19 @@ function shuffleList(list) {
   return copy;
 }
 
-/* An empty marker at the end of a feed. It holds the scroll watcher. */
+/* The loading circle at the end of a feed. It shows while posts load. */
+function feedLoader() {
+  return el(
+    "div",
+    { class: "feed-loading" },
+    el("span", { class: "spinner", "aria-hidden": "true" }),
+    el("span", { class: "feed-loading-text", text: "Loading posts\u2026" })
+  );
+}
+
+/* The marker at the end of a feed. It holds the scroll watcher and the loader. */
 function feedSentinel() {
-  return el("div", { class: "feed-sentinel" });
+  return el("div", { class: "feed-sentinel" }, feedLoader());
 }
 
 /* Only the posts that were not seen before, in order. */

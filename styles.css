@@ -6336,3 +6336,11 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
   margin-left: auto;
   margin-right: -10px;
 }
+
+/* ---------- v1539: sidebar badge nudge, terminal caret nudge ---------- */
+
+/* The sidebar unread badge sits 7px lower. Other badges stay as they are. */
+.side .navlink .nav-badge { transform: translateY(7px); }
+
+/* The terminal block cursor sits 5px higher on the text line. */
+.terminal-caret { top: calc(50% - 5px); }
