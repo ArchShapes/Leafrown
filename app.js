@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.34";
+const APP_VERSION = "15.35";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1262,7 +1262,7 @@ function applyTheme() {
   const next = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
   document.documentElement.dataset.theme = next;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", next === "dark" ? "#1e1d1b" : "#faf9f5");
+  if (meta) meta.setAttribute("content", next === "dark" ? "#1b1b1b" : "#faf9f5");
   return next;
 }
 
@@ -3773,7 +3773,6 @@ let targetCommentId = null;
 let homeQuery = "";
 let profileQuery = "";
 let friendsQuery = "";
-let homeSearchTimer = 0;
 
 function unreadCount() {
   return (data.notifications || []).filter((n) => !n.read).length;
@@ -4493,15 +4492,11 @@ function homeView(user, globalOnly = false) {
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); clearTimeout(homeSearchTimer); go("#/search?q=" + encodeURIComponent(homeQuery.trim())); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); const value = homeQuery.trim(); if (value) go("#/search?q=" + encodeURIComponent(value)); } },
       searchField("Search posts, people and comments", homeQuery, (event) => {
+        /* Typing filters this feed in place. Enter opens the search page. */
         homeQuery = event.currentTarget.value;
         paint();
-        /* Typing opens the search page, the same as Enter. */
-        const value = homeQuery.trim();
-        clearTimeout(homeSearchTimer);
-        if (!value) return;
-        homeSearchTimer = setTimeout(() => { if (homeQuery.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
       }, "search"))
   );
   wrap.append(feed);
@@ -5894,6 +5889,8 @@ function createView(user, forDiscussion = null, options = {}) {
   return wrap;
 }
 
+let settingsSaveSeq = 0;
+
 function settingsView() {
   const pref = themePref();
   const wrap = el("div");
@@ -6044,20 +6041,37 @@ function settingsView() {
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
 
+  const syncSettingRows = (next) => {
+    const row = (data.users || []).find((u) => me() && u.id === me().id);
+    if (!row) return;
+    row.hideComments = !!next.hideComments;
+    row.filterWords = !!next.filterWords;
+    row.hideFilteredWords = !!next.hideFilteredWords;
+  };
+
   const saveSettings = async (patch, message) => {
+    /* Paint the chosen option first, then save it. A slow network must not
+       hold back the orange mark or the changed behaviour. */
+    const before = { ...(data.settings || {}) };
+    const mine = ++settingsSaveSeq;
+    data.settings = { ...before, ...patch };
+    applyFont(fontPref());
+    syncSettingRows(data.settings);
+    render();
     try {
       const result = await api("/settings", { method: "PATCH", body: patch });
+      if (mine !== settingsSaveSeq) return;
       if (result?.settings) {
         data.settings = result.settings;
         applyFont(fontPref());
-        const row = (data.users || []).find((u) => me() && u.id === me().id);
-        if (row) {
-          row.hideComments = !!result.settings.hideComments;
-          row.filterWords = !!result.settings.filterWords;
-          row.hideFilteredWords = !!result.settings.hideFilteredWords;
-        }
+        syncSettingRows(data.settings);
       }
     } catch (err) {
+      if (mine !== settingsSaveSeq) return;
+      data.settings = before;
+      applyFont(fontPref());
+      syncSettingRows(data.settings);
+      render();
       toast(err.message);
       return;
     }
@@ -7542,7 +7556,6 @@ function experimentalTopbar(user) {
   const current = route();
   const params = new URLSearchParams(location.hash.split("?")[1] || "");
   const startQuery = current.name === "search" ? params.get("q") || "" : "";
-  let searchTimer = 0;
   const input = el("input", {
     class: "field x-top-input",
     type: "search",
@@ -7550,13 +7563,6 @@ function experimentalTopbar(user) {
     "aria-label": "Search posts, people and comments",
     autocomplete: "off",
     value: startQuery || null,
-    oninput: (event) => {
-      const value = event.currentTarget.value.trim();
-      clearTimeout(searchTimer);
-      if (!value) return;
-      /* Typing opens the search page, the same as Enter. */
-      searchTimer = setTimeout(() => { if (input.value.trim() === value) go("#/search?q=" + encodeURIComponent(value)); }, 350);
-    },
   });
   if (startQuery) {
     setTimeout(() => {
@@ -7572,7 +7578,6 @@ function experimentalTopbar(user) {
       role: "search",
       onsubmit: (event) => {
         event.preventDefault();
-        clearTimeout(searchTimer);
         const q = input.value.trim();
         if (q) go("#/search?q=" + encodeURIComponent(q));
       },

@@ -63,26 +63,27 @@ html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -app
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1e1d1b;
-  --surface: #262523;
-  --surface-soft: #2a2926;
-  --border: #302e2b;
-  --border-strong: #3d3a35;
+  /* Neutral grays, so the dark background has no warm color tint. */
+  --bg: #1b1b1b;
+  --surface: #232323;
+  --surface-soft: #272727;
+  --border: #303030;
+  --border-strong: #3c3c3c;
   --border-focus: #9a6652;
-  --text: #eceae4;
-  --muted: #a39d92;
-  --placeholder: #6f6a62;
+  --text: #ececec;
+  --muted: #a3a3a3;
+  --placeholder: #707070;
   --accent: #d97757;
   --accent-dark: #e08a6c;
   --accent-ink: #ffffff;
   --danger: #f0938a;
-  --hover: #302e2a;
-  --active: #35322d;
-  --image-bg: #302e2a;
-  --nav-bg: rgba(30, 29, 27, 0.94);
-  --toast-bg: #eceae4;
-  --toast-text: #1e1d1b;
-  --gray-btn: #48453f;
+  --hover: #2d2d2d;
+  --active: #333333;
+  --image-bg: #2d2d2d;
+  --nav-bg: rgba(27, 27, 27, 0.94);
+  --toast-bg: #ececec;
+  --toast-text: #1b1b1b;
+  --gray-btn: #474747;
   --halo: rgba(217, 119, 87, 0.2);
   --lift: rgba(255, 255, 255, 0.05);
   --tile-filter: brightness(1.08);
@@ -6008,11 +6009,11 @@ html[data-ui="experimental"] .x-side .navlink:hover {
   background: var(--hover);
 }
 html[data-ui="experimental"] .x-side .navlink.active {
-  background: transparent;
-  color: var(--accent);
+  background: var(--active);
+  color: var(--text);
 }
 html[data-ui="experimental"] .x-side .navlink.active .icon {
-  color: var(--accent);
+  color: var(--text);
 }
 html[data-ui="experimental"] .x-shortcuts {
   display: flex;
@@ -6148,7 +6149,7 @@ html[data-ui="experimental"] .post {
   margin-bottom: 14px;
   padding: 14px 16px 10px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface);
 }
 html[data-ui="experimental"] .post-text-only .post-text {
@@ -6249,6 +6250,7 @@ html[data-mobile="on"][data-ui="experimental"] .x-side .navlink .icon {
   color: var(--muted);
 }
 html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active {
+  background: none;
   color: var(--text);
 }
 html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active .icon {
@@ -6265,7 +6267,7 @@ html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active .icon {
   padding: 18px var(--post-pad-x) 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
 }
 .post:hover {
@@ -6305,12 +6307,6 @@ html[data-ui="experimental"] .post {
    Settings options have no outline unless chosen. The terminal shows a >_ mark. */
 html[data-ui="experimental"] .x-side .navlink {
   color: var(--muted);
-}
-html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active {
-  color: var(--accent);
-}
-html[data-mobile="on"][data-ui="experimental"] .x-side .navlink.active .icon {
-  color: var(--accent);
 }
 html[data-ui="experimental"] .shell.x-shell .rail {
   position: static;
@@ -6574,15 +6570,10 @@ html[data-ui="experimental"] .create-form .create-foot .link-btn {
 
 /* v1534: EUI polish. No Recent posts strip at the top of Home. The side
    menu stays still and fits the screen, so it never scrolls on its own.
-   The current menu item gets a soft accent pill. The top search bar shows
-   a soft ring when it has focus. */
+   The top search bar shows a soft ring when it has focus. */
 @media (min-width: 781px) {
   html[data-ui="experimental"] .x-side {
     overflow-y: hidden;
-  }
-  html[data-ui="experimental"] .x-side .navlink.active,
-  html[data-ui="experimental"] .x-side .navlink.active:hover {
-    background: var(--halo);
   }
   html[data-ui="experimental"] .x-shortcuts {
     gap: 2px;

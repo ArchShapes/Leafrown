@@ -927,7 +927,13 @@ const RATE_LIMITS = [
   { prefix: "/me/password", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
   { prefix: "/me/email", method: "POST", limit: 10, windowMs: 60 * 60 * 1000 },
   { prefix: "/me/delete", method: "POST", limit: 5, windowMs: 60 * 60 * 1000 },
+  { prefix: "/me/disable", method: "POST", limit: 5, windowMs: 60 * 60 * 1000 },
   { prefix: "/posts/page", method: "GET", limit: 300, windowMs: 10 * 60 * 1000, exact: true },
+  /* Reads that cost money or heavy database work also have a cap. */
+  { prefix: "/state", method: "GET", limit: 300, windowMs: 10 * 60 * 1000, exact: true },
+  { prefix: "/search", method: "GET", limit: 90, windowMs: 10 * 60 * 1000, exact: true },
+  { prefix: "/gifs", method: "GET", limit: 120, windowMs: 10 * 60 * 1000, exact: true },
+  { prefix: "/notifications", method: "GET", limit: 300, windowMs: 10 * 60 * 1000, exact: true },
 ];
 
 async function rateLimitProblem(request, env, userId) {
@@ -3710,6 +3716,8 @@ export async function onRequest(context) {
           settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "plus" },
         });
       }
+      const limited = await rateLimitProblem(request, env, user.id);
+      if (limited) return fail(limited, 429);
       return json(await buildState(env, user));
     }
 
@@ -3751,6 +3759,8 @@ export async function onRequest(context) {
 
     if (path === "/gifs" && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
+      const limited = await rateLimitProblem(request, env, user.id);
+      if (limited) return fail(limited, 429);
       return await searchGifs(request, env);
     }
 
@@ -3891,11 +3901,15 @@ export async function onRequest(context) {
 
     if (path === "/search" && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
+      const limited = await rateLimitProblem(request, env, user.id);
+      if (limited) return fail(limited, 429);
       return await searchAll(env, user, new URL(request.url).searchParams.get("q"));
     }
 
     if (path === "/notifications" && method === "GET") {
       if (!user) return fail("Sign in first.", 401);
+      const limited = await rateLimitProblem(request, env, user.id);
+      if (limited) return fail(limited, 429);
       return await notificationsList(env, user);
     }
 
