@@ -5965,19 +5965,19 @@ html[data-mobile="on"] .post {
 
 /* ---------- Calm pass ---------- */
 
-/* Comment sorting: Top and Newest in orange. The chosen one is filled. */
+/* Comment sorting: gray for the chosen one, white for the other. */
 .sort-chips .sort-chip {
-  border-color: var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
 }
 .sort-chips .sort-chip:hover {
-  background: var(--halo);
+  background: var(--hover);
 }
 .sort-chips .sort-chip.active {
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--gray-btn);
+  background: var(--gray-btn);
+  color: var(--text);
 }
 
 /* Keyboard users can see where they are. */
@@ -6019,3 +6019,81 @@ html[data-mobile="on"] .post {
   width: 100%;
   max-width: none;
 }
+
+/* ---------- Fade only: nothing slides or grows in or out ---------- */
+@keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+@keyframes landing-rise { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes view-switch-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes comments-sheet-out { to { opacity: 0; } }
+
+/* ---------- Comfort ---------- */
+
+/* The current page is easy to spot. */
+.navlink.active,
+.navlink.active .icon {
+  color: var(--accent);
+}
+
+/* The box you are typing in gets an orange edge. */
+.field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+
+/* Post buttons rest quietly and turn orange when you point at them. */
+.post .act {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .post .act:hover {
+    color: var(--accent);
+    background: var(--halo);
+  }
+}
+.post .act.liked,
+.post .act.disliked {
+  color: var(--accent);
+}
+
+/* Softer, matching corners on the main boxes. */
+.card,
+.post,
+.rail-card,
+.modal {
+  border-radius: 16px;
+}
+
+/* ---------- Terminal: warm charcoal with orange, in light and dark ---------- */
+.terminal {
+  --surface: #262422;
+  --surface-soft: #2e2b28;
+  --text: #f1ede6;
+  --muted: #a8a198;
+  --border: #38342f;
+  --border-strong: #3f3a35;
+  --accent: #e8855f;
+  --halo: rgba(232, 133, 95, 0.2);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 16px;
+}
+.terminal-bar {
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+}
+.terminal-dot,
+.terminal-dot:first-child {
+  background: var(--accent);
+}
+.terminal-dot:nth-child(2) { opacity: 0.6; }
+.terminal-dot:nth-child(3) { opacity: 0.3; }
+.terminal-body { line-height: 1.75; }
+.terminal-output { gap: 6px; }
+.terminal-line.error { color: #ffab91; }
+.terminal .terminal-input {
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+.terminal-caret { background: var(--accent); }
