@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.39";
+const APP_VERSION = "15.40";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -166,59 +166,59 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/* Icon names used in the app, mapped to Google Material Symbols. */
+/* Icon names used in the app, mapped to Phosphor icon font names. */
 const ICON_NAMES = {
-  home: "home",
-  plus: "add",
-  user: "person",
-  heart: "favorite",
-  comment: "chat_bubble",
-  bell: "notifications",
-  users: "group",
-  globe: "public",
-  hash: "tag",
-  gear: "settings",
+  home: "house",
+  plus: "plus",
+  user: "user",
+  heart: "heart",
+  comment: "chat-circle",
+  bell: "bell",
+  users: "users-three",
+  globe: "globe",
+  hash: "hash",
+  gear: "gear",
   check: "check",
-  send: "arrow_upward",
-  mail: "mail",
-  trash: "delete",
-  pin: "keep",
-  x: "close",
-  camera: "photo_camera",
-  userPlus: "person_add",
-  userMinus: "person_remove",
-  userX: "person_cancel",
-  pencil: "edit",
-  logout: "logout",
-  reply: "reply",
-  arrowLeft: "arrow_back",
-  share: "ios_share",
-  thumbsDown: "thumb_down",
-  thumbsUp: "thumb_up",
-  chevronDown: "keyboard_arrow_down",
-  chevronUp: "keyboard_arrow_up",
+  send: "arrow-up",
+  mail: "envelope",
+  trash: "trash",
+  pin: "push-pin",
+  x: "x",
+  camera: "camera",
+  userPlus: "user-plus",
+  userMinus: "user-minus",
+  userX: "user-circle-minus",
+  pencil: "pencil-simple",
+  logout: "sign-out",
+  reply: "arrow-bend-up-left",
+  arrowLeft: "arrow-left",
+  share: "export",
+  thumbsDown: "thumbs-down",
+  thumbsUp: "thumbs-up",
+  chevronDown: "caret-down",
+  chevronUp: "caret-up",
   image: "image",
-  search: "search",
+  search: "magnifying-glass",
   flag: "flag",
   shield: "shield",
-  verified: "verified",
-  ban: "block",
-  unban: "check_circle",
+  verified: "seal-check",
+  ban: "prohibit",
+  unban: "check-circle",
   hammers: "gavel",
-  monitor: "desktop_windows",
-  sun: "light_mode",
-  moon: "dark_mode",
-  panelLeft: "dock_to_right",
-  panelRight: "dock_to_left",
-  type: "text_fields",
-  clock: "schedule",
-  layout: "dashboard",
-  terminal: "terminal",
+  monitor: "desktop",
+  sun: "sun",
+  moon: "moon",
+  panelLeft: "sidebar-simple",
+  panelRight: "sidebar",
+  type: "text-aa",
+  clock: "clock",
+  layout: "squares-four",
+  terminal: "terminal-window",
 };
 
 function icon(name) {
-  /* The glyph is drawn by CSS from data-icon, so it never counts as button text. */
-  return el("span", { class: "icon", "data-icon": ICON_NAMES[name] || "", "aria-hidden": "true" });
+  /* The glyph comes from the Phosphor font class, so it never counts as button text. */
+  return el("span", { class: "icon ph ph-" + (ICON_NAMES[name] || "circle"), "aria-hidden": "true" });
 }
 
 /* A small line drawing for empty pages, with the text below it. */

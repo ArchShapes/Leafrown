@@ -1,4 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=add,arrow_back,arrow_upward,block,chat_bubble,check,check_circle,close,dark_mode,dashboard,delete,desktop_windows,dock_to_left,dock_to_right,edit,favorite,flag,gavel,group,home,image,ios_share,keep,keyboard_arrow_down,keyboard_arrow_up,light_mode,logout,mail,notifications,person,person_add,person_cancel,person_remove,photo_camera,public,reply,schedule,search,settings,shield,tag,terminal,text_fields,thumb_down,thumb_up,verified&display=block");
+@import url("https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css");
+@import url("https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css");
 @import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Geist:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap");
 
 /* Brass Mono (Peter Fonseca, SIL Open Font License 1.1 — see fonts/OFL-BRASS-MONO.txt). Self-hosted subset. */
@@ -6168,7 +6169,7 @@ html[data-mobile="on"] .post {
   .main .set-opt .check-box { top: auto; bottom: 10px; right: 10px; }
 }
 
-/* ---------- Icons: Google Material Symbols Rounded ---------- */
+/* ---------- Icons: Phosphor regular (light line weight) ---------- */
 .icon {
   display: inline-block;
   flex: none;
@@ -6179,30 +6180,22 @@ html[data-mobile="on"] .post {
   user-select: none;
 }
 .icon::before {
-  content: attr(data-icon);
   display: block;
-  font-family: "Material Symbols Rounded";
   font-size: 100cqw;
-  font-weight: 400;
   font-style: normal;
   line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  overflow: hidden;
-  font-feature-settings: "liga";
-  font-variation-settings: "FILL" 0;
   -webkit-font-smoothing: antialiased;
 }
 /* Small icons get a touch more size so they stay easy to read. */
-.act .icon, .comment-act .icon, .comment-trash .icon { width: 19px; height: 19px; }
-.act.liked .icon::before,
-.act.disliked .icon::before,
-.comment-act.liked .icon::before,
-.comment-act.disliked .icon::before,
-.comment-act.pinned-on .icon::before,
-.follow-btn.primary .icon::before {
-  font-variation-settings: "FILL" 1;
+.act .icon, .comment-act .icon, .comment-trash .icon { width: 17px; height: 17px; }
+/* Liked and pinned states use the filled Phosphor font. */
+.act.liked .icon.ph,
+.act.disliked .icon.ph,
+.comment-act.liked .icon.ph,
+.comment-act.disliked .icon.ph,
+.comment-act.pinned-on .icon.ph,
+.follow-btn.primary .icon.ph {
+  font-family: "Phosphor-Fill" !important;
 }
 .comment-meta .comment-trash {
   position: static;
@@ -6342,5 +6335,60 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
 /* The sidebar unread badge sits 7px lower. Other badges stay as they are. */
 .side .navlink .nav-badge { transform: translateY(7px); }
 
-/* The terminal block cursor sits 5px higher on the text line. */
-.terminal-caret { top: calc(50% - 5px); }
+/* The terminal block cursor sits 1px higher on the text line. */
+.terminal-caret { top: calc(50% - 1px); }
+
+/* ---------- v1540: lighter icons, compact buttons, search on app background ---------- */
+
+/* Home: more air between the search bar and the posts below it. */
+.home-view .search { margin-bottom: 24px; }
+
+/* The search bar sits on the app background, with a quiet hairline. */
+.main .search-field,
+.main .field.search-field {
+  background-color: var(--bg);
+  border-color: var(--border);
+}
+.main .search-field:focus,
+.main .field.search-field:focus {
+  background-color: var(--surface);
+  border-color: var(--accent);
+}
+
+/* Every button uses the smaller comment-box height. */
+.btn,
+.link-btn {
+  min-height: 30px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.btn .icon,
+.link-btn .icon { width: 15px; height: 15px; }
+.btn.icon-only,
+.link-btn.icon-only {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.btn.icon-only .icon,
+.link-btn.icon-only .icon { width: 16px; height: 16px; }
+.btn.small { min-height: 30px; padding: 0 14px; font-size: 13.5px; }
+.act {
+  height: 30px;
+  min-width: 32px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 13px;
+}
+.act.spacer { padding: 0 8px; }
+.icon-btn { width: 30px; height: 30px; }
+.tag-icon-only { width: 30px; height: 30px; }
+.tag-icon-only .icon { width: 17px; height: 17px; }
+.create-choice-foot .btn,
+.create-foot .btn { min-height: 30px; padding: 0 14px; }
+.create-choice-foot .link-btn,
+.create-foot .link-btn { min-height: 30px; padding: 0 14px; }
+.create-back-row .link-btn { min-height: 30px; padding: 0 12px 0 9px; }
+.back-link { min-height: 30px; padding: 0 12px; }
+.notify-pop-actions .btn { height: 30px; min-height: 30px; }
