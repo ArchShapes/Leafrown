@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.35";
+const APP_VERSION = "15.36";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1300,7 +1300,7 @@ function navPref() {
 }
 
 function applyNav() {
-  document.documentElement.dataset.nav = experimentalUi() ? "exp" : navPref();
+  document.documentElement.dataset.nav = navPref();
 }
 
 function setNavPref(pref) {
@@ -1312,102 +1312,6 @@ function setNavPref(pref) {
     /* Private mode may block storage. The sidebar still moves for this visit. */
   }
   applyNav();
-}
-
-/* ---------- experimental user interface ---------- */
-
-/* Off by default. The Classic look stays the normal Leafrown interface. */
-const UI_KEY = "leafrown-ui";
-
-function uiPref() {
-  try {
-    return localStorage.getItem(UI_KEY) === "experimental" ? "experimental" : "classic";
-  } catch (err) {
-    return "classic";
-  }
-}
-
-function experimentalUi() {
-  return uiPref() === "experimental";
-}
-
-function applyUi() {
-  if (experimentalUi()) document.documentElement.dataset.ui = "experimental";
-  else delete document.documentElement.dataset.ui;
-  applyNav();
-}
-
-/* Remember that this browser tried the experimental look, so the invite
-   shows only once. */
-const UI_TRIED_KEY = "leafrown-ui-tried";
-const UI_DISMISS_KEY = "leafrown-ui-dismissed";
-let uiPromptOpen = false;
-let uiPromptDone = false;
-
-function readFlag(key) {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch (err) {
-    return false;
-  }
-}
-
-function writeFlag(key) {
-  try {
-    localStorage.setItem(key, "1");
-  } catch (err) {
-    /* Private mode may block storage. The invite still closes for this visit. */
-  }
-}
-
-function setUiPref(pref) {
-  try {
-    if (pref === "experimental") localStorage.setItem(UI_KEY, "experimental");
-    else localStorage.removeItem(UI_KEY);
-  } catch (err) {
-    /* Private mode may block storage. The look still changes for this visit. */
-  }
-  if (pref === "experimental") writeFlag(UI_TRIED_KEY);
-  applyUi();
-}
-
-/* A small invite to the experimental UI, for people who never tried it. */
-function maybeUiPrompt() {
-  if (uiPromptOpen || uiPromptDone) return;
-  if (!me()) return;
-  if (route().name === "landing") return;
-  if (experimentalUi()) return;
-  if (document.querySelector(".modal-back")) return;
-  if (readFlag(UI_TRIED_KEY) || readFlag(UI_DISMISS_KEY)) return;
-  uiPromptOpen = true;
-  uiPromptDone = true;
-  const previous = document.activeElement;
-  const close = (enable) => {
-    document.removeEventListener("keydown", onKey);
-    back.remove();
-    uiPromptOpen = false;
-    if (enable) {
-      setUiPref("experimental");
-      render();
-      return;
-    }
-    writeFlag(UI_DISMISS_KEY);
-    if (previous && previous.focus && document.contains(previous)) previous.focus();
-  };
-  const onKey = (event) => { if (event.key === "Escape") close(false); };
-  const enableButton = el("button", { class: "btn primary", type: "button", text: "Enable", onclick: () => close(true) });
-  const dismissButton = el("button", { class: "btn", type: "button", text: "Dismiss", onclick: () => close(false) });
-  const dialog = el(
-    "div",
-    { class: "modal eui-modal", role: "dialog", "aria-modal": "true", "aria-label": "Try the experimental new UI!" },
-    el("h2", { class: "modal-title", text: "Try the experimental new UI!" }),
-    el("p", { class: "modal-body", text: "A new layout with a top bar, a side menu and posts as cards. You can switch back to Classic in Settings." }),
-    el("div", { class: "modal-actions" }, dismissButton, enableButton)
-  );
-  const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
-  document.body.append(back);
-  document.addEventListener("keydown", onKey);
-  enableButton.focus();
 }
 
 /* ---------- mobile user interface ---------- */
@@ -3825,34 +3729,88 @@ function discussionRow(disc) {
 }
 
 
-function searchView(user) {
-  const wrap = el("div", { class: "search-view" });
-  const params = new URLSearchParams(location.hash.split("?")[1] || location.search || "");
-  let current = params.get("q") || "";
+/* Paint one search answer into a box. Used by the Search page and by the
+   Home search bar, so both show the same result groups. */
+function paintSearchResults(box, user, result) {
+  const people = (result.people || []).filter((u) => !u.banned);
+  const posts = result.posts || [];
+  const comments = result.comments || [];
+  const discussionsFound = result.discussions || [];
+  const aiTerms = Array.isArray(result.aiTerms) ? result.aiTerms : [];
+  box.replaceChildren();
 
-  const input = el("input", {
-    class: "field search-field",
-    type: "search",
-    placeholder: "Search posts, people and comments",
-    "aria-label": "Search posts, people and comments",
-    value: current || null,
-  });
-  const box = el("div", { class: "search-results" });
+  /* Show the related words the AI added, so the extra matches make sense. */
+  if (aiTerms.length) {
+    box.append(el("p", { class: "search-ai-note", text: "AI also searched: " + aiTerms.join(", ") }));
+  }
+
+  if (discussionsFound.length) {
+    box.append(el("h2", { class: "section-title", text: "Discussions" }));
+    for (const d of discussionsFound) box.append(discussionRow(d));
+  }
+
+  if (people.length) {
+    box.append(el("h2", { class: "section-title", text: "People" }));
+    for (const person of people) box.append(personRow(person, friendButtons(person, user)));
+  }
+
+  if (posts.length) {
+    box.append(el("h2", { class: "section-title", text: "Posts" }));
+    const saved = { likes: data.likes, dislikes: data.dislikes, commentLikes: data.commentLikes, commentDislikes: data.commentDislikes, comments: data.comments };
+    if (result.likes) data.likes = { ...saved.likes, ...result.likes };
+    if (result.commentLikes) data.commentLikes = { ...saved.commentLikes, ...result.commentLikes };
+    if (result.commentDislikes) data.commentDislikes = { ...saved.commentDislikes, ...result.commentDislikes };
+    const have = new Set((data.comments || []).map((c) => c.id));
+    const extra = comments.filter((c) => !have.has(c.id));
+    if (extra.length) {
+      const byPost = {};
+      for (const c of comments) (byPost[c.postId] = byPost[c.postId] || []).push(c);
+      for (const post of posts) data.comments = [...(data.comments || []), ...(byPost[post.id] || []).filter((c) => !have.has(c.id))];
+    }
+    for (const post of posts) box.append(postCard(post, user));
+    data.likes = saved.likes; data.dislikes = saved.dislikes;
+    data.commentLikes = saved.commentLikes; data.commentDislikes = saved.commentDislikes;
+    if (extra.length) data.comments = saved.comments;
+  }
+
+  const matchedIds = new Set(posts.map((p) => p.id));
+  const lone = comments.filter((c) => !matchedIds.has(c.postId));
+  if (lone.length) {
+    box.append(el("h2", { class: "section-title", text: "Comments" }));
+    const savedComments = data.comments;
+    const savedLikes = data.commentLikes;
+    const savedDislikes = data.commentDislikes;
+    if (result.commentLikes) data.commentLikes = { ...(savedLikes || {}), ...result.commentLikes };
+    if (result.commentDislikes) data.commentDislikes = { ...(savedDislikes || {}), ...result.commentDislikes };
+    data.comments = [...(savedComments || []), ...lone.filter((c) => !(savedComments || []).some((x) => x.id === c.id))];
+    for (const comment of lone) {
+      const post = { id: comment.postId, userId: comment.userId };
+      const node = commentItem(comment, post);
+      box.append(el("div", { class: "search-comment" }, node,
+        el("a", { class: "link-btn", href: postHref(comment.postId, "search"), text: "Open post" })));
+    }
+    data.comments = savedComments;
+    data.commentLikes = savedLikes;
+    data.commentDislikes = savedDislikes;
+  }
+
+  if (!people.length && !posts.length && !comments.length && !discussionsFound.length) {
+    box.replaceChildren(emptyState("No posts found!"));
+  }
+}
+
+/* Live search for one box. Any non-empty query runs, starting at one
+   character. A new query drops the answer of an older one. */
+function makeSearch(user, box) {
   let seq = 0;
-  let timer = 0;
-
   const paintEmpty = (text) => box.replaceChildren(el("div", { class: "empty" }, el("p", { text })));
-
-  const run = async () => {
-    const q = input.value.trim();
-    current = q;
-    const urlQuery = q ? "?q=" + encodeURIComponent(q) : "";
-    if (location.hash !== "#/search" + urlQuery) history.replaceState(null, "", location.pathname + "#/search" + urlQuery);
-    if (q.length < 2) {
+  const run = async (raw) => {
+    const q = String(raw || "").trim();
+    const mine = ++seq;
+    if (!q) {
       box.replaceChildren();
       return;
     }
-    const mine = ++seq;
     box.replaceChildren(
       el("div", { class: "search-loading", role: "status", "aria-label": "Searching" },
         el("span", { class: "spinner", "aria-hidden": "true" })
@@ -3866,82 +3824,48 @@ function searchView(user) {
       return;
     }
     if (mine !== seq) return;
-
-    const people = (result.people || []).filter((u) => !u.banned);
-    const posts = result.posts || [];
-    const comments = result.comments || [];
-    const discussionsFound = result.discussions || [];
-    const aiTerms = Array.isArray(result.aiTerms) ? result.aiTerms : [];
+    paintSearchResults(box, user, result);
+  };
+  const clear = () => {
+    seq++;
     box.replaceChildren();
+  };
+  return { run, clear };
+}
 
-    /* Show the related words the AI added, so the extra matches make sense. */
-    if (aiTerms.length) {
-      box.append(el("p", { class: "search-ai-note", text: "AI also searched: " + aiTerms.join(", ") }));
-    }
+function searchView(user) {
+  const wrap = el("div", { class: "search-view" });
+  const params = new URLSearchParams(location.hash.split("?")[1] || location.search || "");
+  let current = params.get("q") || "";
 
-    if (discussionsFound.length) {
-      box.append(el("h2", { class: "section-title", text: "Discussions" }));
-      for (const d of discussionsFound) box.append(discussionRow(d));
-    }
+  const input = el("input", {
+    class: "field search-field",
+    type: "search",
+    placeholder: "Search posts, people and comments",
+    "aria-label": "Search posts, people and comments",
+    value: current || null,
+  });
+  const box = el("div", { class: "search-results" });
+  const search = makeSearch(user, box);
+  let timer = 0;
 
-    if (people.length) {
-      box.append(el("h2", { class: "section-title", text: "People" }));
-      for (const person of people) box.append(personRow(person, friendButtons(person, user)));
-    }
-
-    if (posts.length) {
-      box.append(el("h2", { class: "section-title", text: "Posts" }));
-      const saved = { likes: data.likes, dislikes: data.dislikes, commentLikes: data.commentLikes, commentDislikes: data.commentDislikes, comments: data.comments };
-      if (result.likes) data.likes = { ...saved.likes, ...result.likes };
-      if (result.commentLikes) data.commentLikes = { ...saved.commentLikes, ...result.commentLikes };
-      if (result.commentDislikes) data.commentDislikes = { ...saved.commentDislikes, ...result.commentDislikes };
-      const have = new Set((data.comments || []).map((c) => c.id));
-      const extra = comments.filter((c) => !have.has(c.id));
-      if (extra.length) {
-        const byPost = {};
-        for (const c of comments) (byPost[c.postId] = byPost[c.postId] || []).push(c);
-        for (const post of posts) data.comments = [...(data.comments || []), ...(byPost[post.id] || []).filter((c) => !have.has(c.id))];
-      }
-      for (const post of posts) box.append(postCard(post, user));
-      data.likes = saved.likes; data.dislikes = saved.dislikes;
-      data.commentLikes = saved.commentLikes; data.commentDislikes = saved.commentDislikes;
-      if (extra.length) data.comments = saved.comments;
-    }
-
-    const matchedIds = new Set(posts.map((p) => p.id));
-    const lone = comments.filter((c) => !matchedIds.has(c.postId));
-    if (lone.length) {
-      box.append(el("h2", { class: "section-title", text: "Comments" }));
-      const savedComments = data.comments;
-      const savedLikes = data.commentLikes;
-      const savedDislikes = data.commentDislikes;
-      if (result.commentLikes) data.commentLikes = { ...(savedLikes || {}), ...result.commentLikes };
-      if (result.commentDislikes) data.commentDislikes = { ...(savedDislikes || {}), ...result.commentDislikes };
-      data.comments = [...(savedComments || []), ...lone.filter((c) => !(savedComments || []).some((x) => x.id === c.id))];
-      for (const comment of lone) {
-        const post = { id: comment.postId, userId: comment.userId };
-        const node = commentItem(comment, post);
-        box.append(el("div", { class: "search-comment" }, node,
-          el("a", { class: "link-btn", href: postHref(comment.postId, "search"), text: "Open post" })));
-      }
-      data.comments = savedComments;
-      data.commentLikes = savedLikes;
-      data.commentDislikes = savedDislikes;
-    }
-
-    if (!people.length && !posts.length && !comments.length && !discussionsFound.length) {
-      box.replaceChildren(emptyState("No posts found!"));
-    }
+  const paint = (value) => {
+    const q = String(value || "").trim();
+    current = q;
+    const urlQuery = q ? "?q=" + encodeURIComponent(q) : "";
+    if (location.hash !== "#/search" + urlQuery) history.replaceState(null, "", location.pathname + "#/search" + urlQuery);
+    if (q) search.run(q);
+    else search.clear();
   };
 
   input.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(run, 250);
+    timer = setTimeout(() => paint(input.value), 250);
   });
 
   wrap.append(el("div", { class: "search search-page" }, el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")), input));
   wrap.append(box);
-  if (current) run();
+  if (current) search.run(current);
   setTimeout(() => input.focus(), 0);
   return wrap;
 }
@@ -4485,22 +4409,44 @@ function homeView(user, globalOnly = false) {
   if (nudge) wrap.append(nudge);
 
   const feed = el("div");
-  const paint = () => {
-    const query = homeQuery.trim().toLowerCase();
-    const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user).filter((post) => matchesQuery(post, query));
-    feed.replaceChildren(sentinelFeed(user, posts, query, globalOnly ? "global" : "home", globalOnly));
+  const results = el("div", { class: "search-results home-search-results", hidden: true });
+  const search = makeSearch(user, results);
+  let timer = 0;
+
+  const paintFeed = () => {
+    const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user);
+    feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
+  };
+
+  /* Search stays on this page. The feed hides while a query is shown. */
+  const showQuery = (value) => {
+    clearTimeout(timer);
+    homeQuery = value;
+    const q = value.trim();
+    if (!q) {
+      search.clear();
+      results.hidden = true;
+      feed.hidden = false;
+      return;
+    }
+    feed.hidden = true;
+    results.hidden = false;
+    search.run(q);
   };
 
   wrap.append(
-    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); const value = homeQuery.trim(); if (value) go("#/search?q=" + encodeURIComponent(value)); } },
+    el("form", { class: "search-form", onsubmit: (event) => { event.preventDefault(); showQuery(homeQuery); } },
       searchField("Search posts, people and comments", homeQuery, (event) => {
-        /* Typing filters this feed in place. Enter opens the search page. */
+        /* Search as you type, starting from the first character. */
         homeQuery = event.currentTarget.value;
-        paint();
+        const value = homeQuery;
+        clearTimeout(timer);
+        timer = setTimeout(() => showQuery(value), 250);
       }, "search"))
   );
-  wrap.append(feed);
-  paint();
+  wrap.append(feed, results);
+  paintFeed();
+  if (homeQuery.trim()) showQuery(homeQuery);
   return wrap;
 }
 
@@ -5638,26 +5584,8 @@ function createView(user, forDiscussion = null, options = {}) {
     );
   }
 
-  /* Show the handle, like the rest of the app, not the display name.
-     The experimental new-post form has no title row. */
-  if (!(experimentalUi() && !editingPostId && !forDiscussion)) {
-    card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
-  }
-  if (showPostCard && experimentalUi()) {
-    card.append(
-      el(
-        "div",
-        { class: "create-author" },
-        avatar(user, "sm"),
-        el(
-          "div",
-          { class: "create-author-text" },
-          el("span", { class: "create-author-name", text: user.name || user.username }),
-          el("span", { class: "create-author-sub", text: forDiscussion ? "Posting in @" + forDiscussion.handle : "Global Post" })
-        )
-      )
-    );
-  }
+  /* Show the handle, like the rest of the app, not the display name. */
+  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
 
   card.append(
     el(
@@ -5686,12 +5614,11 @@ function createView(user, forDiscussion = null, options = {}) {
     class: "field",
     id: "tags",
     maxlength: "120",
-    placeholder: experimentalUi() ? "Add tags\u2026" : "funny, cats, art",
+    placeholder: "funny, cats, art",
     value: draft.tags || null,
     oninput: (event) => { draft.tags = event.currentTarget.value; },
     "aria-label": "Tags",
   });
-  let tagsInToolbar = false;
 
   if (draft.gif) {
     card.append(
@@ -5751,35 +5678,20 @@ function createView(user, forDiscussion = null, options = {}) {
       title: "Choose a photo",
       onclick: () => fileInput.click(),
     }, icon("camera"), el("span", { class: "drop-label", text: "Photo" }));
-    if (experimentalUi()) {
-      /* Tags live in the Add to Your Post row, and there is no hint text. */
-      tagsInToolbar = true;
-      card.append(
-        el(
-          "div",
-          { class: "create-toolbar" },
-          el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
-          el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton)
-        )
-      );
-    } else {
-      card.append(
-        dropButton,
-        el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
-      );
-    }
-  }
-
-  if (!tagsInToolbar) {
     card.append(
-      el(
-        "div",
-        { class: "field-group" },
-        el("label", { class: "label", for: "tags", text: "Tags" }),
-        tagsInput
-      )
+      dropButton,
+      el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
     );
   }
+
+  card.append(
+    el(
+      "div",
+      { class: "field-group" },
+      el("label", { class: "label", for: "tags", text: "Tags" }),
+      tagsInput
+    )
+  );
   card.append(
     el(
       "div",
@@ -6002,41 +5914,6 @@ function settingsView() {
   }
   fontCard.append(fontGroup);
   wrap.append(fontCard);
-
-  /* Experimental look: a new layout with the same Leafrown features. */
-  const uiCard = el("div", { class: "card set-card x-ui-card" });
-  uiCard.append(el("h2", { class: "section-title", text: "Experimental User Interface" }));
-      uiCard.append(el("p", { class: "notice", text: "Try a new layout with a top bar, a side menu and posts as cards." }));
-  const uiGroup = el("div", { class: "set-options", role: "radiogroup", "aria-label": "User interface" });
-  for (const option of [
-    { value: "classic", name: "Classic", hint: "The normal Leafrown layout", icon: "panelLeft" },
-    { value: "experimental", name: "Experimental", hint: "Top bar, side menu and card posts", icon: "layout" },
-  ]) {
-    const on = uiPref() === option.value;
-    uiGroup.append(
-      el(
-        "label",
-        { class: "set-opt" + (on ? " on" : "") },
-        el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(option.icon)),
-        el("input", {
-          type: "radio",
-          name: "ui",
-          value: option.value,
-          checked: on ? true : null,
-          onchange: () => {
-            setUiPref(option.value);
-            render();
-          },
-        }),
-        el("span", { class: "set-opt-text" },
-          el("span", { class: "set-opt-name", text: option.name }),
-          el("span", { class: "set-opt-hint", text: option.hint })
-        )
-      )
-    );
-  }
-  uiCard.append(uiGroup);
-  wrap.append(uiCard);
 
   const settings = data.settings || EMPTY_DATA.settings;
   const perm = "Notification" in window ? Notification.permission : "unsupported";
@@ -7548,192 +7425,6 @@ function recentRail(user, mode = "home") {
   return rail;
 }
 
-/* ---------- experimental user interface parts ---------- */
-
-/* Top bar: brand, the centered search bar, and account actions.
-   Page links live only in the side menu. */
-function experimentalTopbar(user) {
-  const current = route();
-  const params = new URLSearchParams(location.hash.split("?")[1] || "");
-  const startQuery = current.name === "search" ? params.get("q") || "" : "";
-  const input = el("input", {
-    class: "field x-top-input",
-    type: "search",
-    placeholder: "Search Leafrown",
-    "aria-label": "Search posts, people and comments",
-    autocomplete: "off",
-    value: startQuery || null,
-  });
-  if (startQuery) {
-    setTimeout(() => {
-      if (!document.body.contains(input)) return;
-      input.focus();
-      try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) {}
-    }, 0);
-  }
-  const search = el(
-    "form",
-    {
-      class: "x-top-search",
-      role: "search",
-      onsubmit: (event) => {
-        event.preventDefault();
-        const q = input.value.trim();
-        if (q) go("#/search?q=" + encodeURIComponent(q));
-      },
-    },
-    el("span", { class: "x-top-search-icon", "aria-hidden": "true" }, icon("search")),
-    input
-  );
-  return el(
-    "header",
-    { class: "x-topbar" },
-    el("a", { class: "x-brand", href: "#/", text: "Leafrown" }),
-    search
-  );
-}
-
-/* Left menu with the person at the top and recent discussions as shortcuts. */
-function experimentalSidebar(user) {
-  const current = route();
-  const items = [
-    { href: "#/", label: "Home", name: "home", active: current.name === "home" },
-    { href: "#/create", label: "Create", name: "plus", active: current.name === "create" },
-    { href: "#/global", label: "Global posts", name: "globe", active: current.name === "global", cls: "nav-global" },
-    { href: "#/discussions", label: "Discussions", name: "hash", active: current.name === "discussions" || current.name === "discussion", cls: "nav-discussions" },
-    { href: "#/friends", label: "People", name: "users", active: current.name === "friends", cls: "nav-people" },
-    { href: "#/notifications", label: "Notifications", name: "bell", active: current.name === "notifications", cls: "nav-notifications", badge: unreadCount() },
-    {
-      href: "#/u/" + encodeURIComponent(user.username),
-      label: "Profile",
-      name: "user",
-      active: current.name === "profile" && String(current.username).toLowerCase() === user.username.toLowerCase(),
-    },
-    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" || current.name === "terminal" },
-  ];
-  if (user.staff) items.push({ href: "#/feedback", label: "Feedback", name: "comment", active: current.name === "feedback" });
-  const nav = el("nav", { class: "nav", "aria-label": "Main" });
-  for (const item of items) {
-    nav.append(
-      el(
-        "a",
-        {
-          href: item.href,
-          class: "navlink" + (item.active ? " active" : "") + (item.cls ? " " + item.cls : ""),
-          "aria-label": item.label,
-          title: item.label,
-          "aria-current": item.active ? "page" : null,
-        },
-        icon(item.name),
-        el("span", { text: item.label }),
-        item.badge ? el("span", { class: "nav-badge", text: String(item.badge) }) : null
-      )
-    );
-  }
-  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 4);
-  const shortcuts = discs.length
-    ? el(
-        "div",
-        { class: "x-shortcuts" },
-        el("h3", { class: "x-shortcuts-title", text: "Your shortcuts" }),
-        ...discs.map((d) =>
-          el(
-            "a",
-            { class: "x-shortcut", href: "#" + discussionHref(d) },
-            discussionLogo(d, "sm"),
-            el("span", { text: d.name || d.handle })
-          )
-        )
-      )
-    : null;
-  return el(
-    "aside",
-    { class: "side x-side" + (user.staff ? " side-staff" : "") },
-    el(
-      "a",
-      { class: "x-side-me", href: "#/u/" + encodeURIComponent(user.username) },
-      avatar(user),
-      el("span", { class: "x-side-name", text: user.name || user.username })
-    ),
-    nav,
-    shortcuts,
-    el(
-      "div",
-      { class: "x-side-foot" },
-      el(
-        "a",
-        { class: "me-row", href: "#/u/" + encodeURIComponent(user.username) },
-        avatar(user, "sm"),
-        el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
-      ),
-      el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
-    )
-  );
-}
-
-/* Right side: recent discussions and people, like a contacts card. */
-function experimentalRail(user) {
-  const rail = el("aside", { class: "rail x-rail", "aria-label": "Recent discussions, people and tags" });
-  const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
-  const discCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "Recent discussions" }));
-  if (!discs.length) {
-    discCard.append(el("p", { class: "x-rail-empty", text: "No discussions yet." }));
-  } else {
-    for (const d of discs) {
-      discCard.append(
-        el(
-          "a",
-          { class: "x-rail-item", href: "#" + discussionHref(d) },
-          discussionLogo(d, "sm"),
-          el("span", { class: "x-rail-text" }, el("span", { class: "x-rail-name", text: d.name || d.handle }), el("span", { class: "x-rail-sub", text: "@" + d.handle }))
-        )
-      );
-    }
-  }
-  rail.append(discCard);
-  const people = (data.users || []).filter((u) => u.id !== user.id).slice(0, 8);
-  const peopleCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "People" }));
-  if (!people.length) {
-    peopleCard.append(el("p", { class: "x-rail-empty", text: "Nobody here yet." }));
-  } else {
-    for (const person of people) {
-      peopleCard.append(
-        el(
-          "a",
-          { class: "x-rail-item", href: "#/u/" + encodeURIComponent(person.username) },
-          avatar(person, "sm"),
-          el("span", { class: "x-rail-text" }, el("span", { class: "x-rail-name", text: person.name || person.username }), el("span", { class: "x-rail-sub", text: "@" + person.username }))
-        )
-      );
-    }
-  }
-  rail.append(peopleCard);
-  const tagCounts = new Map();
-  for (const post of data.posts || []) {
-    for (const tag of post.tags || []) {
-      const key = String(tag).trim();
-      if (key) tagCounts.set(key, (tagCounts.get(key) || 0) + 1);
-    }
-  }
-  const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
-  const tagCard = el("div", { class: "card x-rail-card" }, el("h2", { class: "x-rail-title", text: "Popular tags" }));
-  if (!tags.length) {
-    tagCard.append(el("p", { class: "x-rail-empty", text: "No tags yet." }));
-  } else {
-    const tagList = el("div", { class: "x-tag-list" });
-    for (const [tag, count] of tags) {
-      tagList.append(
-        el("a", { class: "x-tag", href: "#/search?q=" + encodeURIComponent(tag) },
-          el("span", { text: "#" + tag }),
-          el("span", { class: "x-tag-count", text: String(count) }))
-      );
-    }
-    tagCard.append(tagList);
-  }
-  rail.append(tagCard);
-  return rail;
-}
-
 function render() {
   app.replaceChildren();
   if (!bootChecked) {
@@ -7781,21 +7472,11 @@ function render() {
   const key = current.name + ":" + (current.id || current.username || current.handle || "");
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
-  const useExperimental = experimentalUi();
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
-  const railNode = current.name === "home" ? (useExperimental ? experimentalRail(user) : recentRail(user, "home")) : null;
-  /* Experimental: the menu at the very left, the feed, then the side cards. */
-  const shell = useExperimental
-    ? el("div", { class: "shell x-shell" }, experimentalSidebar(user), mainNode, railNode)
-    : el("div", { class: "shell" }, sidebar(user), mainNode, railNode);
-  if (useExperimental) {
-    app.append(el("div", { class: "x-app" }, experimentalTopbar(user), shell));
-  } else {
-    app.append(shell);
-  }
+  const railNode = current.name === "home" ? recentRail(user, "home") : null;
+  app.append(el("div", { class: "shell" }, sidebar(user), mainNode, railNode));
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
-  maybeUiPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
      a re-render would start the load again, and the page would flash and
      never let you tap a person or the search box. */
@@ -7866,11 +7547,14 @@ async function waitForFonts() {
 
 async function boot() {
   applyTheme();
-  applyUi();
+  applyNav();
   applyMobileUi();
   applyFont(fontPref());
   try { localStorage.removeItem("leafrown-pending-verification"); } catch (err) {}
   try { localStorage.removeItem("leafrown-verified-email"); } catch (err) {}
+  try { localStorage.removeItem("leafrown-ui"); } catch (err) {}
+  try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
+  try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
