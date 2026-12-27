@@ -1346,6 +1346,17 @@ textarea.field {
   color: #fff;
 }
 
+[data-theme="dark"] .btn.primary:hover,
+[data-theme="dark"] .btn.primary:focus-visible,
+[data-theme="dark"] .btn.danger:hover,
+[data-theme="dark"] .btn.danger:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+  filter: none;
+  transform: translateY(-1px);
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -6623,7 +6634,7 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
   height: 34px;
   padding: 0 12px;
   gap: 6px;
-  margin-top: -5px;
+  margin-top: -4.6px;
   border-radius: 14px;
 }
 
