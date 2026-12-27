@@ -6392,3 +6392,178 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
 .create-back-row .link-btn { min-height: 30px; padding: 0 12px 0 9px; }
 .back-link { min-height: 30px; padding: 0 12px; }
 .notify-pop-actions .btn { height: 30px; min-height: 30px; }
+
+/* ---------- v1541: Create popup, EUI composer, filters, not-found ---------- */
+
+/* Page head with a filter button next to the title or another action. */
+.page-head-actions { display: flex; align-items: center; gap: 8px; }
+.filter-wrap { position: relative; }
+.filter-btn { color: var(--text); }
+.filter-btn[aria-expanded="true"] { background: var(--active); }
+.filter-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(20, 16, 10, 0.14);
+}
+.filter-menu[hidden] { display: none; }
+.filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.filter-option:hover { background: var(--hover); }
+.filter-option.on { background: var(--active); font-weight: 600; }
+.filter-option.on::after { content: "\2713"; color: var(--accent); font-weight: 700; }
+
+/* Not-found pages keep the compact Back button above the illustration. */
+.not-found .empty-art { padding-top: 34px; }
+
+/* Create popup: same shape as the edit profile and comments popups. */
+.modal.create-modal {
+  max-width: 600px;
+  height: auto;
+  min-height: 0;
+  max-height: min(92dvh, 900px);
+  border-radius: 22px;
+}
+.create-modal .edit-modal-body { padding-top: 12px; }
+.create-modal .page-sub { margin: 0 0 12px; }
+.create-modal .create-choices {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 0;
+}
+.create-modal .create-choice-option { padding: 22px 16px; gap: 8px; }
+.create-modal .create-choice-card,
+.create-modal .create-card {
+  margin-bottom: 0;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.create-modal .create-form { gap: 10px; padding: 0; border: 0; background: transparent; }
+.create-modal .create-form .create-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.create-modal .create-back-row { margin: 0 0 8px; }
+
+/* EUI composer: author line, big quiet caption, and one Add to Your Post row. */
+.create-modal .create-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 2px;
+}
+.create-modal .create-author .avatar { width: 40px; height: 40px; }
+.create-modal .create-author-text { display: flex; flex-direction: column; line-height: 1.3; }
+.create-modal .create-author-name { font-size: 15px; font-weight: 700; }
+.create-modal .create-author-sub { color: var(--muted); font-size: 12.5px; }
+.create-modal .create-form .field-group > .label[for="caption"] { display: none; }
+.create-modal .create-form #caption {
+  min-height: 96px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 17px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.create-modal .create-form #caption:focus { border: 0; outline: none; box-shadow: none; }
+.create-modal .create-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 4px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.create-modal .create-toolbar-label { min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.create-modal .create-toolbar-actions {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.create-modal .create-toolbar .field {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13.5px;
+}
+.create-modal .create-toolbar .drop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.create-modal .create-toolbar .drop .icon { width: 17px; height: 17px; color: var(--accent); }
+.create-modal .drop-label { display: inline; }
+.create-modal .preview-grid .preview-wrap img { max-height: 190px; }
+.create-modal .preview-grid.n1 .preview-wrap img { max-height: 220px; }
+.create-modal .create-form .create-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  justify-content: flex-end;
+  margin: 2px -20px -20px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.create-modal .create-form .create-foot .btn,
+.create-modal .create-form .create-foot .link-btn { min-width: 80px; }
+@media (max-width: 640px) {
+  .modal.create-modal { height: auto; max-height: 92dvh; }
+  .create-modal .create-choices { grid-template-columns: 1fr; }
+  .create-modal .create-toolbar { flex-wrap: wrap; }
+  .create-modal .create-toolbar-label { flex: 1 1 100%; }
+  .create-modal .create-toolbar .field { max-width: none; }
+  .create-modal .create-form .create-foot { margin: 2px -20px -20px; }
+}
+.create-modal-back .empty-art { padding: 22px 0; }
+.create-modal .boot-loading { padding: 40px 0; }

@@ -3083,7 +3083,8 @@ async function removeFriend(env, user, id) {
 }
 
 async function searchAll(env, user, rawQuery) {
-  const q = String(rawQuery || "").trim().slice(0, 80);
+  /* A leading @ is how people write a username, so drop it before search. */
+  const q = String(rawQuery || "").trim().slice(0, 80).replace(/^@+/, "").trim();
   if (q.length < 2) return json({ posts: [], people: [], comments: [], discussions: [] });
   /* AI adds related words, so "Geometry Dash" also finds posts that say "GD". */
   const aiTerms = await aiSearchTerms(env, q);
@@ -3108,9 +3109,9 @@ async function searchAll(env, user, rawQuery) {
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN user_settings s ON s.user_id = u.id
-        WHERE u.id != ? AND (${anyLike("u.name")} OR ${anyLike("u.username")} OR ${anyLike("u.bio")})
+        WHERE (${anyLike("u.name")} OR ${anyLike("u.username")} OR ${anyLike("u.bio")})
         ORDER BY u.created_at LIMIT 20`
-    ).bind(user.id, ...likeBinds(["name", "username", "bio"])).all(),
+    ).bind(...likeBinds(["name", "username", "bio"])).all(),
     env.DB.prepare(
       `SELECT id, user_id AS userId, caption, tags, allow_comments AS allowComments,
               allow_gifs AS allowGifs, followers_only AS followersOnly,

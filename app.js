@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.40";
+const APP_VERSION = "15.41";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -214,6 +214,7 @@ const ICON_NAMES = {
   clock: "clock",
   layout: "squares-four",
   terminal: "terminal-window",
+  filter: "funnel-simple",
 };
 
 function icon(name) {
@@ -1426,11 +1427,12 @@ function maybeTermsPrompt() {
 
 /* ---------- routing ---------- */
 
-function route() {
-  let raw = location.hash.replace(/^#\/?/, "");
+function route(hash) {
+  const where = hash === undefined ? location.hash : String(hash || "");
+  let raw = where.replace(/^#\/?/, "");
   /* A hash like #/ is the home page. Only a page with no hash at all
      reads the path, like /landing. */
-  if (!raw && location.hash.length < 2) {
+  if (!raw && where.length < 2) {
     const clean = location.pathname.replace(/^\//, "");
     if (clean && !["index.html", "200.html", "landing.html"].includes(clean)) raw = clean + location.search;
   }
@@ -3635,6 +3637,8 @@ let targetCommentId = null;
 let homeQuery = "";
 let profileQuery = "";
 let friendsQuery = "";
+let feedFilter = "all"; // Home and Global posts filter
+let discussionFilter = "most"; // Discussions filter
 
 function unreadCount() {
   return (data.notifications || []).filter((n) => !n.read).length;
@@ -4387,9 +4391,95 @@ function feedTabs(active) {
   return el("div", { class: "feed-tabs", role: "navigation", "aria-label": "Feeds" }, tab("#/", "Home", "home"), tab("#/global", "Global posts", "global"), tab("#/discussions", "Discussions", "discussions"));
 }
 
+const POST_FILTERS = [
+  { value: "all", label: "All posts" },
+  { value: "following", label: "People you follow" },
+  { value: "photos", label: "With photos" },
+  { value: "text", label: "Text only" },
+];
+
+const DISCUSSION_FILTERS = [
+  { value: "most", label: "Most posts" },
+  { value: "newest", label: "Newest" },
+  { value: "name", label: "Name A-Z" },
+];
+
+/* A small filter button with a menu of choices. The caller stores the pick. */
+function filterMenu(options, current, onPick, label) {
+  const wrap = el("div", { class: "filter-wrap" });
+  const menu = el("div", { class: "filter-menu", role: "menu", hidden: true });
+  const button = el(
+    "button",
+    { class: "btn icon-only filter-btn", type: "button", title: label, "aria-label": label, "aria-expanded": "false" },
+    icon("filter")
+  );
+  let closeDoc = null;
+  let closeKey = null;
+  const close = () => {
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (closeDoc) document.removeEventListener("click", closeDoc);
+    if (closeKey) document.removeEventListener("keydown", closeKey);
+    closeDoc = null;
+    closeKey = null;
+  };
+  const open = () => {
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    closeDoc = (event) => { if (!wrap.contains(event.target)) close(); };
+    closeKey = (event) => { if (event.key === "Escape") close(); };
+    document.addEventListener("click", closeDoc);
+    document.addEventListener("keydown", closeKey);
+  };
+  for (const option of options) {
+    menu.append(
+      el("button", {
+        class: "filter-option" + (option.value === current ? " on" : ""),
+        type: "button",
+        role: "menuitemradio",
+        "aria-checked": option.value === current ? "true" : "false",
+        text: option.label,
+        onclick: () => { close(); onPick(option.value); },
+      })
+    );
+  }
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (menu.hidden) open(); else close();
+  });
+  wrap.append(button, menu);
+  return wrap;
+}
+
+function postHasPhoto(post) {
+  return !!((post.imageUrls && post.imageUrls.length) || post.imageUrl || post.gifUrl || post.isGif);
+}
+
+function filterPostsByChoice(posts) {
+  if (feedFilter === "following") {
+    const ids = new Set((data.following || []).map((f) => f.userId));
+    return posts.filter((post) => ids.has(post.userId));
+  }
+  if (feedFilter === "photos") return posts.filter(postHasPhoto);
+  if (feedFilter === "text") return posts.filter((post) => !postHasPhoto(post));
+  return posts;
+}
+
+function sortDiscussionsByChoice(list) {
+  const out = list.slice();
+  if (discussionFilter === "newest") out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  else if (discussionFilter === "name") out.sort((a, b) => String(a.name || a.handle || "").localeCompare(String(b.name || b.handle || "")));
+  else out.sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+  return out;
+}
+
 function homeView(user, globalOnly = false) {
   const wrap = el("div", { class: "home-view" });
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: globalOnly ? "Global posts" : "Home" })));
+  wrap.append(
+    el("div", { class: "page-head" },
+      el("h1", { text: globalOnly ? "Global posts" : "Home" }),
+      filterMenu(POST_FILTERS, feedFilter, (value) => { feedFilter = value; render(); }, "Filter posts"))
+  );
   const nudge = notificationNudge(user);
 
   const feed = el("div");
@@ -4398,7 +4488,7 @@ function homeView(user, globalOnly = false) {
   let timer = 0;
 
   const paintFeed = () => {
-    const posts = rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user);
+    const posts = filterPostsByChoice(rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user));
     feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
   };
 
@@ -4469,7 +4559,6 @@ function postView(user, id, source = "") {
   }
   const wrap = el("div");
   wrap.append(backToSource(post, source));
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Post" })));
   /* The tab title names the author: "[Name] on Leafrown". */
   const brand = !!post.asBrand || String((userById(post.userId) || {}).username || "").toLowerCase() === "leafrown";
   const author = userById(post.userId);
@@ -4791,15 +4880,17 @@ function discussionsView(user) {
   wrap.append(
     el("div", { class: "page-head" },
       el("h1", { text: "Discussions" }),
-      el("a", {
-        class: "btn primary",
-        href: "#/create",
-        title: "Make a new discussion",
-        "aria-label": "Make a new discussion",
-        onclick: () => { createView._choice = "discussion"; createView._discStep = 1; },
-      }, icon("plus"), el("span", { text: "New discussion" })))
+      el("div", { class: "page-head-actions" },
+        filterMenu(DISCUSSION_FILTERS, discussionFilter, (value) => { discussionFilter = value; render(); }, "Filter discussions"),
+        el("a", {
+          class: "btn primary",
+          href: "#/create",
+          title: "Make a new discussion",
+          "aria-label": "Make a new discussion",
+          onclick: () => { createView._choice = "discussion"; createView._discStep = 1; },
+        }, icon("plus"), el("span", { text: "New discussion" }))))
   );
-  const list = (data.discussions || []).slice().sort((a, b) => (b.postCount || 0) - (a.postCount || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+  const list = sortDiscussionsByChoice(data.discussions || []);
   if (!list.length) {
     wrap.append(el("div", { class: "empty" }, el("p", { text: "No discussions yet. Make the first one." })));
   } else {
@@ -5169,14 +5260,17 @@ function createEditView(user, postId) {
     const disc = post && post.discussionId ? discussionById(post.discussionId) : null;
     return createView(user, disc, { editMode: true });
   }
-  const wrap = el("div");
   if (editLoadKey === key + "|err") {
-    wrap.append(
-      el("div", { class: "page-head" }, el("h1", { text: "Edit post" })),
-      emptyState(editLoadError || "This post could not be opened.", "locked"),
-      el("p", { class: "muted empty-back" }, el("a", { class: "link-btn", href: "#/", text: "Back to home" }))
-    );
-    return wrap;
+    return wrapEditLikeComments({
+      className: "create-modal",
+      title: "Edit post",
+      form: el("div", {},
+        emptyState(editLoadError || "This post could not be opened.", "locked"),
+        el("div", { class: "not-found-back" },
+          el("a", { class: "btn back-link", href: "#/" }, icon("arrowLeft"), el("span", { text: "Back to home" })))
+      ),
+      close: closeCreateModal,
+    });
   }
   // Load once per edit link.
   if (editLoadKey !== key + "|loading" && editLoadKey !== key + "|done") {
@@ -5209,25 +5303,42 @@ function createEditView(user, postId) {
       }
     })();
   }
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Edit post" })));
-  return wrap;
+  return wrapEditLikeComments({
+    className: "create-modal",
+    title: "Edit post",
+    form: bootView(),
+    close: closeCreateModal,
+  });
+}
+
+/* The page shown behind the Create popup. It is the page the person came from. */
+function createBackgroundView(user) {
+  let bgHash = createBackHash;
+  if (!bgHash || route(bgHash).name === "create") bgHash = "#/";
+  const bg = route(bgHash);
+  if (bg.name === "landing" || bg.name === "reset-password") return homeView(user);
+  return viewFor(user, bg);
+}
+
+let createBackHash = "#/";
+let lastRouteHash = location.hash || "#/";
+
+function closeCreateModal() {
+  createView._choice = null;
+  createView._discStep = 1;
+  if (editingPostId) {
+    editingPostId = null;
+    editLoadKey = "";
+    editLoadError = "";
+  }
+  const back = createBackHash && route(createBackHash).name !== "create" ? createBackHash : "#/";
+  if ((location.hash || "#/") === back) render();
+  else go(back);
 }
 
 function createView(user, forDiscussion = null, options = {}) {
   if (createView._choice === undefined) createView._choice = null;
-  const wrap = el("div");
-  wrap.append(
-    el(
-      "div",
-      { class: "page-head" },
-      el(
-        "div",
-        {},
-        el("h1", { text: options.editMode ? "Edit post" : forDiscussion ? "New post in @" + (forDiscussion.handle || forDiscussion.name) : "Create" }),
-        el("p", { class: "notice page-sub", text: options.editMode ? "Change this post, then save it." : forDiscussion ? "This post will go only in this discussion." : "What do you want to create?" })
-      )
-    )
-  );
+  const wrap = el("div", { class: "create-modal-body" });
 
   let draftDiscussionId = forDiscussion ? forDiscussion.id : "global";
 
@@ -5261,8 +5372,8 @@ function createView(user, forDiscussion = null, options = {}) {
   );
   choiceWrap.append(choiceGlobal, choiceDiscussion);
   if (!forDiscussion && !createChoice) {
+    wrap.append(el("p", { class: "notice page-sub", text: "What do you want to create?" }));
     wrap.append(choiceWrap);
-    wrap.append(tickerPosts());
   }
 
   /* Card 1: a new discussion, made in three short steps.
@@ -5570,8 +5681,20 @@ function createView(user, forDiscussion = null, options = {}) {
     );
   }
 
-  /* Show the handle, like the rest of the app, not the display name. */
-  card.append(el("h2", { class: "section-title create-choice-title", text: editingPostId ? "Edit post" : forDiscussion ? "Post in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" }));
+  /* EUI post form: no title row. An author line sits on top instead. */
+  card.append(
+    el(
+      "div",
+      { class: "create-author" },
+      avatar(user, "sm"),
+      el(
+        "div",
+        { class: "create-author-text" },
+        el("span", { class: "create-author-name", text: user.name || user.username }),
+        el("span", { class: "create-author-sub", text: forDiscussion ? "Posting in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" })
+      )
+    )
+  );
 
   card.append(
     el(
@@ -5600,7 +5723,7 @@ function createView(user, forDiscussion = null, options = {}) {
     class: "field",
     id: "tags",
     maxlength: "120",
-    placeholder: "funny, cats, art",
+    placeholder: "Add tags\u2026",
     value: draft.tags || null,
     oninput: (event) => { draft.tags = event.currentTarget.value; },
     "aria-label": "Tags",
@@ -5646,36 +5769,22 @@ function createView(user, forDiscussion = null, options = {}) {
       )
     );
     card.append(el("div", { class: "preview-grid n" + Math.min(draftImages.length, 7) }, ...tiles));
-    if (draftImages.length < 7) {
-      card.append(
-        el("button", {
-          class: "btn add-more",
-          type: "button",
-          text: "Add more photos",
-          onclick: () => fileInput.click(),
-        })
-      );
-    }
-  } else {
-    const dropButton = el("button", {
-      class: "drop",
-      type: "button",
-      "aria-label": "Choose a photo",
-      title: "Choose a photo",
-      onclick: () => fileInput.click(),
-    }, icon("camera"), el("span", { class: "drop-label", text: "Photo" }));
-    card.append(
-      dropButton,
-      el("p", { class: "notice paste-hint", text: "Photos and GIF files both work here. You can also press Ctrl + V to paste an image." })
-    );
   }
 
+  /* The EUI composer keeps the same toolbar with and without photos. */
+  const dropButton = el("button", {
+    class: "drop",
+    type: "button",
+    "aria-label": draftImages.length ? "Add another photo" : "Choose a photo",
+    title: draftImages.length ? "Add another photo" : "Choose a photo",
+    onclick: () => fileInput.click(),
+  }, icon("camera"), el("span", { class: "drop-label", text: draftImages.length ? "Add photo" : "Photo" }));
   card.append(
     el(
       "div",
-      { class: "field-group" },
-      el("label", { class: "label", for: "tags", text: "Tags" }),
-      tagsInput
+      { class: "create-toolbar" },
+      el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
+      el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton)
     )
   );
   card.append(
@@ -5714,7 +5823,7 @@ function createView(user, forDiscussion = null, options = {}) {
         class: "link-btn",
         href: forDiscussion ? "#" + discussionHref(forDiscussion) : editingPostId ? "#/post/" + encodeURIComponent(editingPostId) : "#",
         text: "Cancel",
-        onclick: () => { editingPostId = null; editLoadKey = ""; editLoadError = ""; createView._choice = null; },
+        onclick: (event) => { event.preventDefault(); closeCreateModal(); },
       }),
       submit
     )
@@ -5767,6 +5876,7 @@ function createView(user, forDiscussion = null, options = {}) {
           editingPostId = null;
           editLoadKey = "";
           editLoadError = "";
+          createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
           draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
@@ -5779,13 +5889,29 @@ function createView(user, forDiscussion = null, options = {}) {
       return;
     }
     draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
-    startPublishProgress();
+    createView._choice = null;
     keepAlivePublish(body);
+    startPublishProgress();
   });
 
-  if (showPostCard) wrap.append(form);
-  return wrap;
+    if (showPostCard) wrap.append(form);
+  const modalTitle = options.editMode
+    ? "Edit post"
+    : forDiscussion
+      ? "New post in @" + (forDiscussion.handle || forDiscussion.name)
+      : createView._choice === "discussion"
+        ? "New discussion"
+        : createView._choice === "post"
+          ? "New post"
+          : "Create";
+  return wrapEditLikeComments({
+    className: "create-modal",
+    title: modalTitle,
+    form: wrap,
+    close: closeCreateModal,
+  });
 }
+
 
 let settingsSaveSeq = 0;
 
@@ -7068,9 +7194,13 @@ function friendsView(user) {
 function notFound(message) {
   return el(
     "div",
-    {},
-    el("a", { class: "back", href: "#/", text: "← Back to home" }),
-    el("div", { class: "empty" }, el("p", { text: message }))
+    { class: "not-found" },
+    el(
+      "div",
+      { class: "not-found-back" },
+      el("a", { class: "btn back-link", href: "#/" }, icon("arrowLeft"), el("span", { text: "Back to home" }))
+    ),
+    emptyState(message)
   );
 }
 
@@ -7175,7 +7305,7 @@ function sidebar(user) {
         avatar(user, "sm"),
         el("span", { class: "me-name" }, el("span", { class: "name-line" }, user.name, staffBadge(user), verifiedBadge(user)), el("small", { text: "@" + user.username }))
       ),
-      el("button", { class: "navlink", type: "button", text: "Sign out", onclick: signOut })
+      el("button", { class: "navlink", type: "button", onclick: signOut }, icon("logout"), el("span", { text: "Sign out" }))
     )
   );
 }
@@ -7315,19 +7445,23 @@ function imageToDataUrl(file, size = 1400) {
 
 const app = document.getElementById("app");
 
-function viewFor(user) {
-  const current = route();
+function viewFor(user, current = route()) {
   if (current.name === "create") {
     const q = new URLSearchParams(location.hash.split("?")[1] || location.search || "");
     const editId = q.get("edit") || "";
-    if (editId) return createEditView(user, editId);
-    /* "+ New post" opens the Global Post form at once. Clean the link after. */
-    if (q.get("type") === "post") {
-      createView._choice = "post";
-      history.replaceState(null, "", location.pathname + location.search + "#/create");
+    let page;
+    if (editId) page = createEditView(user, editId);
+    else {
+      /* "+ New post" opens the Global Post form at once. Clean the link after. */
+      if (q.get("type") === "post") {
+        createView._choice = "post";
+        history.replaceState(null, "", location.pathname + location.search + "#/create");
+      }
+      const discussHandle = q.get("discussion") || "";
+      page = createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
     }
-    const discussHandle = q.get("discussion") || "";
-    return createView(user, discussHandle ? discussionByHandle(discussHandle) : null);
+    /* The Create popup floats over the page the person came from. */
+    return el("div", {}, createBackgroundView(user), page);
   }
   if (current.name === "settings") return settingsView();
   if (current.name === "terminal") return user.staff ? terminalView(user) : notFound("This page is for the team.");
@@ -7386,70 +7520,6 @@ function bootView() {
   );
 }
 
-/* Recent posts rail (desktop). In the grid it sits on the far side
-   from the sidebar, so it flips with the sidebar setting. */
-function recentRail(user, mode = "home") {
-  const showPosts = mode === "home" || mode === "global";
-  const showDiscs = mode === "home" || mode === "discussions";
-  const rail = el("aside", { class: "rail rail-mode-" + mode, "aria-label": "Recent posts and discussions" });
-  const box = el("div", { class: "rail-card rail-in" });
-  if (showPosts) {
-    box.append(el("h2", { class: "rail-title rail-in", text: "Recent posts" }));
-    const recentAll = (data.posts || []).slice();
-    const recent = (mode === "global" ? recentAll.filter((p) => !p.discussionId) : recentAll)
-      .slice()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 8);
-    if (!recent.length) {
-      box.append(el("p", { class: "rail-empty rail-in", text: "No posts yet." }));
-    } else {
-      for (const post of recent) {
-        const author = userById(post.userId);
-        const text = (post.caption || "").trim().replace(/\s+/g, " ");
-        const label = text ? (text.length > 90 ? text.slice(0, 90) + "\u2026" : text) : "Photo post";
-        box.append(
-          el(
-            "a",
-            { class: "rail-item rail-in", href: postHref(post.id, "home") },
-            author ? avatar(author, "sm") : null,
-            el(
-              "div",
-              { class: "rail-item-main" },
-              el("span", { class: "rail-item-text", text: label }),
-              el("span", { class: "rail-item-sub", text: (author ? "@" + author.username + " \u00b7 " : "") + timeAgo(post.createdAt) })
-            )
-          )
-        );
-      }
-    }
-  }
-  if (showDiscs) {
-    const discs = (data.discussions || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
-    box.append(el("h2", { class: "rail-title rail-title-disc rail-in", text: "Recent discussions" }));
-    if (!discs.length) {
-      box.append(el("p", { class: "rail-empty rail-in", text: "No discussions yet." }));
-    } else {
-      for (const d of discs) {
-        box.append(
-          el(
-            "a",
-            { class: "rail-item rail-in", href: "#" + discussionHref(d) },
-            discussionLogo(d, "sm"),
-            el(
-              "div",
-              { class: "rail-item-main" },
-              el("span", { class: "rail-item-text", text: d.name || d.handle }),
-              el("span", { class: "rail-item-sub", text: "@" + d.handle })
-            )
-          )
-        );
-      }
-    }
-  }
-  rail.append(box);
-  return rail;
-}
-
 function render() {
   app.replaceChildren();
   if (!bootChecked) {
@@ -7498,8 +7568,7 @@ function render() {
   const enter = key !== lastRouteKey;
   lastRouteKey = key;
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
-  const railNode = current.name === "home" ? recentRail(user, "home") : null;
-  app.append(el("div", { class: "shell" }, sidebar(user), mainNode, railNode));
+  app.append(el("div", { class: "shell" }, sidebar(user), mainNode));
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
@@ -7510,6 +7579,9 @@ function render() {
 document.addEventListener("paste", pasteImage);
 
 window.addEventListener("hashchange", () => {
+  const next = route();
+  if (next.name === "create" && route(lastRouteHash).name !== "create") createBackHash = lastRouteHash || "#/";
+  lastRouteHash = location.hash || "#/";
   if (me()) editingProfile = false;
   render();
   const current = route();
