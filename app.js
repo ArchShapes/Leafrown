@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.49";
+const APP_VERSION = "15.50";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -627,10 +627,10 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
   });
 }
 
-/* Staff get the double-hammer badge. The outline style keeps it quiet next to the name. */
+/* Staff get the badge image. */
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, icon("hammer"), icon("hammer"));
+  return el("img", { class: "staff-badge", src: "staffbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Leafrown staff", title: "Leafrown staff" });
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
