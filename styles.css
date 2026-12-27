@@ -5962,3 +5962,60 @@ html[data-mobile="on"] .post {
   color: var(--muted);
   font-size: 12.5px;
 }
+
+/* ---------- Calm pass ---------- */
+
+/* Comment sorting: Top and Newest in orange. The chosen one is filled. */
+.sort-chips .sort-chip {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+.sort-chips .sort-chip:hover {
+  background: var(--halo);
+}
+.sort-chips .sort-chip.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Keyboard users can see where they are. */
+.sort-chip:focus-visible,
+.btn:focus-visible,
+.act:focus-visible,
+.navlink:focus-visible,
+.comment-act:focus-visible,
+.link-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Keep each delete button beside its own comment, not across the box. */
+.comments-modal .comment-main {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Less movement: nothing scrolls, beats or bounces by itself. */
+.ticker-track,
+.create-ticker .ticker-track-row,
+.act.liked .icon,
+.act.disliked .icon,
+.act.liked:hover .icon,
+.comment-act.pop,
+.comment-act.pop .icon,
+.comment-target,
+.comment-target .comment-bubble {
+  animation: none;
+}
+
+/* A still highlight shows which comment you came for. */
+.comment-target .comment-bubble {
+  box-shadow: 0 0 0 2px var(--halo);
+}
+.comments-modal .comment-main > .comment-bubble {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+}
