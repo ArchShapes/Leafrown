@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.42";
+const APP_VERSION = "15.48";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -202,6 +202,7 @@ const ICON_NAMES = {
   search: "magnifying-glass",
   flag: "flag",
   shield: "shield",
+  hammer: "hammer",
   verified: "seal-check",
   ban: "prohibit",
   unban: "check-circle",
@@ -626,10 +627,10 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
   });
 }
 
-/* Staff get the shield badge. The outline style keeps it quiet next to the name. */
+/* Staff get the double-hammer badge. The outline style keeps it quiet next to the name. */
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, icon("shield"));
+  return el("span", { class: "staff-badge", title: "Leafrown staff", "aria-label": "Leafrown staff" }, icon("hammer"), icon("hammer"));
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
@@ -7636,7 +7637,10 @@ function render() {
     editLoadError = "";
   }
   const key = current.name + ":" + (current.id || current.username || current.handle || "");
-  const enter = key !== lastRouteKey;
+  // Opening or closing the Create popup keeps the page still: no slide-in shake.
+  const isCreate = current.name === "create";
+  const wasCreate = String(lastRouteKey || "").startsWith("create:");
+  const enter = key !== lastRouteKey && !isCreate && !wasCreate;
   lastRouteKey = key;
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
   app.append(el("div", { class: "shell" }, topbar(user), sidebar(user), mainNode));
@@ -7756,7 +7760,7 @@ async function boot() {
           { class: "auth-card" },
           el("h1", { class: "auth-brand", text: "Leafrown" }),
           el("p", { class: "auth-sub", text: err.message }),
-          el("button", { class: "btn primary block", type: "button", text: "Try again", onclick: boot })
+          el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
         )
       )
     );
