@@ -165,75 +165,58 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const ICON_PATHS = {
-  home: '<path d="M3.8 10.9 12 4.2l8.2 6.7V19.9a1.1 1.1 0 0 1-1.1 1.1h-4.4v-5.9H9.3V21H4.9a1.1 1.1 0 0 1-1.1-1.1z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  user: '<circle cx="12" cy="8.4" r="3.4"/><path d="M4.8 20.3a7.2 7.2 0 0 1 14.4 0"/>',
-  heart:
-    '<path d="M20.3 7.9c0 4.8-5.2 8.4-8.3 10.6C8.9 16.3 3.7 12.7 3.7 7.9a4.4 4.4 0 0 1 8.3-2 4.4 4.4 0 0 1 8.3 2z"/>',
-  comment: '<path d="M4.9 20.5 6.6 17.1A7.7 7.7 0 1 1 9.6 18.9z"/>',
-  bell: '<path d="M18.1 15.4V10a6.1 6.1 0 1 0-12.2 0v5.4L4.4 18.1h15.2z"/><path d="M9.7 21a2.5 2.5 0 0 0 4.6 0"/>',
-  users:
-    '<circle cx="9" cy="8.8" r="3.2"/><path d="M3.6 20.1a5.4 5.4 0 0 1 10.8 0"/><path d="M15.9 5.9a3.2 3.2 0 0 1 0 6.2"/><path d="M17.6 20.1a5.6 5.6 0 0 0-2.1-4.4"/>',
-  globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.4 2.5 3.6 5.2 3.6 8.2s-1.2 5.7-3.6 8.2c-2.4-2.5-3.6-5.2-3.6-8.2S9.6 6.3 12 3.8z"/>',
-  hash: '<path d="M9.3 4.2 7.7 19.8M16.3 4.2 14.7 19.8M4.5 9.3h15M4.5 14.7h15"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/>',
-  check: '<path d="M5 12.4l4.6 4.6L19 7.6"/>',
-  send: '<path d="M4.5 12h14.2"/><path d="M12.9 6.2 18.7 12l-5.8 5.8"/>',
-  mail: '<rect x="3.5" y="6.2" width="17" height="12.6" rx="2"/><path d="m4.4 8.4 7.6 4.9 7.6-4.9"/>',
-  trash: '<path d="M4.5 7h15"/><path d="M9.6 7V5.1h4.8V7"/><path d="M6.6 7l.8 12.2a1.4 1.4 0 0 0 1.4 1.3h6.4a1.4 1.4 0 0 0 1.4-1.3L17.4 7"/>',
-  pin: '<path d="M8.8 3.8h6.4l-.7 5.1 2.2 2.3v1.6H13v6.7a1 1 0 0 1-2 0v-6.7H7.3v-1.6l2.2-2.3z"/>',
-  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  camera: '<path d="M3 10a1.2 1.2 0 0 1 1.2-1.2h3L8.5 6.6h7l1.3 2.2h3A1.2 1.2 0 0 1 21 10v8.2a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 18.2z"/><circle cx="12" cy="13.6" r="3.2"/>',
-  userPlus:
-    '<circle cx="9.8" cy="8.5" r="3.3"/><path d="M3.8 20.2a6 6 0 0 1 12 0"/><path d="M18.6 6.6v5M16.1 9.1h5"/>',
-  userMinus:
-    '<circle cx="9.8" cy="8.5" r="3.3"/><path d="M3.8 20.2a6 6 0 0 1 12 0"/><path d="M16.1 9.1h5"/>',
-  userX:
-    '<circle cx="9.8" cy="8.5" r="3.3"/><path d="M3.8 20.2a6 6 0 0 1 12 0"/><path d="M16.5 6.7l4.4 4.4M20.9 6.7l-4.4 4.4"/>',
-  pencil: '<path d="M4.5 19.5l.8-3.6L15.7 5.5a2 2 0 0 1 2.8 2.8L8.1 18.7z"/><path d="M13.8 7.4l2.8 2.8"/>',
-  logout: '<path d="M10.2 5H5.8v14h4.4"/><path d="M10.2 12h9.6"/><path d="M16.5 8.7 19.8 12l-3.3 3.3"/>',
-  reply: '<path d="M9.5 7.4 4.8 12l4.7 4.6"/><path d="M4.8 12h9.4a4.9 4.9 0 0 1 4.9 4.9v1.2"/>',
-  arrowLeft: '<path d="M10.2 5 4 12l6.2 7"/><path d="M4 12h16"/>',
-  share: '<path d="M12 15.5V4.2"/><path d="M8 8.2l4-4 4 4"/><path d="M5.5 13.2v6.6h13v-6.6"/>',
-  thumbsDown:
-    '<path d="M16.5 4.5v9.5l-2.6 6a1.9 1.9 0 0 1-3.6-.8v-4.2H5.9a1.9 1.9 0 0 1-1.9-2.2l.8-5.2a1.9 1.9 0 0 1 1.9-1.6z"/><path d="M16.5 4.5h2.8a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2h-2.8"/>',
-  thumbsUp:
-    '<path d="M16.5 19.5V10l-2.6-6a1.9 1.9 0 0 0-3.6.8v4.2H5.9a1.9 1.9 0 0 0-1.9 2.2l.8 5.2a1.9 1.9 0 0 0 1.9 1.6z"/><path d="M16.5 19.5h2.8a1.2 1.2 0 0 0 1.2-1.2v-6.4a1.2 1.2 0 0 0-1.2-1.2h-2.8"/>',
-  chevronDown: '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
-  chevronUp: '<path d="M6.5 14.5 12 9l5.5 5.5"/>',
-  image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="M3.8 17.3l4.9-4.5 3.2 2.9 3-2.5 5.3 4.9"/>',
-  search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="M15.8 15.8 20.5 20.5"/>',
-  flag: '<path d="M5 20.5V4"/><path d="M5 4.5h12.6l-2.6 4 2.6 4H5"/>',
-  shield: '<path d="M12 3.5 5 6v5c0 4.6 3 7.7 7 9.4 4-1.7 7-4.8 7-9.4V6z"/><path d="m9.3 11.8 2 2 3.6-3.8"/>',
-  ban: '<circle cx="12" cy="12" r="8.2"/><path d="M6.2 6.2l11.6 11.6"/>',
-  unban: '<circle cx="12" cy="12" r="8.2"/><path d="m8.4 12.3 2.5 2.5 4.7-5.1"/>',
-  hammers: '<path d="M13.2 3.6 20 10.4a2.2 2.2 0 0 1-2.5 3.2l-1.7-.6-6 6A1.6 1.6 0 1 1 7.5 16.7l6-6-.6-1.7a2.2 2.2 0 0 1 3.2-2.5z"/><path d="M10.8 3.6 4 10.4a2.2 2.2 0 0 0 2.5 3.2l1.7-.6 6 6a1.6 1.6 0 0 0 2.3-2.3l-6-6 .6-1.7a2.2 2.2 0 0 0-3.2-2.5z"/>',
-  monitor: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8.5 20h7M12 16v4"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>',
-  moon: '<path d="M20.4 14.4A8.4 8.4 0 0 1 9.6 3.6a8.4 8.4 0 1 0 10.8 10.8z"/>',
-  panelLeft: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
-  panelRight: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
-  type: '<path d="M4.5 7.5V5h15v2.5M12 5v14M9 19h6"/>',
-  clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 1.8"/>',
-  layout: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17M8.5 8.5v11"/>',
-  terminal: '<path d="m4.5 7.5 4.6 4.5-4.6 4.5"/><path d="M11.5 16.5h8"/>',
+/* Icon names used in the app, mapped to Google Material Symbols. */
+const ICON_NAMES = {
+  home: "home",
+  plus: "add",
+  user: "person",
+  heart: "favorite",
+  comment: "chat_bubble",
+  bell: "notifications",
+  users: "group",
+  globe: "public",
+  hash: "tag",
+  gear: "settings",
+  check: "check",
+  send: "arrow_upward",
+  mail: "mail",
+  trash: "delete",
+  pin: "keep",
+  x: "close",
+  camera: "photo_camera",
+  userPlus: "person_add",
+  userMinus: "person_remove",
+  userX: "person_cancel",
+  pencil: "edit",
+  logout: "logout",
+  reply: "reply",
+  arrowLeft: "arrow_back",
+  share: "ios_share",
+  thumbsDown: "thumb_down",
+  thumbsUp: "thumb_up",
+  chevronDown: "keyboard_arrow_down",
+  chevronUp: "keyboard_arrow_up",
+  image: "image",
+  search: "search",
+  flag: "flag",
+  shield: "shield",
+  ban: "block",
+  unban: "check_circle",
+  hammers: "gavel",
+  monitor: "desktop_windows",
+  sun: "light_mode",
+  moon: "dark_mode",
+  panelLeft: "dock_to_right",
+  panelRight: "dock_to_left",
+  type: "text_fields",
+  clock: "schedule",
+  layout: "dashboard",
+  terminal: "terminal",
 };
 
 function icon(name) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "20");
-  svg.setAttribute("height", "20");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.6");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", "icon");
-  svg.innerHTML = ICON_PATHS[name] || "";
-  return svg;
+  /* The glyph is drawn by CSS from data-icon, so it never counts as button text. */
+  return el("span", { class: "icon", "data-icon": ICON_NAMES[name] || "", "aria-hidden": "true" });
 }
 
 /* A small line drawing for empty pages, with the text below it. */
@@ -3528,9 +3511,9 @@ function commentItem(comment, post) {
       : null,
     // Name (with badge, if any) and text stay in the card, even for a
     // GIF-only comment. The GIF sits free below the card.
-    el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta),
-    mayDelete
-      ? el(
+    el("div", { class: "comment-main" }, bubble, ...(comment.gifUrl ? [gifEl] : []), meta)
+  );
+  if (mayDelete) meta.append(el(
           "button",
           {
             class: "comment-trash",
@@ -3540,9 +3523,7 @@ function commentItem(comment, post) {
             onclick: () => deleteComment(comment.id),
           },
           icon("trash")
-        )
-      : null
-  );
+        ));
   return commentNode;
 }
 
