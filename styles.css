@@ -1348,11 +1348,12 @@ textarea.field {
 
 [data-theme="dark"] .btn.primary:hover,
 [data-theme="dark"] .btn.primary:focus-visible,
+[data-theme="dark"] .btn.primary.say-send:hover,
 [data-theme="dark"] .btn.danger:hover,
 [data-theme="dark"] .btn.danger:focus-visible {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #000;
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #000 !important;
   filter: none;
   transform: translateY(-1px);
 }
@@ -6634,7 +6635,7 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
   height: 34px;
   padding: 0 12px;
   gap: 6px;
-  margin-top: -4.6px;
+  margin-top: -4.1px;
   border-radius: 14px;
 }
 
