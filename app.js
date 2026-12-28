@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.62";
+const APP_VERSION = "15.63";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1661,14 +1661,6 @@ function landingView(user) {
     go("#/");
     render();
   };
-  const feature = (name, title, text) =>
-    el(
-      "div",
-      { class: "landing-feature" },
-      el("span", { class: "landing-feature-icon", "aria-hidden": "true" }, icon(name)),
-      el("h2", { class: "landing-feature-title", text: title }),
-      el("p", { class: "landing-feature-text", text: text })
-    );
   const miniLink = (name, label, on) =>
     el(
       "span",
@@ -1704,15 +1696,11 @@ function landingView(user) {
       el(
         "section",
         { class: "landing-hero" },
-          el(
-            "div",
-            { class: "landing-copy" },
-            el("p", { class: "landing-eyebrow" }, el("i", { class: "landing-dot", "aria-hidden": "true" }), "A calmer social app"),
-            el("h1", { class: "landing-title" }, "A small place to ", el("em", { class: "landing-title-em", text: "share posts." })),
-            el("p", {
-              class: "landing-lead",
-              text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
-            }),
+        el(
+          "div",
+          { class: "landing-copy" },
+          el("h1", { class: "landing-title" }, "Small posts,", el("em", { class: "landing-title-em", text: "kept close." })),
+          el("p", { class: "landing-lead", text: "For the people you know, and the things you want to remember." }),
           el(
             "div",
             { class: "landing-cta" },
@@ -1734,7 +1722,7 @@ function landingView(user) {
               "div",
               { class: "landing-frame-top" },
               el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
-              el("span", { class: "landing-frame-url", text: "leafrown" })
+              el("span", { class: "landing-frame-url", text: "Leafrown" })
             ),
             el(
               "div",
@@ -1773,21 +1761,13 @@ function landingView(user) {
             )
           )
         )
-      ),
-      el(
-        "section",
-        { class: "landing-features", "aria-label": "What you can do" },
-        feature("image", "Share posts", "Add text, up to 7 photos, or a GIF to each post."),
-        feature("hash", "Join discussions", "Talk in topic spaces with their own posts and logos."),
-        feature("users", "Find people", "Follow people, add friends, and get alerts."),
-        feature("heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
       )
     ),
     el(
       "footer",
       { class: "landing-foot" },
       el("span", { class: "landing-foot-mark", text: "Leafrown" }),
-      " — a small place to share posts."
+      " — small posts, kept close."
     ),
     loader
   );
