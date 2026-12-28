@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.53";
+const APP_VERSION = "15.54";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1687,9 +1687,14 @@ function landingView(user) {
     el(
       "header",
       { class: "landing-top" },
-      signedIn
-        ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
-        : el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+      el("a", { class: "landing-brand", href: "#/", text: "Leafrown" }),
+      el(
+        "div",
+        { class: "landing-top-actions" },
+        signedIn
+          ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
+          : el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") })
+      )
     ),
     el(
       "main",
@@ -1697,12 +1702,15 @@ function landingView(user) {
       el(
         "section",
         { class: "landing-hero" },
-                  el("div", { class: "landing-copy" },
-          el("h1", { class: "landing-title", text: "A small place to share posts." }),
-          el("p", {
-            class: "landing-lead",
-            text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
-          }),
+          el(
+            "div",
+            { class: "landing-copy" },
+            el("p", { class: "landing-eyebrow" }, el("i", { class: "landing-dot", "aria-hidden": "true" }), "A calmer social app"),
+            el("h1", { class: "landing-title" }, "A small place to ", el("em", { class: "landing-title-em", text: "share posts." })),
+            el("p", {
+              class: "landing-lead",
+              text: "Post text, photos and GIFs. Join discussions. Keep up with people you like.",
+            }),
           el(
             "div",
             { class: "landing-cta" },
@@ -1773,7 +1781,12 @@ function landingView(user) {
         feature("heart", "Make it yours", "Like and comment on posts. Pick a light or dark theme.")
       )
     ),
-    el("footer", { class: "landing-foot" }),
+    el(
+      "footer",
+      { class: "landing-foot" },
+      el("span", { class: "landing-foot-mark", text: "Leafrown" }),
+      " — a small place to share posts."
+    ),
     loader
   );
   if (loader) {

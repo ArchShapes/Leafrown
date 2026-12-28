@@ -53,6 +53,7 @@
   --shadow-hover: none;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-hand: "Caveat", "Segoe Script", "Bradley Hand", cursive;
   --input-shadow: none;
 }
 
@@ -6708,6 +6709,332 @@ html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
 @media (max-width: 780px) {
   .topbar-brand { display: block; }
   .topbar-create-label { display: none; }
-  .topbar-create { padding: 0 10px; }
   .side { top: auto; height: auto; }
+}
+
+/* ---------- v15.54: handwriting brand, round +, no bottom bar, Claude-style landing ---------- */
+
+/* The Leafrown wordmark is handwriting everywhere. */
+.topbar-brand,
+.auth-brand,
+.side .brand,
+.landing-brand,
+.landing-foot-mark,
+.about-modal .modal-title {
+  font-family: var(--font-hand);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.topbar-brand {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.auth-brand {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.about-modal .modal-title {
+  font-size: 36px;
+  line-height: 1;
+}
+
+/* Mobile top bar: the + is a full circle. */
+@media (max-width: 780px) {
+  .topbar-create {
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    padding: 0;
+    margin-top: 0;
+    gap: 0;
+    border-radius: 50%;
+  }
+  .topbar-create-label { display: none; }
+}
+html[data-mobile="on"] .topbar-create {
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  margin-top: 0;
+  gap: 0;
+  border-radius: 50%;
+}
+html[data-mobile="on"] .topbar-create-label { display: none; }
+
+/* The bottom bar is gone on phones and in mobile mode. The top bar carries the nav. */
+@media (max-width: 780px) {
+  .side { display: none; }
+  .main { padding-bottom: 28px; }
+  .toast { bottom: 16px; }
+}
+html[data-mobile="on"] .side { display: none; }
+html[data-mobile="on"] .main { padding-bottom: 28px; }
+html[data-mobile="on"] .toast { bottom: 16px; }
+
+/* Landing: warm cream canvas, serif display type, soft Claude-style cards. */
+.landing {
+  font-family: var(--font-body);
+  background: var(--bg);
+}
+
+.landing::before {
+  background:
+    radial-gradient(900px 520px at 8% 4%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%),
+    radial-gradient(760px 460px at 96% 86%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 64%),
+    radial-gradient(620px 420px at 78% 10%, color-mix(in srgb, var(--text) 5%, transparent), transparent 70%);
+}
+
+.landing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1px);
+  background-size: 26px 26px;
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(ellipse at 30% 20%, #000 0%, transparent 62%);
+  mask-image: radial-gradient(ellipse at 30% 20%, #000 0%, transparent 62%);
+}
+
+.landing-top {
+  padding: 22px 0;
+  justify-content: space-between;
+}
+
+.landing-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.landing-top .btn {
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+}
+
+.landing-brand {
+  font-size: 38px;
+  line-height: 1;
+  color: var(--text);
+  text-decoration: none;
+  transition: color 0.25s var(--ease);
+}
+
+.landing-brand:hover {
+  color: var(--accent);
+}
+
+.landing-main {
+  gap: 104px;
+  padding: 28px 0 88px;
+}
+
+.landing-hero {
+  gap: 80px;
+  align-items: center;
+}
+
+.landing-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 7px 14px 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.landing-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--halo);
+}
+
+.landing-title {
+  margin: 0 0 26px;
+  font-family: "Cormorant Garamond", "Times New Roman", serif;
+  font-size: clamp(52px, 8.4vw, 118px);
+  font-weight: 500;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+}
+
+.landing-title-em {
+  display: block;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.landing-lead {
+  margin: 0 0 40px;
+  max-width: 500px;
+  color: var(--muted);
+  font-size: 19px;
+  line-height: 1.65;
+}
+
+.landing-cta {
+  gap: 12px;
+}
+
+.landing-cta .btn {
+  min-height: 50px;
+  padding: 0 28px;
+  border-radius: 999px;
+  font-size: 15.5px;
+}
+
+.landing-cta .btn.primary {
+  box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.landing-preview {
+  perspective: 1200px;
+}
+
+.landing-frame {
+  border-radius: 24px;
+  border-color: var(--border);
+  box-shadow: 0 30px 60px -32px color-mix(in srgb, var(--text) 45%, transparent), 0 2px 0 var(--border-strong);
+  transform: rotate(-2deg);
+}
+
+.landing-preview:hover .landing-frame {
+  transform: rotate(0deg) translateY(-6px);
+}
+
+.landing-frame-top {
+  padding: 13px 18px;
+  background: color-mix(in srgb, var(--surface-soft) 82%, transparent);
+}
+
+.landing-frame-url {
+  font-family: var(--font-hand);
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.landing-mini-link.on {
+  background: var(--halo);
+  color: var(--accent);
+}
+
+.landing-mini-img {
+  height: 180px;
+  border-radius: 16px;
+}
+
+.landing-features {
+  gap: 20px;
+  counter-reset: landing-feature;
+}
+
+.landing-feature {
+  position: relative;
+  padding: 34px 30px 30px;
+  border-radius: 26px;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  counter-increment: landing-feature;
+  transition: transform 0.32s var(--ease), border-color 0.32s var(--ease), background-color 0.32s var(--ease);
+}
+
+.landing-feature::after {
+  content: "0" counter(landing-feature);
+  position: absolute;
+  top: 26px;
+  right: 28px;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--border-strong);
+}
+
+.landing-feature:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.landing-feature-icon {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--halo);
+}
+
+.landing-feature:hover .landing-feature-icon {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.landing-feature-title {
+  margin: 0 0 8px;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.landing-feature-text {
+  max-width: 34ch;
+  font-size: 15.5px;
+}
+
+.landing-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 26px 0 34px;
+  text-align: center;
+}
+
+.landing-foot-mark {
+  font-size: 24px;
+  line-height: 1;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .landing-top { padding: 16px 0; }
+  .landing-brand { font-size: 32px; }
+  .landing-main { gap: 56px; padding: 12px 0 64px; }
+  .landing-eyebrow { margin-bottom: 18px; }
+  .landing-title { font-size: clamp(44px, 13vw, 64px); }
+  .landing-lead { font-size: 17px; margin-bottom: 32px; }
+  .landing-feature { padding: 28px 24px 24px; }
+  .landing-feature::after { top: 22px; right: 22px; font-size: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-brand,
+  .landing-frame,
+  .landing-feature {
+    transition: none !important;
+  }
+  .landing-feature:hover,
+  .landing-preview:hover .landing-frame {
+    transform: none !important;
+  }
 }
