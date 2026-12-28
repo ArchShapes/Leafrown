@@ -6324,32 +6324,34 @@ html[data-mobile="on"] .notify-pop {
   gap: 2px;
 }
 .settings-cat {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 0;
   border-radius: var(--radius);
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.3;
   text-align: left;
   cursor: pointer;
 }
+.settings-cat .icon { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.settings-cat-label { flex: 1 1 auto; }
 .settings-cat:hover { background: var(--hover); }
 .settings-cat.active { background: var(--active); }
 .settings-cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .settings-content .set-card:first-child { margin-top: 0; }
 @media (max-width: 780px) {
-  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .settings-cats { position: static; flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
-  .settings-cat { width: auto; white-space: nowrap; }
+  .settings-cats { position: static; flex-direction: column; gap: 2px; overflow: visible; padding-bottom: 0; }
+  .settings-cat { width: 100%; white-space: normal; }
 }
-html[data-mobile="on"] .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-html[data-mobile="on"] .settings-cats { position: static; flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
-html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
+html[data-mobile="on"] .settings-cats { position: static; flex-direction: column; gap: 2px; overflow: visible; padding-bottom: 0; }
+html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 
 /* Terminal: while a command runs, the status sits where the prompt was, on the left. */
 .terminal-form.busy .terminal-running {

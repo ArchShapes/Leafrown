@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.59";
+const APP_VERSION = "15.60";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -28,7 +28,7 @@ let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
 let editingDiscussion = null;
-let settingsCategory = "appearance"; // the chosen tab in Settings
+let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
 let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
@@ -198,6 +198,7 @@ const ICON_NAMES = {
   thumbsUp: "thumbs-up",
   chevronDown: "caret-down",
   chevronUp: "caret-up",
+  chevronRight: "caret-right",
   image: "image",
   search: "magnifying-glass",
   flag: "flag",
@@ -6410,34 +6411,51 @@ function settingsView() {
   }
 
   const tabs = [
-    { id: "appearance", label: "Appearance" },
-    { id: "notifications", label: "Notifications" },
-    { id: "controls", label: "Parental Controls" },
-    { id: "preferences", label: "Preferences" },
-    { id: "feedback", label: "Feedback" },
-    { id: "staff", label: "Staff" },
-    { id: "about", label: "About" },
+    { id: "appearance", label: "Appearance", icon: "monitor" },
+    { id: "notifications", label: "Notifications", icon: "bell" },
+    { id: "controls", label: "Parental Controls", icon: "shield" },
+    { id: "preferences", label: "Preferences", icon: "gear" },
+    { id: "feedback", label: "Feedback", icon: "mail" },
+    { id: "staff", label: "Staff", icon: "terminal" },
+    { id: "about", label: "About", icon: "info" },
   ].filter((tab) => sections[tab.id].length);
-  let active = tabs.some((tab) => tab.id === settingsCategory) ? settingsCategory : tabs[0].id;
-  settingsCategory = active;
+  const active = tabs.some((tab) => tab.id === settingsCategory) ? settingsCategory : "";
 
-  const cats = el("nav", { class: "settings-cats", "aria-label": "Settings categories" });
-  for (const tab of tabs) {
-    cats.append(
-      el("button", {
-        class: "settings-cat" + (tab.id === active ? " active" : ""),
-        type: "button",
-        text: tab.label,
-        "aria-current": tab.id === active ? "page" : null,
-        onclick: () => {
-          settingsCategory = tab.id;
-          render();
+  /* Category list: all categories with an icon. Click one to open it. */
+  if (!active) {
+    const list = el("nav", { class: "settings-cats", "aria-label": "Settings categories" });
+    for (const tab of tabs) {
+      list.append(
+        el("button", {
+          class: "settings-cat",
+          type: "button",
+          onclick: () => {
+            settingsCategory = tab.id;
+            render();
+          },
         },
-      })
-    );
+          icon(tab.icon),
+          el("span", { class: "settings-cat-label", text: tab.label }),
+          icon("chevronRight")
+        )
+      );
+    }
+    wrap.append(list);
+    return wrap;
   }
+
+  /* Detail view: a Back button, then the category's cards. */
+  const back = el("a", {
+    class: "link-btn settings-back",
+    href: "#",
+    onclick: (event) => {
+      event.preventDefault();
+      settingsCategory = "";
+      render();
+    },
+  }, icon("arrowLeft"), " Back");
   const content = el("div", { class: "settings-content" }, ...(sections[active] || []));
-  wrap.append(el("div", { class: "settings-layout" }, cats, content));
+  wrap.append(back, content);
   return wrap;
 }
 
