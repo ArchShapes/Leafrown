@@ -20,7 +20,7 @@
 
 :root {
   color-scheme: light;
-  --bg: #faf9f5;
+  --bg: #ffffff;
   --surface: #ffffff;
   --surface-soft: #fdfcf9;
   --border: #ece8df;
@@ -36,7 +36,7 @@
   --hover: #f2efe7;
   --active: #f0ece3;
   --image-bg: #f0ece3;
-  --nav-bg: rgba(250, 249, 245, 0.95);
+  --nav-bg: rgba(255, 255, 255, 0.95);
   --toast-bg: #2c2a26;
   --toast-text: #faf9f5;
   --gray-btn: #d9d5cd;
@@ -67,7 +67,7 @@ html[data-font="lexend"] { --font-body: "Lexend", ui-sans-serif, system-ui, -app
 html[data-theme="dark"] {
   color-scheme: dark;
   /* Neutral grays, so the dark background has no warm color tint. */
-  --bg: #1b1b1b;
+  --bg: #454545;
   --surface: #232323;
   --surface-soft: #272727;
   --border: #303030;
@@ -83,7 +83,7 @@ html[data-theme="dark"] {
   --hover: #2d2d2d;
   --active: #333333;
   --image-bg: #2d2d2d;
-  --nav-bg: rgba(27, 27, 27, 0.94);
+  --nav-bg: rgba(69, 69, 69, 0.94);
   --toast-bg: #ececec;
   --toast-text: #1b1b1b;
   --gray-btn: #474747;
