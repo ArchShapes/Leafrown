@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.54";
+const APP_VERSION = "15.55";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -217,6 +217,7 @@ const ICON_NAMES = {
   layout: "squares-four",
   terminal: "terminal-window",
   filter: "funnel-simple",
+  menu: "list",
 };
 
 function icon(name) {
@@ -7222,6 +7223,22 @@ function toggleUserMenu() {
   render();
 }
 
+/* The mobile navigation drawer. It opens over the page from the left. */
+function toggleMobileNav(open) {
+  const side = document.getElementById("side-nav");
+  const scrim = document.querySelector(".side-scrim");
+  const button = document.querySelector(".topbar-menu");
+  if (!side) return;
+  const next = open === undefined ? !side.classList.contains("open") : !!open;
+  side.classList.toggle("open", next);
+  if (scrim) scrim.classList.toggle("open", next);
+  document.documentElement.classList.toggle("nav-open", next);
+  if (button) {
+    button.setAttribute("aria-expanded", next ? "true" : "false");
+    button.setAttribute("aria-label", next ? "Close menu" : "Open menu");
+  }
+}
+
 function topbar(user) {
   const menuItems = [
     { href: "#/u/" + encodeURIComponent(user.username), label: "Profile", name: "user" },
@@ -7233,7 +7250,23 @@ function topbar(user) {
   return el(
     "header",
     { class: "topbar" },
-    el("a", { class: "topbar-brand", href: "#/", text: "Leafrown" }),
+    el(
+      "div",
+      { class: "topbar-left" },
+      el(
+        "button",
+        {
+          class: "topbar-menu",
+          type: "button",
+          "aria-label": "Open menu",
+          "aria-controls": "side-nav",
+          "aria-expanded": "false",
+          onclick: () => toggleMobileNav(),
+        },
+        icon("menu")
+      ),
+      el("a", { class: "topbar-brand", href: "#/", text: "Leafrown" })
+    ),
     el(
       "div",
       { class: "topbar-right" },
@@ -7376,6 +7409,7 @@ function sidebar(user) {
           "aria-label": item.label,
           title: item.label,
           "aria-current": item.active ? "page" : null,
+          onclick: () => toggleMobileNav(false),
         },
         icon(item.name),
         el("span", { text: item.label }),
@@ -7385,7 +7419,13 @@ function sidebar(user) {
   }
   return el(
     "aside",
-    { class: "side" + (user.staff ? " side-staff" : "") },
+    { class: "side" + (user.staff ? " side-staff" : ""), id: "side-nav" },
+    el("button", {
+      class: "link-btn icon-only side-close",
+      type: "button",
+      "aria-label": "Close menu",
+      onclick: () => toggleMobileNav(false),
+    }, icon("x")),
     el("a", { class: "brand", href: "#/", text: "Leafrown" }),
     nav
   );
@@ -7652,7 +7692,14 @@ function render() {
   const enter = key !== lastRouteKey && !isCreate && !wasCreate;
   lastRouteKey = key;
   const mainNode = el("main", { class: "main" + (enter ? " enter" : "") }, viewFor(user));
-  app.append(el("div", { class: "shell" }, topbar(user), sidebar(user), mainNode));
+  app.append(
+    el("div", { class: "shell" },
+      topbar(user),
+      el("div", { class: "side-scrim", "aria-hidden": "true", onclick: () => toggleMobileNav(false) }),
+      sidebar(user),
+      mainNode
+    )
+  );
   if (current.name === "notifications") markAlertsSeen();
   maybeTermsPrompt();
   /* The DM pages load their own chats. Do not re-render here after that load:
@@ -7664,6 +7711,7 @@ document.addEventListener("paste", pasteImage);
 
 window.addEventListener("hashchange", () => {
   userMenuOpen = false;
+  toggleMobileNav(false);
   const next = route();
   if (next.name === "create" && route(lastRouteHash).name !== "create") createBackHash = lastRouteHash || "#/";
   lastRouteHash = location.hash || "#/";
@@ -7781,6 +7829,10 @@ async function boot() {
     pollNotifications();
   }, 15030);
 }
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") toggleMobileNav(false);
+});
 
 document.addEventListener("click", (event) => {
   if (!userMenuOpen) return;

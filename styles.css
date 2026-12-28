@@ -7038,3 +7038,277 @@ html[data-mobile="on"] .toast { bottom: 16px; }
     transform: none !important;
   }
 }
+
+/* ---------- v15.55: mobile remake ----------
+   A slide-in menu drawer holds the full nav. The + Create is a full button
+   with small corners. The Create popup is a bottom sheet with square
+   bottom corners. */
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The menu button shows on mobile only. */
+.topbar-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.topbar-menu:hover { background: var(--hover); }
+.topbar-menu:active { transform: scale(0.96); }
+.topbar-menu .icon { width: 22px; height: 22px; }
+
+/* The close button inside the drawer is for mobile only. */
+.side-close {
+  display: none;
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+}
+
+.side-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(24, 22, 20, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease);
+}
+
+.side-scrim.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 780px) {
+  .topbar-menu { display: inline-flex; }
+  .topbar-create {
+    width: auto;
+    height: 34px;
+    min-height: 0;
+    padding: 0 12px;
+    margin-top: 0;
+    gap: 6px;
+    border-radius: 5px;
+  }
+  .topbar-create-label { display: inline; }
+
+  html.nav-open { overflow: hidden; }
+  .side-scrim { display: block; }
+
+  .side {
+    position: fixed;
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 20px;
+    width: min(300px, 84vw);
+    height: 100dvh;
+    padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0 18px 18px 0;
+    background: var(--bg);
+    box-shadow: 0 18px 50px rgba(20, 16, 10, 0.22);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.26s var(--ease), visibility 0s linear 0.26s;
+  }
+  .side.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.26s var(--ease), visibility 0s linear 0s;
+  }
+  .side .side-close { display: inline-flex; }
+  .side .brand {
+    display: block;
+    padding: 4px 10px;
+    font-size: 34px;
+  }
+  .side .nav {
+    flex: none;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    width: auto;
+    margin: 0;
+  }
+  .side .navlink {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    order: initial;
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: var(--radius);
+    font-size: 15px;
+    white-space: normal;
+  }
+  .side .navlink .icon {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+  }
+  .side .navlink.active { background: var(--active); }
+  .side .navlink.active .icon {
+    border-radius: 0;
+    background: none;
+  }
+  .side .navlink .nav-badge { display: inline-flex; margin-left: auto; }
+  .side .nav .navlink > span:not(.nav-badge) { display: inline; }
+  .side .navlink.nav-people,
+  .side .navlink.nav-global,
+  .side .navlink.nav-discussions { display: flex; }
+
+  /* The Create popup sits on the bottom edge, with square bottom corners. */
+  .modal-back.create-modal-back {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .modal.create-modal {
+    max-width: none;
+    border-radius: 22px 22px 0 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .topbar-brand { font-size: 24px; }
+  .topbar-create { padding: 0 10px; }
+}
+
+html[data-mobile="on"] .topbar-menu { display: inline-flex; }
+html[data-mobile="on"] .topbar-create {
+  width: auto;
+  height: 34px;
+  min-height: 0;
+  padding: 0 12px;
+  margin-top: 0;
+  gap: 6px;
+  border-radius: 5px;
+}
+html[data-mobile="on"] .topbar-create-label { display: inline; }
+
+html[data-mobile="on"].nav-open { overflow: hidden; }
+html[data-mobile="on"] .side-scrim { display: block; }
+
+html[data-mobile="on"] .side {
+  position: fixed;
+  top: 0;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 20px;
+  width: min(300px, 84vw);
+  height: 100dvh;
+  padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0 18px 18px 0;
+  background: var(--bg);
+  box-shadow: 0 18px 50px rgba(20, 16, 10, 0.22);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-105%);
+  visibility: hidden;
+  transition: transform 0.26s var(--ease), visibility 0s linear 0.26s;
+}
+html[data-mobile="on"] .side.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.26s var(--ease), visibility 0s linear 0s;
+}
+html[data-mobile="on"] .side .side-close { display: inline-flex; }
+html[data-mobile="on"] .side .brand {
+  display: block;
+  padding: 4px 10px;
+  font-size: 34px;
+}
+html[data-mobile="on"] .side .nav {
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+  margin: 0;
+}
+html[data-mobile="on"] .side .navlink {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  order: initial;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  font-size: 15px;
+  white-space: normal;
+}
+html[data-mobile="on"] .side .navlink .icon {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+html[data-mobile="on"] .side .navlink.active { background: var(--active); }
+html[data-mobile="on"] .side .navlink.active .icon {
+  border-radius: 0;
+  background: none;
+}
+html[data-mobile="on"] .side .navlink .nav-badge {
+  display: inline-flex;
+  margin-left: auto;
+}
+html[data-mobile="on"] .side .nav .navlink > span:not(.nav-badge) { display: inline; }
+html[data-mobile="on"] .side .navlink.nav-people,
+html[data-mobile="on"] .side .navlink.nav-global,
+html[data-mobile="on"] .side .navlink.nav-discussions { display: flex; }
+
+html[data-mobile="on"] .modal-back.create-modal-back {
+  place-items: end stretch;
+  padding: 0;
+}
+html[data-mobile="on"] .modal.create-modal {
+  max-width: none;
+  border-radius: 22px 22px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side,
+  .side.open,
+  .side-scrim {
+    transition: none !important;
+  }
+}
