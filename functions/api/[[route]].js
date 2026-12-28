@@ -3450,8 +3450,6 @@ async function runTerminal(request, env, user) {
   if (command === "help") {
     const lines = [
       "Staff commands:",
-      "  banip <username>         Ban the last IP of an account",
-      "  unbanip <username|ip>    Remove an IP ban",
       "  ban <username>           Ban an account",
       "  unban <username>         Unban an account",
       "  banlist                  List banned accounts",
@@ -3462,6 +3460,8 @@ async function runTerminal(request, env, user) {
     if (admin) {
       lines.push(
         "Admin commands:",
+        "  banip <username>         Ban the last IP of an account",
+        "  unbanip <username|ip>    Remove an IP ban",
         "  iplist                   List accounts with their last IP",
         "  staff give <username>    Give staff to an account",
         "  staff remove <username>  Remove staff from an account",
@@ -3491,6 +3491,7 @@ async function runTerminal(request, env, user) {
   }
 
   if (command === "banip") {
+    if (!admin) return fail("Only @archshapes can use banip.", 403);
     if (!arg) return fail("Type a username: banip <username>.");
     const target = await terminalAccount(env, arg);
     if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
@@ -3502,7 +3503,7 @@ async function runTerminal(request, env, user) {
     ).bind(target.lastIp, Date.now()).run();
     await addStaffLog(env, user, "ip.ban", "hashed");
     return json({
-      lines: [admin ? "Banned IP " + target.lastIp + " (@" + target.username + ")." : "Banned the IP for @" + target.username + "."],
+      lines: ["Banned IP " + target.lastIp + " (@" + target.username + ")."],
     });
   }
 
@@ -3517,10 +3518,9 @@ async function runTerminal(request, env, user) {
   }
 
   if (command === "unbanip") {
+    if (!admin) return fail("Only @archshapes can use unbanip.", 403);
     if (!arg) return fail("Type a username or IP: unbanip <username or IP>.");
-    /* A raw IP is only allowed for @archshapes. Others use the username. */
     const rawIp = /^[0-9a-fA-F:.]+$/.test(arg) && /[:.]/.test(arg);
-    if (rawIp && !admin) return fail("Only @archshapes can use IP addresses.", 403);
     const target = rawIp ? null : await terminalAccount(env, arg);
     if (!rawIp && !target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
     const ip = rawIp ? arg : target.lastIp;
@@ -3528,12 +3528,12 @@ async function runTerminal(request, env, user) {
     const lookupIp = rawIp ? await sha256ForIp(arg) : ip;
     const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(lookupIp).first();
     if (!row) {
-      return json({ lines: [admin ? "IP " + (rawIp ? arg : "(hashed)") + " is not banned." : "The IP for @" + target.username + " is not banned."] });
+      return json({ lines: ["IP " + (rawIp ? arg : "(hashed)") + " is not banned."] });
     }
     await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(lookupIp).run();
     await addStaffLog(env, user, "ip.unban", "hashed");
     return json({
-      lines: [admin ? "Unbanned IP " + ip + (target ? " (@" + target.username + ")" : "") + "." : "Unbanned the IP for @" + target.username + "."],
+      lines: ["Unbanned IP " + ip + (target ? " (@" + target.username + ")" : "") + "."],
     });
   }
 
@@ -3578,7 +3578,7 @@ async function runTerminal(request, env, user) {
 
   /* Admin-only commands. The check sits here and again inside each branch. */
   if (!admin) {
-    if (["iplist", "staff", "verified", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
+    if (["banip", "unbanip", "iplist", "staff", "verified", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
     return fail("Command not found: " + command + ". Type help for commands.");
   }
 

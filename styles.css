@@ -6351,10 +6351,10 @@ html[data-mobile="on"] .settings-layout { grid-template-columns: minmax(0, 1fr);
 html[data-mobile="on"] .settings-cats { position: static; flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
 html[data-mobile="on"] .settings-cat { width: auto; white-space: nowrap; }
 
-/* Terminal: the running status sits 10px from the right edge. */
+/* Terminal: while a command runs, the status sits where the prompt was, on the left. */
 .terminal-form.busy .terminal-running {
-  margin-left: auto;
-  margin-right: -10px;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* ---------- v1539: sidebar badge nudge, terminal caret nudge ---------- */
