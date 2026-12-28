@@ -6353,6 +6353,28 @@ html[data-mobile="on"] .notify-pop {
 html[data-mobile="on"] .settings-cats { position: static; flex-direction: column; gap: 2px; overflow: visible; padding-bottom: 0; }
 html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 
+/* Settings detail view: keep the Back button clear of the cards. */
+.settings-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-back { align-self: flex-start; }
+
+/* Fade in when switching between the category list and a category. */
+.settings-cats,
+.settings-detail {
+  animation: settings-fade-in 0.18s var(--ease) both;
+}
+@keyframes settings-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-cats,
+  .settings-detail { animation: none; }
+}
+
 /* Terminal: while a command runs, the status sits where the prompt was, on the left. */
 .terminal-form.busy .terminal-running {
   margin-left: 0;
