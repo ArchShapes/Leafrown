@@ -7305,6 +7305,19 @@ html[data-mobile="on"] .modal.create-modal {
   border-radius: 22px 22px 0 0;
 }
 
+/* On phones the Create sheet scrolls its own body. Cancel and Post stay under
+   the card and scroll with it, instead of sticking to the bottom of the screen. */
+@media (max-width: 640px) {
+  .create-modal .create-form .create-foot {
+    position: static;
+    z-index: auto;
+  }
+}
+html[data-mobile="on"] .create-modal .create-form .create-foot {
+  position: static;
+  z-index: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .side,
   .side.open,
