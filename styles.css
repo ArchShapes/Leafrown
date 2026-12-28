@@ -7495,6 +7495,7 @@ html[data-mobile="on"] .create-modal .create-form .create-foot {
     gap: 40px;
   }
   .landing-preview {
+    display: block;
     order: 0;
     max-width: none;
   }
