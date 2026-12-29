@@ -7828,15 +7828,6 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   color: var(--accent-ink) !important;
 }
 
-/* ---------- v15.73: the terminal pixel spinner always runs on PC ---------- */
-
-/* Use a font that has Braille dots on Windows, Mac and Linux, so every frame
-   of the spinner draws the same way. The script keeps it moving even when
-   the system has animations turned off. */
-.terminal-spin {
-  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", "Brass Mono", ui-monospace, monospace;
-}
-
 /* ---------- v15.75: landing page (lp-) ---------- */
 .lp { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px) 56px; font-family: var(--font-body); }
 .lp-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 20px 0; }
@@ -7860,4 +7851,28 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 @media (max-width: 780px) {
   .lp-hero { grid-template-columns: minmax(0, 1fr); gap: 44px; padding: 16px 0 56px; }
   .lp-points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}
+
+/* ---------- v15.76: terminal spinner is drawn, not a font glyph ---------- */
+
+/* A small ring that turns on its own. It uses no font, so it looks the same
+   on every PC. Reduced motion only makes it turn slower, it never stops. */
+.terminal-form.busy .terminal-running { align-items: center; gap: 7px; }
+.terminal-spin {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-radius: 50%;
+  animation: terminal-spin-turn 0.8s linear infinite;
+}
+@keyframes terminal-spin-turn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-spin { animation-duration: 1.8s; }
 }

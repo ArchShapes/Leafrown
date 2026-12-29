@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.75";
+const APP_VERSION = "15.76";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6416,14 +6416,12 @@ function terminalView(user) {
   const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
   const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
   const field = el("span", { class: "terminal-field" }, mirror, caret, input);
-  /* While a command runs, a small spinner and a status label show in place
-     of the prompt: "Finding user...", "Loading banned accounts...", and so on. */
-  const spinFrames = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
-  const calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  /* While a command runs, a drawn spinner and a status label show in place
+     of the prompt: "Finding user...", "Loading banned accounts...", and so on.
+     The spinner is a CSS ring, so it does not depend on any font. */
   const spin = el("span", { class: "terminal-spin", "aria-hidden": "true" });
   const runningText = el("span", { class: "terminal-running-text" });
   const running = el("span", { class: "terminal-running", role: "status" }, spin, runningText);
-  let spinTimer = 0;
 
   const loadingLabel = (raw) => {
     const parts = raw.split(/\s+/);
@@ -6444,23 +6442,12 @@ function terminalView(user) {
     return "Running " + (command || "command");
   };
 
-  /* The pixel spinner always moves, also on PCs with system animations turned
-     off. Reduced motion only makes the steps slower. */
+  /* The spinner is a CSS animation, so it moves on every PC. */
   const startLoading = (raw) => {
     runningText.textContent = loadingLabel(raw) + "\u2026";
-    spin.textContent = spinFrames[0];
-    clearInterval(spinTimer);
-    let frame = 0;
-    spinTimer = setInterval(() => {
-      frame = (frame + 1) % spinFrames.length;
-      spin.textContent = spinFrames[frame];
-    }, calm ? 260 : 80);
   };
 
   const stopLoading = () => {
-    clearInterval(spinTimer);
-    spinTimer = 0;
-    spin.textContent = "";
     runningText.textContent = "";
   };
 
