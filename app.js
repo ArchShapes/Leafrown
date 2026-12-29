@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.73";
+const APP_VERSION = "15.75";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1629,7 +1629,6 @@ function captchaGateView() {
 /* The landing page shows to logged-out people who are new here.
    It is always open at /landing and #/landing. */
 const LANDING_KEY = "leafrown-landing-seen";
-let landingLoaderDone = false;
 
 function landingSeen() {
   try {
@@ -1661,127 +1660,70 @@ function landingView(user) {
     go("#/");
     render();
   };
-  const miniLink = (name, label, on) =>
-    el(
-      "span",
-      { class: "landing-mini-link" + (on ? " on" : "") },
-      icon(name),
-      el("span", { text: label })
-    );
-  const loader = landingLoaderDone
-    ? null
-    : el(
-        "div",
-        { class: "landing-loader", role: "status", "aria-label": "Loading Leafrown" },
-        el("span", { class: "spinner boot-spinner", "aria-hidden": "true" })
-      );
-  const page = el(
+  const button = (text, onclick, cls) => el("button", { class: cls, type: "button", text, onclick });
+  const themeSwitch = el("div", { class: "lp-theme", role: "group", "aria-label": "Theme" });
+  const modes = ["light", "dark"].map((mode) => {
+    const b = button(mode === "light" ? "Light" : "Dark", () => {
+      setThemePref(mode);
+      mark();
+    });
+    b.dataset.mode = mode;
+    return b;
+  });
+  const mark = () => {
+    const pref = themePref();
+    const now = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
+    modes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === now)));
+  };
+  mark();
+  themeSwitch.append(...modes);
+  const photo = (file, cls, alt) =>
+    el("img", { class: cls, src: "/sample-posts/" + file + ".jpg?v=1333", alt });
+  const point = (title, text) => el("div", {}, el("h2", { text: title }), el("p", { text }));
+  return el(
     "div",
-    { class: "landing" },
+    { class: "lp" },
     el(
       "header",
-      { class: "landing-top" },
-      el("a", { class: "landing-brand", href: "#/", text: "Leafrown" }),
-      el(
-        "div",
-        { class: "landing-top-actions" },
-        signedIn
-          ? el("button", { class: "btn", type: "button", text: "Open Leafrown", onclick: openApp })
-          : el("button", { class: "link-btn landing-signin", type: "button", text: "Sign in", onclick: () => startAuth("in") })
-      )
+      { class: "lp-top" },
+      themeSwitch,
+      signedIn ? null : button("Sign in", () => startAuth("in"), "link-btn lp-signin")
     ),
     el(
       "main",
-      { class: "landing-main" },
+      {},
       el(
         "section",
-        { class: "landing-hero" },
+        { class: "lp-hero" },
         el(
           "div",
-          { class: "landing-copy" },
-          el("h1", { class: "landing-title" }, "Small posts,", el("em", { class: "landing-title-em", text: "kept close." })),
-          el("p", { class: "landing-lead", text: "For the people you know, and the things you want to remember." }),
-          el(
-            "div",
-            { class: "landing-cta" },
-            signedIn
-              ? el("button", { class: "btn primary", type: "button", text: "Open Leafrown", onclick: openApp })
-              : [
-                  el("button", { class: "btn primary", type: "button", text: "Create account", onclick: () => startAuth("up") }),
-                  el("button", { class: "btn", type: "button", text: "Sign in", onclick: () => startAuth("in") }),
-                ]
-          )
+          {},
+          el("h1", {}, "Small posts, kept close."),
+          el("p", { class: "lp-lead", text: "Share a photo or a few words, and choose who gets to see them." }),
+          signedIn
+            ? button("Open Leafrown", openApp, "btn primary lp-go")
+            : [
+                button("Create account", () => startAuth("up"), "btn primary lp-go"),
+                el("p", { class: "lp-note", text: "Just a username and password. No email needed." }),
+              ]
         ),
         el(
           "div",
-          { class: "landing-preview", "aria-hidden": "true" },
-          el(
-            "div",
-            { class: "landing-frame" },
-            el(
-              "div",
-              { class: "landing-frame-top" },
-              el("span", { class: "landing-frame-dots" }, el("i"), el("i"), el("i")),
-              el("span", { class: "landing-frame-url", text: "Leafrown" })
-            ),
-            el(
-              "div",
-              { class: "landing-frame-body" },
-              el(
-                "div",
-                { class: "landing-mini-nav" },
-                miniLink("home", "Home", true),
-                miniLink("globe", "Global", false),
-                miniLink("hash", "Discussions", false),
-                miniLink("users", "People", false)
-              ),
-              el(
-                "div",
-                { class: "landing-mini-feed" },
-                el(
-                  "article",
-                  { class: "landing-mini-post" },
-                  el(
-                    "div",
-                    { class: "landing-mini-head" },
-                    el("span", { class: "landing-mini-avatar", text: "M" }),
-                    el("div", { class: "landing-mini-who" }, el("strong", { text: "Maya" }), el("small", { text: "@maya" }))
-                  ),
-                  el("p", { class: "landing-mini-caption", text: "Found this little one on the walk home." }),
-                  el("img", { class: "landing-mini-img", src: "/sample-posts/moss.jpg?v=1333", alt: "", loading: "lazy" }),
-                  el(
-                    "div",
-                    { class: "landing-mini-actions" },
-                    el("span", {}, icon("heart"), "12"),
-                    el("span", {}, icon("comment"), "3"),
-                    el("span", { class: "sp" }, icon("share"))
-                  )
-                )
-              )
-            )
-          )
+          { class: "lp-art" },
+          photo("juniper", "lp-main-photo", "A potted fern on a sunny windowsill"),
+          photo("moss", "lp-inset", "A seedling in morning light"),
+          el("p", { class: "lp-card" }, el("strong", { text: "new fronds!" }), el("span", { text: "Shared with friends" }))
         )
+      ),
+      el(
+        "section",
+        { class: "lp-points", "aria-label": "What you can do" },
+        point("Pick your audience", "Keep a post to your followers or your friends when it isn\u2019t for everyone."),
+        point("Set the tone", "Decide whether a post takes comments or GIFs."),
+        point("Join a discussion", "Talk things over with others, away from your own posts.")
       )
-    ),
-    el(
-      "footer",
-      { class: "landing-foot" },
-      el("span", { class: "landing-foot-mark", text: "Leafrown" }),
-      " — small posts, kept close."
-    ),
-    loader
+    )
   );
-  if (loader) {
-    landingLoaderDone = true;
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        if (!loader.isConnected) return;
-        loader.classList.add("out");
-        setTimeout(() => loader.remove(), 220);
-      }, 140);
-    });
-  }
-  return page;
 }
 
 function authView() {
