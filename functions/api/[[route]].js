@@ -1401,7 +1401,7 @@ const DEFAULT_SETTINGS = {
   dmNonFriends: 1,
   privateFollowers: 0,
   privateFollowing: 0,
-  font: "plus",
+  font: "inter",
 };
 
 async function settingsFor(env, userId) {
@@ -1650,7 +1650,7 @@ async function buildState(env, user) {
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
-      font: ["plus", "geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(settings.font) ? settings.font : "plus",
+      font: ["inter", "geist", "lexend"].includes(settings.font) ? settings.font : "inter",
     },
   };
 }
@@ -3385,11 +3385,11 @@ async function updateSettings(request, env, user) {
     dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
     privateFollowers: body.privateFollowers === undefined ? !!current.privateFollowers : !!body.privateFollowers,
     privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
-    font: ["plus", "geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(body.font)
+    font: ["inter", "geist", "lexend"].includes(body.font)
       ? body.font
-       : ["plus", "geist", "lexend", "dmsans", "dmmono", "brassmono"].includes(current.font)
+       : ["inter", "geist", "lexend"].includes(current.font)
          ? current.font
-        : "geist",
+        : "inter",
   };
 
   if (next.hideFilteredWords) next.filterWords = true;
@@ -3761,7 +3761,7 @@ export async function onRequest(context) {
           feedback: [],
           reports: [],
           ipBans: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "plus" },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "inter" },
         });
       }
       const limited = await rateLimitProblem(request, env, user.id);

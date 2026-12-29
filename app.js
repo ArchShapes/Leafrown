@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.78";
+const APP_VERSION = "15.79";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -20,7 +20,7 @@ const EMPTY_DATA = {
   feedback: [],
   reports: [],
   ipBans: [],
-      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "plus" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "inter" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -1312,11 +1312,11 @@ window.addEventListener("orientationchange", applyMobileUi);
 
 /* ---------- font ---------- */
 
-/* Plus Jakarta Sans is the default. Users can choose Geist Sans or Lexend instead. */
+/* Inter is the default. Users can choose Geist Sans or Lexend instead. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["plus", "geist", "lexend"];
-const FONT_NAMES = { plus: "Plus Jakarta Sans", geist: "Geist Sans", lexend: "Lexend" };
-const FONT_CSS = { plus: '"Plus Jakarta Sans"', geist: '"Geist"', lexend: '"Lexend"' };
+const FONT_PREFS = ["inter", "geist", "lexend"];
+const FONT_NAMES = { inter: "Inter", geist: "Geist Sans", lexend: "Lexend" };
+const FONT_CSS = { inter: '"Inter"', geist: '"Geist"', lexend: '"Lexend"' };
 
 function fontPref() {
   const fromServer = data.settings && data.settings.font ? data.settings.font : null;
@@ -1327,11 +1327,13 @@ function fontPref() {
   } catch (err) {
     saved = null;
   }
-  return FONT_PREFS.includes(saved) ? saved : "plus";
+  /* People who chose Plus Jakarta Sans keep it. The default is Inter now. */
+  const legacy = saved === "plus" ? "inter" : saved;
+  return FONT_PREFS.includes(legacy) ? legacy : "inter";
 }
 
 function applyFont(pref) {
-  const next = FONT_PREFS.includes(pref) ? pref : "plus";
+  const next = FONT_PREFS.includes(pref) ? pref : "inter";
   document.documentElement.dataset.font = next;
   return next;
 }
@@ -5967,7 +5969,7 @@ function settingsView() {
           },
         }),
         el("span", { class: "set-opt-text" },
-          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "plus" ? " (Default)" : "") })
+          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "inter" ? " (Default)" : "") })
         )
       )
     );
