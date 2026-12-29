@@ -7697,3 +7697,72 @@ html[data-mobile="on"] .side .navlink.active {
 .main .set-card .set-opt.on .set-opt-icon {
   color: var(--text);
 }
+
+/* ---------- v15.67: settings options are quiet rows with a visible check ---------- */
+
+/* Back to list rows: icon on the left, text, then the radio or check on the
+   right. The row fill alone is not the only sign of what is chosen. */
+.main .set-card .set-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.main .set-card .set-opt {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.main .set-card .set-opt:hover {
+  background: var(--hover);
+}
+
+.main .set-card .set-opt.on {
+  background: var(--active);
+  box-shadow: none;
+}
+
+.main .set-opt .set-opt-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* Show the native radio mark again. */
+.main .set-card .set-opt > input[type="radio"] {
+  position: static;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  opacity: 1;
+  pointer-events: auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Show the drawn checkbox again. The real input stays hidden. */
+.main .set-card .set-opt > .check-box {
+  position: static;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 0 0 auto;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.main .set-card .set-opt > .btn {
+  margin-left: auto;
+}
