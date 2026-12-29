@@ -1358,7 +1358,7 @@ textarea.field {
 [data-theme="dark"] .btn.danger:focus-visible {
   background: var(--accent) !important;
   border-color: var(--accent) !important;
-  color: #000 !important;
+  color: var(--accent-ink) !important;
   filter: none;
   transform: translateY(-1px);
 }
