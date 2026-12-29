@@ -55,6 +55,7 @@
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-hand: "Caveat", "Segoe Script", "Bradley Hand", cursive;
   --input-shadow: none;
+  --preview-shadow: rgba(0, 0, 0, 0.2);
 }
 
 html[data-font="plus"] { --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -93,6 +94,7 @@ html[data-theme="dark"] {
   --shadow: none;
   --shadow-hover: none;
   --input-shadow: none;
+  --preview-shadow: rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -7653,4 +7655,45 @@ html[data-mobile="on"] .main {
   .landing-title {
     font-size: clamp(42px, 12vw, 64px);
   }
+}
+
+/* ---------- v15.66: dark card shadow, chosen font on headers, filled selection ----------
+   The preview shadow is black in both themes, so dark mode has no white glow.
+   Page titles use the body font the user picks in Settings. Selected nav rows
+   and settings tiles get a filled background, same as the landing preview. */
+
+.landing-frame {
+  box-shadow:
+    0 32px 64px -32px var(--preview-shadow),
+    0 4px 14px -6px var(--preview-shadow);
+}
+
+.page-head h1,
+.landing-frame-url {
+  font-family: var(--font-body);
+}
+.landing-frame-url {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.side .navlink.active,
+html[data-mobile="on"] .side .navlink.active {
+  background: var(--active);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.main .set-card .set-opt,
+.main .set-card .set-opt:hover {
+  border-color: transparent;
+}
+.main .set-card .set-opt.on {
+  border-color: transparent;
+  background: var(--active);
+  box-shadow: none;
+}
+.main .set-card .set-opt.on .set-opt-icon {
+  color: var(--text);
 }
