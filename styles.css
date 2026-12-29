@@ -35,6 +35,7 @@
   --danger: #b3261e;
   --hover: #f2efe7;
   --active: #f0ece3;
+  --selected: #f0ece3;
   --image-bg: #f0ece3;
   --nav-bg: rgba(255, 255, 255, 0.95);
   --toast-bg: #2c2a26;
@@ -83,6 +84,7 @@ html[data-theme="dark"] {
   --danger: #f0938a;
   --hover: #2d2d2d;
   --active: #333333;
+  --selected: #3d3d3d;
   --image-bg: #2d2d2d;
   --nav-bg: rgba(18, 18, 18, 0.94);
   --toast-bg: #ececec;
@@ -7765,4 +7767,41 @@ html[data-mobile="on"] .side .navlink.active {
 
 .main .set-card .set-opt > .btn {
   margin-left: auto;
+}
+
+
+/* ---------- v15.68: settings row polish, Create button and dark selection ---------- */
+
+/* Chosen rows keep the check inside the fill, with room at the corners. */
+.main .set-card .set-opt {
+  padding: 12px 14px;
+  min-height: 48px;
+}
+
+/* Light mode keeps the quiet fill; dark mode uses a clearly lighter fill. */
+.main .set-card .set-opt.on,
+html[data-theme="dark"] .main .set-card .set-opt.on {
+  background: var(--selected);
+}
+
+/* Settings cards get 5px less corner: 20px -> 15px. */
+.main .set-card,
+html[data-mobile="on"] .main .set-card {
+  border-radius: 15px;
+}
+
+/* + Create sits 0.2px lower and has 12px corners. */
+.topbar-create {
+  margin-top: -3.9px;
+  border-radius: 12px;
+}
+@media (max-width: 780px) {
+  .topbar-create {
+    margin-top: 0.2px;
+    border-radius: 12px;
+  }
+}
+html[data-mobile="on"] .topbar-create {
+  margin-top: 0.2px;
+  border-radius: 12px;
 }
