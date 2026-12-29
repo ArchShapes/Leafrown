@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.67";
+const APP_VERSION = "15.68";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3198,11 +3198,11 @@ function openCommentsModal(postId) {
       list.append(
         el("div", { class: "pinned-section" },
           el("div", { class: "pinned-label" }, icon("pin"), el("span", { text: "Pinned" })),
-          sort === "new" ? commentItem(pinned, post) : commentThread(post, pinned, all))
+          commentThread(post, pinned, all))
       );
     }
     if (top.length) {
-      for (const comment of top) list.append(sort === "new" ? commentItem(comment, post) : commentThread(post, comment, all));
+      for (const comment of top) list.append(commentThread(post, comment, all));
     } else if (!pinned) {
       list.append(el("div", { class: "comments-empty", text: "No comments yet. Be the first." }));
     }
