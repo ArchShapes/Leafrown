@@ -7874,5 +7874,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .terminal-spin { animation-duration: 1.8s; }
+  /* The global reduced-motion rule stops every animation with !important.
+     The spinner must still show that a command runs, so it turns slowly. */
+  .terminal-spin { animation-duration: 1.8s !important; animation-iteration-count: infinite !important; }
 }
