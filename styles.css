@@ -7827,3 +7827,12 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   border-color: var(--accent) !important;
   color: var(--accent-ink) !important;
 }
+
+/* ---------- v15.73: the terminal pixel spinner always runs on PC ---------- */
+
+/* Use a font that has Braille dots on Windows, Mac and Linux, so every frame
+   of the spinner draws the same way. The script keeps it moving even when
+   the system has animations turned off. */
+.terminal-spin {
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", "Brass Mono", ui-monospace, monospace;
+}

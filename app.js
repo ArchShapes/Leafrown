@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.72";
+const APP_VERSION = "15.73";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6502,16 +6502,17 @@ function terminalView(user) {
     return "Running " + (command || "command");
   };
 
+  /* The pixel spinner always moves, also on PCs with system animations turned
+     off. Reduced motion only makes the steps slower. */
   const startLoading = (raw) => {
     runningText.textContent = loadingLabel(raw) + "\u2026";
-    spin.textContent = calm ? "" : spinFrames[0];
+    spin.textContent = spinFrames[0];
     clearInterval(spinTimer);
-    if (calm) return;
     let frame = 0;
     spinTimer = setInterval(() => {
       frame = (frame + 1) % spinFrames.length;
       spin.textContent = spinFrames[frame];
-    }, 80);
+    }, calm ? 260 : 80);
   };
 
   const stopLoading = () => {
