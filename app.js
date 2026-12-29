@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.71";
+const APP_VERSION = "15.72";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -4121,6 +4121,9 @@ function postFeed(user, posts, query, source = "") {
    app asks the server for older posts and adds them below. It stops at
    the last post, so it never asks for the same page twice. */
 const FEED_PAGE = 15;
+/* Start loading the next page this far before it reaches the screen.
+   Then the loading circle stays hidden unless the person scrolls very fast. */
+const FEED_PREFETCH_PX = 1600;
 let feedState = null;
 
 /* Shuffle a list, so the next loop of the feed has a new pattern. */
@@ -4188,7 +4191,7 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
   };
 
   /* True when the loading circle is on the screen or close to it. */
-  const nearScreen = (node, pad = 600) => {
+  const nearScreen = (node, pad = FEED_PREFETCH_PX) => {
     if (!node || !document.contains(node)) return false;
     const rect = node.getBoundingClientRect();
     const height = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -4254,7 +4257,7 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
   paintFirst();
 
   const io = ("IntersectionObserver" in window)
-    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: "600px 0px" })
+    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: FEED_PREFETCH_PX + "px 0px" })
     : null;
   const sentinel = feed.querySelector(".feed-sentinel");
   const stop = () => { if (io) io.disconnect(); document.removeEventListener("scroll", onGone); };
@@ -4274,7 +4277,7 @@ function feedPage(user, posts, source) {
   }
   let shown = 0;
   /* True when the loading circle is on the screen or close to it. */
-  const nearScreen = (node, pad = 600) => {
+  const nearScreen = (node, pad = FEED_PREFETCH_PX) => {
     if (!node || !document.contains(node)) return false;
     const rect = node.getBoundingClientRect();
     const height = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -4304,7 +4307,7 @@ function feedPage(user, posts, source) {
   if (true) {
     feed.append(feedSentinel());
     const io = ("IntersectionObserver" in window)
-      ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) addBatch(); }, { rootMargin: "600px 0px" })
+      ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) addBatch(); }, { rootMargin: FEED_PREFETCH_PX + "px 0px" })
       : null;
     const sentinel = feed.querySelector(".feed-sentinel");
     const stop = () => { if (io) io.disconnect(); document.removeEventListener("scroll", onGone); };
