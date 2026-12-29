@@ -7805,3 +7805,14 @@ html[data-mobile="on"] .topbar-create {
   margin-top: 0.2px;
   border-radius: 12px;
 }
+
+
+/* The drawn check box keeps its border and fill; the old hide layer removed it. */
+.main .set-card .set-opt > .check-box {
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+}
+.main .set-card .set-opt > .check-input:checked + .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
