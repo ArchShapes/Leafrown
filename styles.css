@@ -7816,3 +7816,14 @@ html[data-mobile="on"] .topbar-create {
   border-color: var(--accent);
   background: var(--accent);
 }
+
+
+/* ---------- v15.71: danger buttons hover orange with white text again ----------
+   The dark hover rule turned danger text black. Danger buttons go back to the
+   white-on-orange hover in both themes. */
+html[data-theme="dark"] .btn.danger:hover,
+html[data-theme="dark"] .btn.danger:focus-visible {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
