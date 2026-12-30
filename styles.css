@@ -7956,8 +7956,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 
 /* Profile card: cover on top, photo overlapping it. */
 .profile-card { margin-bottom: 18px; border: 0; background: none; }
-.profile-media { border: 0; background: none; overflow: visible; }
-.main .profile-card .profile-media { margin: 0; }
+.profile-media { margin-left: -8px; margin-right: 8px; border: 0; background: none; overflow: visible; }
+.main .profile-card .profile-media { margin-left: -8px; margin-right: 8px; }
 .profile-card .profile-meta { width: 100%; }
 .profile-cover { position: relative; width: 100%; aspect-ratio: 2.7 / 1; min-height: 130px; background: linear-gradient(180deg, var(--image-bg), var(--border-strong)); border-radius: 16px; overflow: hidden; }
 .profile-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
