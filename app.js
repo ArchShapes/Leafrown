@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.83";
+const APP_VERSION = "15.84";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1312,11 +1312,11 @@ window.addEventListener("orientationchange", applyMobileUi);
 
 /* ---------- font ---------- */
 
-/* Inter is the default. Users can choose Geist Sans or Lexend instead. */
+/* Inter is the default. Users can choose Geist Sans, Lexend or Public Sans instead. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["inter", "geist", "lexend"];
-const FONT_NAMES = { inter: "Inter", geist: "Geist Sans", lexend: "Lexend" };
-const FONT_CSS = { inter: '"Inter"', geist: '"Geist"', lexend: '"Lexend"' };
+const FONT_PREFS = ["inter", "geist", "lexend", "public"];
+const FONT_NAMES = { inter: "Inter", geist: "Geist Sans", lexend: "Lexend", public: "Public Sans" };
+const FONT_CSS = { inter: '"Inter"', geist: '"Geist"', lexend: '"Lexend"', public: '"Public Sans"' };
 
 function fontPref() {
   const fromServer = data.settings && data.settings.font ? data.settings.font : null;
@@ -1691,7 +1691,7 @@ function landingView(user) {
       el(
         "div",
         { class: "lp-brand" },
-        el("img", { src: "/favicon.svg?v=1583", alt: "" }),
+        el("img", { src: "/favicon.svg?v=1584", alt: "" }),
         el("span", { text: "Leafrown" })
       ),
       el(
