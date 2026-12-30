@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   name                TEXT NOT NULL,
   bio                 TEXT NOT NULL DEFAULT '',
   pronouns            TEXT NOT NULL DEFAULT '',
+  socials             TEXT NOT NULL DEFAULT '',
   password_hash       TEXT NOT NULL,
   created_at          INTEGER NOT NULL,
   username_changed_at INTEGER,
@@ -203,6 +204,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   dm_non_friends        INTEGER NOT NULL DEFAULT 1,
   private_followers     INTEGER NOT NULL DEFAULT 0,
   private_following     INTEGER NOT NULL DEFAULT 0,
+  developer_mode        INTEGER NOT NULL DEFAULT 0,
+  social_links          INTEGER NOT NULL DEFAULT 0,
   font                  TEXT NOT NULL DEFAULT 'plus'
 );
 

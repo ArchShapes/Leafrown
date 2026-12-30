@@ -1072,7 +1072,7 @@ async function currentUser(request, env) {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
+    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.socials, u.created_at AS createdAt,
             u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt,
             u.banned_at AS bannedAt, u.disabled_at AS disabledAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil, COALESCE(u.terms_version, 0) AS termsVersion
        FROM sessions s
@@ -1090,7 +1090,7 @@ async function currentUser(request, env) {
   if (row.timedOutUntil && row.timedOutUntil > Date.now()) {
     return {
       id: row.id, username: row.username, name: row.name, bio: row.bio,
-      pronouns: row.pronouns || "", createdAt: row.createdAt,
+      pronouns: row.pronouns || "", socials: parseSocials(row.socials), createdAt: row.createdAt,
       usernameChangedAt: row.usernameChangedAt || null,
       avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
       staff: isStaff(row), archshapes: isArchShapes(row), verified: isVerified(row), banned: false, timedOutUntil: row.timedOutUntil,
@@ -1103,6 +1103,7 @@ async function currentUser(request, env) {
     name: row.name,
     bio: row.bio,
     pronouns: row.pronouns || "",
+    socials: parseSocials(row.socials),
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
@@ -1150,6 +1151,9 @@ async function ensureSchema(env) {
   }
   if (!userColumns.includes("pronouns")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN pronouns TEXT NOT NULL DEFAULT ''").run();
+  }
+  if (!userColumns.includes("socials")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN socials TEXT NOT NULL DEFAULT ''").run();
   }
   if (!userColumns.includes("banned_at")) {
     await env.DB.prepare("ALTER TABLE users ADD COLUMN banned_at INTEGER").run();
@@ -1368,6 +1372,12 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("private_following")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN private_following INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!settingsColumns.includes("developer_mode")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN developer_mode INTEGER NOT NULL DEFAULT 0").run();
+  }
+  if (!settingsColumns.includes("social_links")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN social_links INTEGER NOT NULL DEFAULT 0").run();
+  }
 
   await env.DB.batch([
     env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
@@ -1401,6 +1411,8 @@ const DEFAULT_SETTINGS = {
   dmNonFriends: 1,
   privateFollowers: 0,
   privateFollowing: 0,
+  developerMode: 0,
+  socialLinks: 0,
   font: "inter",
 };
 
@@ -1415,6 +1427,8 @@ async function settingsFor(env, userId) {
             COALESCE(dm_non_friends, 1) AS dmNonFriends,
             COALESCE(private_followers, 0) AS privateFollowers,
             COALESCE(private_following, 0) AS privateFollowing,
+            COALESCE(developer_mode, 0) AS developerMode,
+            COALESCE(social_links, 0) AS socialLinks,
             COALESCE(font, 'plus') AS font
        FROM user_settings WHERE user_id = ?`
   )
@@ -1493,7 +1507,7 @@ async function buildState(env, user) {
   const discussions = await discussionJoinPosts(env).catch(() => []);
   const [users, posts, comments, likes, dislikes, following, friendships, notifications, settings, commentLikes, commentDislikes] = await Promise.all([
     env.DB.prepare(
-      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
+      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.socials, u.created_at AS createdAt,
               u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.email AS email,               u.last_ip AS lastIp, u.disabled_at AS disabledAt,
               COALESCE(s.allow_comments, 1) AS allowComments,
               COALESCE(s.hide_comments, 0) AS hideComments,
@@ -1588,6 +1602,7 @@ async function buildState(env, user) {
       name: u.name,
       bio: u.bio,
       pronouns: u.pronouns || "",
+      socials: parseSocials(u.socials),
       createdAt: u.createdAt,
       usernameChangedAt: u.usernameChangedAt || null,
       avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null,
@@ -1650,6 +1665,8 @@ async function buildState(env, user) {
       hideFromSearch: !!settings.hideFromSearch,
       desktopNotifications: !!settings.desktopNotifications,
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
+      developerMode: !!settings.developerMode,
+      socialLinks: !!settings.socialLinks,
       font: ["inter", "geist", "lexend", "public"].includes(settings.font) ? settings.font : "inter",
     },
   };
@@ -1768,7 +1785,7 @@ async function signin(request, env) {
   if (limited) return fail(limited, 429);
 
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.password_hash AS passwordHash,
+    `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.socials, u.password_hash AS passwordHash,
             u.created_at AS createdAt, u.username_changed_at AS usernameChangedAt, u.banned_at AS bannedAt, COALESCE(u.timed_out_until, 0) AS timedOutUntil,
             COALESCE(u.terms_version, 0) AS termsVersion,
             (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt
@@ -1799,6 +1816,7 @@ async function signin(request, env) {
     name: row.name,
     bio: row.bio,
     pronouns: row.pronouns || "",
+    socials: parseSocials(row.socials),
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
@@ -1934,6 +1952,33 @@ async function acceptTerms(request, env, user) {
   return json({ ok: true, termsVersion: TERMS_VERSION });
 }
 
+const SOCIAL_SITES = ["twitch", "youtube", "x", "instagram", "github", "tiktok"];
+
+/* Social links stay as a small JSON object: site -> handle or link. */
+function parseSocials(value) {
+  let parsed = value;
+  if (typeof value === "string") {
+    try { parsed = JSON.parse(value || "{}"); } catch (err) { return {}; }
+  }
+  if (!parsed || typeof parsed !== "object") return {};
+  const out = {};
+  for (const site of SOCIAL_SITES) {
+    const text = cleanText(String(parsed[site] ?? "")).trim().slice(0, 160);
+    if (text) out[site] = text;
+  }
+  return out;
+}
+
+function cleanSocials(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const site of SOCIAL_SITES) {
+    const text = cleanText(String(raw[site] ?? "")).trim().slice(0, 160);
+    if (text) out[site] = text;
+  }
+  return out;
+}
+
 async function updateMe(request, env, user) {
   const body = await readJson(request);
   if (!body) return fail("Send the new details.");
@@ -1948,6 +1993,7 @@ async function updateMe(request, env, user) {
   const bio = cleanText(String(body.bio ?? user.bio)).trim().slice(0, 160);
   /* Free text, like Discord. Any words you like, up to 40 characters. */
   const pronouns = String(body.pronouns ?? user.pronouns ?? "").trim().slice(0, 40);
+  const socials = body.socials === undefined ? parseSocials(user.socials) : cleanSocials(body.socials);
   const nameProblem = displayNameProblem(name, user);
   if (nameProblem) return fail(nameProblem);
   const nameFlag = await aiSaysBlocked(env, name);
@@ -1999,12 +2045,12 @@ async function updateMe(request, env, user) {
     }
   }
 
-  await env.DB.prepare("UPDATE users SET name = ?, bio = ?, pronouns = ?, username = ?, username_changed_at = ? WHERE id = ?")
-    .bind(name, bio, pronouns, username, usernameChangedAt, user.id)
+  await env.DB.prepare("UPDATE users SET name = ?, bio = ?, pronouns = ?, socials = ?, username = ?, username_changed_at = ? WHERE id = ?")
+    .bind(name, bio, pronouns, JSON.stringify(socials), username, usernameChangedAt, user.id)
     .run();
 
   return json({
-    user: { ...user, verified: isVerified({ ...user, username, name }), name, bio, pronouns, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
+    user: { ...user, verified: isVerified({ ...user, username, name }), name, bio, pronouns, socials, username, usernameChangedAt, avatarUrl, staff: isStaff({ username, name }) },
   });
 }
 
@@ -3105,7 +3151,7 @@ async function searchAll(env, user, rawQuery) {
   const disabledIds = new Set((disabledRows.results || []).map((r) => r.id));
   const [people, posts, comments, discRows] = await Promise.all([
     env.DB.prepare(
-      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
+      `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.socials, u.created_at AS createdAt,
               (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, u.banned_at AS bannedAt, u.disabled_at AS disabledAt,
               COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u LEFT JOIN avatars a ON a.user_id = u.id
@@ -3205,7 +3251,7 @@ async function searchAll(env, user, rawQuery) {
     return json({
       discussions: (discRows.results || []).filter((d) => !disabledIds.has(d.ownerId) && !bannedIds.has(d.ownerId)).map(discussionRowToJson),
       people: (people.results || []).filter((u) => !u.disabledAt && (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
-        id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
+        id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "", socials: parseSocials(u.socials),
         createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
       })),
       posts: wantedEmbeds.map((p) => byId[p.id]),
@@ -3216,7 +3262,7 @@ async function searchAll(env, user, rawQuery) {
   }
   return json({
     people: (people.results || []).filter((u) => !u.disabledAt && (u.id === user.id || !u.hideFromSearch) && !u.bannedAt).map((u) => ({
-      id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "",
+      id: u.id, username: u.username, name: u.name, bio: u.bio, pronouns: u.pronouns || "", socials: parseSocials(u.socials),
       createdAt: u.createdAt, avatarUrl: u.hasAvatar ? avatarUrlFor(u.id, u.avatarUpdatedAt) : null, staff: isStaff(u), verified: isVerified(u),
     })),
     discussions: (discRows.results || []).filter((d) => !disabledIds.has(d.ownerId) && !bannedIds.has(d.ownerId)).map(discussionRowToJson),
@@ -3385,6 +3431,8 @@ async function updateSettings(request, env, user) {
     dmNonFriends: body.dmNonFriends === undefined ? (current.dmNonFriends === undefined ? true : !!current.dmNonFriends) : !!body.dmNonFriends,
     privateFollowers: body.privateFollowers === undefined ? !!current.privateFollowers : !!body.privateFollowers,
     privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
+    developerMode: body.developerMode === undefined ? !!current.developerMode : !!body.developerMode,
+    socialLinks: body.socialLinks === undefined ? !!current.socialLinks : !!body.socialLinks,
     font: ["inter", "geist", "lexend", "public"].includes(body.font)
       ? body.font
        : ["inter", "geist", "lexend", "public"].includes(current.font)
@@ -3394,8 +3442,8 @@ async function updateSettings(request, env, user) {
 
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, font)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, developer_mode, social_links, font)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
@@ -3408,9 +3456,11 @@ async function updateSettings(request, env, user) {
        dm_non_friends = excluded.dm_non_friends,
        private_followers = excluded.private_followers,
        private_following = excluded.private_following,
+       developer_mode = excluded.developer_mode,
+       social_links = excluded.social_links,
        font = excluded.font`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.privateFollowers ? 1 : 0, next.privateFollowing ? 1 : 0, next.font)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.privateFollowers ? 1 : 0, next.privateFollowing ? 1 : 0, next.developerMode ? 1 : 0, next.socialLinks ? 1 : 0, next.font)
     .run();
 
   return json({ settings: next });
@@ -3761,7 +3811,7 @@ export async function onRequest(context) {
           feedback: [],
           reports: [],
           ipBans: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, font: "inter" },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, developerMode: false, socialLinks: false, font: "inter" },
         });
       }
       const limited = await rateLimitProblem(request, env, user.id);

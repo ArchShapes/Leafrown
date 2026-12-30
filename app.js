@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.86";
+const APP_VERSION = "15.87";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -20,7 +20,7 @@ const EMPTY_DATA = {
   feedback: [],
   reports: [],
   ipBans: [],
-      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, font: "inter" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, developerMode: false, socialLinks: false, font: "inter" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -220,6 +220,14 @@ const ICON_NAMES = {
   filter: "funnel-simple",
   menu: "list",
   info: "info",
+  code: "code",
+  link: "link",
+  twitch: "twitch-logo",
+  youtube: "youtube-logo",
+  xLogo: "x-logo",
+  instagram: "instagram-logo",
+  github: "github-logo",
+  tiktok: "tiktok-logo",
 };
 
 function icon(name) {
@@ -658,6 +666,60 @@ function isVerified(user) {
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
   return el("img", { class: "verified-badge", src: "verifiedbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
+}
+
+/* Profile social links. They show when Developer mode and Profile socials are on. */
+const SOCIAL_SITES = [
+  { id: "twitch", label: "Twitch", icon: "twitch", host: "twitch.tv", base: "https://www.twitch.tv/", placeholder: "Twitch username" },
+  { id: "youtube", label: "YouTube", icon: "youtube", host: "youtube.com", base: "https://www.youtube.com/@", placeholder: "YouTube @handle" },
+  { id: "x", label: "X", icon: "xLogo", host: "x.com", alt: ["twitter.com"], base: "https://x.com/", placeholder: "X username" },
+  { id: "instagram", label: "Instagram", icon: "instagram", host: "instagram.com", base: "https://www.instagram.com/", placeholder: "Instagram username" },
+  { id: "github", label: "GitHub", icon: "github", host: "github.com", base: "https://github.com/", placeholder: "GitHub username" },
+  { id: "tiktok", label: "TikTok", icon: "tiktok", host: "tiktok.com", base: "https://www.tiktok.com/@", placeholder: "TikTok @username" },
+];
+
+function socialsOn() {
+  return !!(data.settings && data.settings.developerMode && data.settings.socialLinks);
+}
+
+function socialHref(site, raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.toLowerCase().replace(/^www\./, "");
+      const allowed = [site.host].concat(site.alt || []);
+      if (!allowed.some((name) => host === name || host.endsWith("." + name))) return null;
+      return url.href;
+    } catch (err) { return null; }
+  }
+  const handle = value.replace(/^@+/, "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60);
+  if (!handle) return null;
+  return site.base + encodeURIComponent(handle);
+}
+
+function profileSocials(user, show) {
+  if (!show || !user) return null;
+  const socials = user.socials && typeof user.socials === "object" ? user.socials : {};
+  const links = [];
+  for (const site of SOCIAL_SITES) {
+    const value = String(socials[site.id] || "").trim();
+    if (!value) continue;
+    const href = socialHref(site, value);
+    if (!href) continue;
+    links.push(
+      el("a", {
+        class: "profile-social",
+        href,
+        target: "_blank",
+        rel: "noopener noreferrer nofollow",
+        title: site.label + ": " + value,
+        "aria-label": site.label + ": " + value,
+      }, icon(site.icon))
+    );
+  }
+  return links.length ? el("div", { class: "profile-socials" }, ...links) : null;
 }
 
 function bannedTag(user, viewer) {
@@ -1692,7 +1754,7 @@ function landingView(user) {
       el(
         "div",
         { class: "lp-brand" },
-        el("img", { src: "/favicon.svg?v=1586", alt: "" }),
+        el("img", { src: "/favicon.svg?v=1587", alt: "" }),
         el("span", { text: "Leafrown" })
       ),
       el(
@@ -4970,6 +5032,7 @@ function profileView(viewer, username) {
         el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
         el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
         user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
+        profileSocials(user, socialsOn()),
         el("div", { class: "profile-stats", text: stats }),
         actions
       )
@@ -5077,6 +5140,11 @@ function editProfileForm(user) {
         new Date(nextChange).toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
         ".";
 
+  /* Social fields show only when the developer options are on. */
+  const socialVisible = socialsOn();
+  const savedSocials = user.socials && typeof user.socials === "object" ? user.socials : {};
+  const socialValue = (site) => String(savedSocials[site.id] || "").trim();
+
   /* Save stays off until a field differs from the saved profile. */
   const baselineProfile = {
     name: String(user.name || "").trim(),
@@ -5090,11 +5158,13 @@ function editProfileForm(user) {
     const username = String(form.elements.username.value || "").trim().toLowerCase();
     const bio = String(form.elements.bio.value || "").trim();
     const pronouns = String(form.elements.pronouns.value || "").trim();
+    const socialsChanged = socialVisible && SOCIAL_SITES.some((site) => String(form.elements["social-" + site.id].value || "").trim() !== socialValue(site));
     const changed =
       name !== baselineProfile.name ||
       username !== baselineProfile.username ||
       bio !== baselineProfile.bio ||
-      pronouns !== baselineProfile.pronouns;
+      pronouns !== baselineProfile.pronouns ||
+      socialsChanged;
     saveButton.disabled = !changed;
   };
 
@@ -5156,6 +5226,34 @@ function editProfileForm(user) {
       }),
       el("p", { class: "notice", text: "Free text. Type any words you like." })
     ),
+    socialVisible
+      ? el(
+          "div",
+          {},
+          el("label", { class: "label", text: "Socials" }),
+          el(
+            "div",
+            { class: "social-fields" },
+            ...SOCIAL_SITES.map((site) =>
+              el(
+                "div",
+                { class: "social-field" },
+                el("span", { class: "social-field-icon", "aria-hidden": "true" }, icon(site.icon)),
+                el("input", {
+                  class: "field",
+                  id: "edit-social-" + site.id,
+                  name: "social-" + site.id,
+                  maxlength: "160",
+                  placeholder: site.placeholder,
+                  value: socialValue(site) || null,
+                  "aria-label": site.label,
+                })
+              )
+            )
+          ),
+          el("p", { class: "notice", text: "Type a username or paste a full link." })
+        )
+      : null,
     el(
       "div",
       { class: "create-foot" },
@@ -5182,10 +5280,14 @@ function editProfileForm(user) {
       if (userProblem) { toast(userProblem); return; }
       if (usernameTaken(username, user.id)) { toast("This username is unavailable."); return; }
     }
+    const socials = {};
+    if (socialVisible) {
+      for (const site of SOCIAL_SITES) socials[site.id] = String(form.elements["social-" + site.id].value || "").trim();
+    }
     let result;
     spin(saveButton, true);
     try {
-      result = await api("/me", { method: "PATCH", body: { name, bio, pronouns, username } });
+      result = await api("/me", { method: "PATCH", body: { name, bio, pronouns, username, ...(socialVisible ? { socials } : {}) } });
     } catch (err) {
       spin(saveButton, false);
       toast(err.message);
@@ -5880,7 +5982,8 @@ function settingsView() {
     preferences: [],
     feedback: [],
     staff: [],
-    about: [],
+    account: [],
+    developer: [],
   };
 
   const card = el("div", { class: "card set-card" });
@@ -6289,12 +6392,32 @@ function settingsView() {
 
   }
 
-  const aboutCard = el("div", { class: "card set-card" });
-  aboutCard.append(el("h2", { class: "section-title", text: "About" }));
-  const aboutBtn = el("button", { class: "btn", type: "button", text: "About Leafrown" });
-  aboutBtn.addEventListener("click", () => aboutDialog());
-  aboutCard.append(aboutBtn);
-  sections.about.push(aboutCard);
+  const accountCard = el("div", { class: "card set-card" });
+  accountCard.append(el("h2", { class: "section-title", text: "Account" }));
+  accountCard.append(
+    el("div", { class: "set-options" },
+      toggleRow("Developer mode", "Show extra developer options in Settings and on your profile", settings.developerMode, (on) =>
+        saveSettings({ developerMode: on }, on ? "Developer mode is on." : "Developer mode is off."),
+        "code"
+      )
+    )
+  );
+  sections.account.push(accountCard);
+
+  if (settings.developerMode) {
+    const devCard = el("div", { class: "card set-card" });
+    devCard.append(el("h2", { class: "section-title", text: "Developer Options" }));
+    devCard.append(el("p", { class: "notice", text: "Extra profile tools." }));
+    devCard.append(
+      el("div", { class: "set-options" },
+        toggleRow("Profile socials", "Show social icons on your profile and add them in the profile editor", settings.socialLinks, (on) =>
+          saveSettings({ socialLinks: on }, on ? "Profile socials are on." : "Profile socials are off."),
+          "link"
+        )
+      )
+    );
+    sections.developer.push(devCard);
+  }
 
   const viewer = me();
   if (viewer && String(viewer.username || "").toLowerCase() !== "leafrown") {
@@ -6353,7 +6476,7 @@ function settingsView() {
     });
     dangerActions.append(delBtn, disBtn);
     deleteCard.append(dangerActions);
-    sections.about.push(deleteCard);
+    sections.account.push(deleteCard);
   }
 
   const tabs = [
@@ -6361,7 +6484,8 @@ function settingsView() {
     { id: "notifications", label: "Notifications", icon: "bell" },
     { id: "controls", label: "Parental Controls", icon: "shield" },
     { id: "preferences", label: "Preferences", icon: "gear" },
-    { id: "about", label: "About", icon: "info" },
+    { id: "account", label: "Account", icon: "user" },
+    { id: "developer", label: "Developer Options", icon: "code" },
   ].filter((tab) => sections[tab.id].length);
   /* Feedback and Staff open from the account menu, but still show here as a detail view. */
   const active = sections[settingsCategory] && sections[settingsCategory].length ? settingsCategory : "";
@@ -7199,6 +7323,7 @@ function topbar(user) {
   if (user.staff) {
     menuItems.push({ href: "#/settings", label: "Staff", name: "terminal", cat: "staff" });
   }
+  menuItems.push({ href: "#", label: "About", name: "info", dialog: true });
   return el(
     "header",
     { class: "topbar" },
@@ -7254,6 +7379,11 @@ function topbar(user) {
                     onclick: (event) => {
                       event.preventDefault();
                       userMenuOpen = false;
+                      if (item.dialog) {
+                        render();
+                        aboutDialog();
+                        return;
+                      }
                       settingsCategory = item.cat || "";
                       go(item.href);
                     },
