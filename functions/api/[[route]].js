@@ -1952,31 +1952,61 @@ async function acceptTerms(request, env, user) {
   return json({ ok: true, termsVersion: TERMS_VERSION });
 }
 
-const SOCIAL_SITES = ["twitch", "youtube", "x", "instagram", "github", "tiktok"];
+const SOCIAL_INFO = {
+  twitch: { host: "twitch.tv", alt: [], base: "https://www.twitch.tv/" },
+  youtube: { host: "youtube.com", alt: [], base: "https://www.youtube.com/@" },
+  x: { host: "x.com", alt: ["twitter.com"], base: "https://x.com/" },
+  instagram: { host: "instagram.com", alt: [], base: "https://www.instagram.com/" },
+  github: { host: "github.com", alt: [], base: "https://github.com/" },
+  tiktok: { host: "tiktok.com", alt: [], base: "https://www.tiktok.com/@" },
+};
 
-/* Social links stay as a small JSON object: site -> handle or link. */
+function socialUrlFromEntry(site, value) {
+  const text = cleanText(String(value ?? "")).trim().slice(0, 160);
+  if (!text) return null;
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const url = new URL(text);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      return url.href;
+    } catch (err) { return null; }
+  }
+  const info = SOCIAL_INFO[site];
+  if (!info) return null;
+  const handle = text.replace(/^@+/, "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60);
+  if (!handle) return null;
+  return info.base + encodeURIComponent(handle);
+}
+
+/* Social links are now a list of URLs. Old site -> handle objects are converted. */
 function parseSocials(value) {
   let parsed = value;
   if (typeof value === "string") {
-    try { parsed = JSON.parse(value || "{}"); } catch (err) { return {}; }
+    try { parsed = JSON.parse(value || "[]"); } catch (err) { return []; }
   }
-  if (!parsed || typeof parsed !== "object") return {};
-  const out = {};
-  for (const site of SOCIAL_SITES) {
-    const text = cleanText(String(parsed[site] ?? "")).trim().slice(0, 160);
-    if (text) out[site] = text;
+  const out = [];
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      const text = cleanText(String(item ?? "")).trim().slice(0, 160);
+      if (!text) continue;
+      if (/^https?:\/\//i.test(text)) {
+        try {
+          const url = new URL(text);
+          if (url.protocol === "http:" || url.protocol === "https:") out.push(url.href);
+        } catch (err) {}
+      }
+    }
+  } else if (parsed && typeof parsed === "object") {
+    for (const [site, val] of Object.entries(parsed)) {
+      const url = socialUrlFromEntry(site, val);
+      if (url) out.push(url);
+    }
   }
-  return out;
+  return [...new Set(out)].slice(0, 20);
 }
 
 function cleanSocials(raw) {
-  const out = {};
-  if (!raw || typeof raw !== "object") return out;
-  for (const site of SOCIAL_SITES) {
-    const text = cleanText(String(raw[site] ?? "")).trim().slice(0, 160);
-    if (text) out[site] = text;
-  }
-  return out;
+  return parseSocials(raw);
 }
 
 async function updateMe(request, env, user) {

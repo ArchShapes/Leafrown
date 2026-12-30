@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.89";
+const APP_VERSION = "15.90";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -699,14 +699,43 @@ function socialHref(site, raw) {
   return site.base + encodeURIComponent(handle);
 }
 
+function socialIconForUrl(url) {
+  try {
+    const host = new URL(String(url || "")).hostname.toLowerCase().replace(/^www\./, "");
+    const site = SOCIAL_SITES.find((s) => host === s.host || (s.alt || []).some((a) => host === a || host.endsWith("." + a)) || host.endsWith("." + s.host));
+    return site ? site.icon : "link";
+  } catch (err) { return "link"; }
+}
+
+function normalizeSocials(value) {
+  if (Array.isArray(value)) return value.map((v) => String(v || "").trim()).filter(Boolean);
+  if (value && typeof value === "object") {
+    const out = [];
+    for (const site of SOCIAL_SITES) {
+      const raw = String(value[site.id] || "").trim();
+      if (!raw) continue;
+      const href = socialHref(site, raw);
+      if (href) out.push(href);
+    }
+    return out;
+  }
+  return [];
+}
+
 function profileSocials(user, show) {
   if (!show || !user) return null;
-  const socials = user.socials && typeof user.socials === "object" ? user.socials : {};
+  const urls = normalizeSocials(user.socials);
   const links = [];
-  for (const site of SOCIAL_SITES) {
-    const value = String(socials[site.id] || "").trim();
+  for (const raw of urls) {
+    const value = String(raw || "").trim();
     if (!value) continue;
-    const href = socialHref(site, value);
+    let href = null;
+    if (/^https?:\/\//i.test(value)) {
+      try {
+        const url = new URL(value);
+        if (url.protocol === "http:" || url.protocol === "https:") href = url.href;
+      } catch (err) { href = null; }
+    }
     if (!href) continue;
     links.push(
       el("a", {
@@ -714,9 +743,9 @@ function profileSocials(user, show) {
         href,
         target: "_blank",
         rel: "noopener noreferrer nofollow",
-        title: site.label + ": " + value,
-        "aria-label": site.label + ": " + value,
-      }, icon(site.icon))
+        title: value,
+        "aria-label": value,
+      }, icon(socialIconForUrl(value)))
     );
   }
   return links.length ? el("div", { class: "profile-socials" }, ...links) : null;
@@ -5142,8 +5171,8 @@ function editProfileForm(user) {
 
   /* Social fields show only when the developer options are on. */
   const socialVisible = socialsOn();
-  const savedSocials = user.socials && typeof user.socials === "object" ? user.socials : {};
-  const socialValue = (site) => String(savedSocials[site.id] || "").trim();
+  const savedSocials = normalizeSocials(user.socials);
+
 
   /* Save stays off until a field differs from the saved profile. */
   const baselineProfile = {
@@ -5158,7 +5187,13 @@ function editProfileForm(user) {
     const username = String(form.elements.username.value || "").trim().toLowerCase();
     const bio = String(form.elements.bio.value || "").trim();
     const pronouns = String(form.elements.pronouns.value || "").trim();
-    const socialsChanged = socialVisible && SOCIAL_SITES.some((site) => String(form.elements["social-" + site.id].value || "").trim() !== socialValue(site));
+    const collectSocials = () => {
+      if (!socialVisible) return [];
+      const box = form.querySelector(".social-fields");
+      if (!box) return [];
+      return [...box.querySelectorAll("input")].map((input) => String(input.value || "").trim()).filter(Boolean);
+    };
+    const socialsChanged = socialVisible && JSON.stringify(collectSocials()) !== JSON.stringify(savedSocials);
     const changed =
       name !== baselineProfile.name ||
       username !== baselineProfile.username ||
@@ -5166,6 +5201,37 @@ function editProfileForm(user) {
       pronouns !== baselineProfile.pronouns ||
       socialsChanged;
     saveButton.disabled = !changed;
+  };
+
+  const socialFieldRow = (value) => {
+    const input = el("input", {
+      class: "field",
+      maxlength: "160",
+      placeholder: "Paste a social link",
+      value: value || null,
+      "aria-label": "Social link",
+    });
+    const iconSpan = el("span", { class: "social-field-icon", "aria-hidden": "true" }, icon(socialIconForUrl(String(value || "").trim()) || "link"));
+    const row = el(
+      "div",
+      { class: "social-field" },
+      iconSpan,
+      input,
+      el("button", {
+        class: "link-btn",
+        type: "button",
+        text: "Remove",
+        onclick: () => {
+          row.remove();
+          syncSave();
+        },
+      })
+    );
+    input.addEventListener("input", () => {
+      iconSpan.replaceChildren(icon(socialIconForUrl(input.value.trim()) || "link"));
+      syncSave();
+    });
+    return row;
   };
 
   form.append(
@@ -5231,27 +5297,22 @@ function editProfileForm(user) {
           "div",
           {},
           el("label", { class: "label", text: "Socials" }),
+          el("div", { class: "social-fields" }, ...savedSocials.map((value) => socialFieldRow(value))),
           el(
             "div",
-            { class: "social-fields" },
-            ...SOCIAL_SITES.map((site) =>
-              el(
-                "div",
-                { class: "social-field" },
-                el("span", { class: "social-field-icon", "aria-hidden": "true" }, icon(site.icon)),
-                el("input", {
-                  class: "field",
-                  id: "edit-social-" + site.id,
-                  name: "social-" + site.id,
-                  maxlength: "160",
-                  placeholder: site.placeholder,
-                  value: socialValue(site) || null,
-                  "aria-label": site.label,
-                })
-              )
-            )
+            { class: "social-add-row" },
+            el("button", {
+              class: "btn small",
+              type: "button",
+              text: "Add social",
+              onclick: () => {
+                const box = form.querySelector(".social-fields");
+                if (box) box.append(socialFieldRow(""));
+                syncSave();
+              },
+            })
           ),
-          el("p", { class: "notice", text: "Type a username or paste a full link." })
+          el("p", { class: "notice", text: "Paste a social link. Known sites show their icon." })
         )
       : null,
     el(
@@ -5280,10 +5341,9 @@ function editProfileForm(user) {
       if (userProblem) { toast(userProblem); return; }
       if (usernameTaken(username, user.id)) { toast("This username is unavailable."); return; }
     }
-    const socials = {};
-    if (socialVisible) {
-      for (const site of SOCIAL_SITES) socials[site.id] = String(form.elements["social-" + site.id].value || "").trim();
-    }
+    const socials = socialVisible
+      ? [...form.querySelector(".social-fields").querySelectorAll("input")].map((input) => String(input.value || "").trim()).filter(Boolean)
+      : undefined;
     let result;
     spin(saveButton, true);
     try {
