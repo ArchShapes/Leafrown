@@ -2020,22 +2020,22 @@ textarea.field {
 
 .profile-socials {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   margin-top: 10px;
 }
 .profile-social {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
+  gap: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
   text-decoration: none;
-  transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  transition: color 0.16s var(--ease);
 }
 .profile-social .icon { width: 17px; height: 17px; }
 .profile-social-name { font-size: 13px; font-weight: 500; }
