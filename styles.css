@@ -1303,7 +1303,8 @@ textarea.field {
   margin-bottom: 7px;
   padding-left: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 /* Hidden trap field: no person should see it or fill it. */
