@@ -7909,28 +7909,17 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 
 /* ---------- v15.76: terminal spinner is drawn, not a font glyph ---------- */
 
-/* A small ring that turns on its own. It uses no font, so it looks the same
-   on every PC. Reduced motion only makes it turn slower, it never stops. */
+/* The spinner is a programmer-style text frame (| / - \), drawn in a monospace
+   font so the characters keep the same width on every PC. The frames are
+   changed by script while a command runs. */
 .terminal-form.busy .terminal-running { align-items: center; gap: 7px; }
 .terminal-spin {
   display: inline-block;
-  width: 11px;
-  height: 11px;
-  min-width: 0;
-  box-sizing: border-box;
-  border: 2px solid transparent;
-  border-top-color: var(--accent);
-  border-right-color: var(--accent);
-  border-radius: 50%;
-  animation: terminal-spin-turn 0.8s linear infinite;
-}
-@keyframes terminal-spin-turn {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* The global reduced-motion rule stops every animation with !important.
-     The spinner must still show that a command runs, so it turns slowly. */
-  .terminal-spin { animation-duration: 1.8s !important; animation-iteration-count: infinite !important; }
+  min-width: 1ch;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color: var(--accent);
+  text-align: left;
+  white-space: pre;
 }
 
 /* ---------- v15.89: off settings checkmarks read as solid grey circles ----------

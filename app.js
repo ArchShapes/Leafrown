@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.02";
+const APP_VERSION = "16.03";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6790,10 +6790,12 @@ function terminalView(user) {
   const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
   const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
   const field = el("span", { class: "terminal-field" }, mirror, caret, input);
-  /* While a command runs, a drawn spinner and a status label show in place
-     of the prompt: "Finding user...", "Loading banned accounts...", and so on.
-     The spinner is a CSS ring, so it does not depend on any font. */
+  /* While a command runs, a programmer-style spinner and a status label show
+     in place of the prompt: "Finding user...", "Loading banned accounts...", and so on.
+     The spinner cycles plain ASCII characters, so it looks the same on every PC. */
   const spin = el("span", { class: "terminal-spin", "aria-hidden": "true" });
+  const SPIN_FRAMES = ["|", "/", "-", "\\"];
+  let spinTimer = null;
   const runningText = el("span", { class: "terminal-running-text" });
   const running = el("span", { class: "terminal-running", role: "status" }, spin, runningText);
 
@@ -6816,12 +6818,27 @@ function terminalView(user) {
     return "Running " + (command || "command");
   };
 
-  /* The spinner is a CSS animation, so it moves on every PC. */
   const startLoading = (raw) => {
     runningText.textContent = loadingLabel(raw) + "\u2026";
+    let frame = 0;
+    spin.textContent = SPIN_FRAMES[frame];
+    clearInterval(spinTimer);
+    spinTimer = setInterval(() => {
+      /* Stop on its own if the terminal screen has been left. */
+      if (!spin.isConnected) {
+        clearInterval(spinTimer);
+        spinTimer = null;
+        return;
+      }
+      frame = (frame + 1) % SPIN_FRAMES.length;
+      spin.textContent = SPIN_FRAMES[frame];
+    }, 90);
   };
 
   const stopLoading = () => {
+    clearInterval(spinTimer);
+    spinTimer = null;
+    spin.textContent = "";
     runningText.textContent = "";
   };
 
