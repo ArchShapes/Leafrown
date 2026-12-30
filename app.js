@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.84";
+const APP_VERSION = "15.85";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -219,6 +219,7 @@ const ICON_NAMES = {
   terminal: "terminal-window",
   filter: "funnel-simple",
   menu: "list",
+  info: "info",
 };
 
 function icon(name) {
@@ -1691,7 +1692,7 @@ function landingView(user) {
       el(
         "div",
         { class: "lp-brand" },
-        el("img", { src: "/favicon.svg?v=1584", alt: "" }),
+        el("img", { src: "/favicon.svg?v=1585", alt: "" }),
         el("span", { text: "Leafrown" })
       ),
       el(
@@ -6242,6 +6243,12 @@ function settingsView() {
     terminalCard.append(el("button", { class: "btn", type: "button", onclick: () => go("#/terminal") }, icon("terminal"), "Open Terminal"));
     sections.staff.push(terminalCard);
 
+    const inboxCard = el("div", { class: "card set-card" });
+    inboxCard.append(el("h2", { class: "section-title", text: "Feedback inbox" }));
+    inboxCard.append(el("p", { class: "notice", text: "Read feedback that people sent." }));
+    inboxCard.append(el("button", { class: "btn", type: "button", onclick: () => go("#/feedback") }, icon("comment"), "Open Feedback"));
+    sections.staff.push(inboxCard);
+
     const reportCard = el("div", { class: "card set-card" });
     reportCard.append(el("h2", { class: "section-title", text: "Reports" }));
     const reports = data.reports || [];
@@ -6354,11 +6361,10 @@ function settingsView() {
     { id: "notifications", label: "Notifications", icon: "bell" },
     { id: "controls", label: "Parental Controls", icon: "shield" },
     { id: "preferences", label: "Preferences", icon: "gear" },
-    { id: "feedback", label: "Feedback", icon: "mail" },
-    { id: "staff", label: "Staff", icon: "terminal" },
     { id: "about", label: "About", icon: "info" },
   ].filter((tab) => sections[tab.id].length);
-  const active = tabs.some((tab) => tab.id === settingsCategory) ? settingsCategory : "";
+  /* Feedback and Staff open from the account menu, but still show here as a detail view. */
+  const active = sections[settingsCategory] && sections[settingsCategory].length ? settingsCategory : "";
 
   /* Category list: all categories with an icon. Click one to open it. */
   if (!active) {
@@ -7188,9 +7194,10 @@ function topbar(user) {
   const menuItems = [
     { href: "#/u/" + encodeURIComponent(user.username), label: "Profile", name: "user" },
     { href: "#/settings", label: "Settings", name: "gear" },
+    { href: "#/settings", label: "Feedback", name: "comment", cat: "feedback" },
   ];
   if (user.staff) {
-    menuItems.push({ href: "#/feedback", label: "Feedback", name: "comment" });
+    menuItems.push({ href: "#/settings", label: "Staff", name: "terminal", cat: "staff" });
   }
   return el(
     "header",
@@ -7247,6 +7254,7 @@ function topbar(user) {
                     onclick: (event) => {
                       event.preventDefault();
                       userMenuOpen = false;
+                      settingsCategory = item.cat || "";
                       go(item.href);
                     },
                   },
@@ -7328,15 +7336,6 @@ function sidebar(user) {
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
   ];
-
-  if (user.staff) {
-    items.push({
-      href: "#/feedback",
-      label: "Feedback",
-      name: "comment",
-      active: current.name === "feedback",
-    });
-  }
 
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
   for (const item of items) {
