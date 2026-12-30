@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.94";
+const APP_VERSION = "15.95";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -709,26 +709,48 @@ function socialIconForUrl(url) {
 }
 
 function normalizeSocials(value) {
-  if (Array.isArray(value)) return value.map((v) => String(v || "").trim()).filter(Boolean);
+  if (Array.isArray(value)) {
+    const out = [];
+    for (const item of value) {
+      if (typeof item === "string") {
+        const url = item.trim();
+        if (url) out.push({ url, name: socialIconLabel(url) });
+      } else if (item && typeof item === "object") {
+        const url = String(item.url || item.href || "").trim();
+        if (!url) continue;
+        const name = String(item.name || item.label || "").trim() || socialIconLabel(url);
+        out.push({ url, name });
+      }
+    }
+    return out;
+  }
   if (value && typeof value === "object") {
     const out = [];
     for (const site of SOCIAL_SITES) {
       const raw = String(value[site.id] || "").trim();
       if (!raw) continue;
       const href = socialHref(site, raw);
-      if (href) out.push(href);
+      if (href) out.push({ url: href, name: site.label });
     }
     return out;
   }
   return [];
 }
 
+function socialIconLabel(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    const site = SOCIAL_SITES.find((s) => host === s.host || (s.alt || []).some((a) => host === a || host.endsWith("." + a)) || host.endsWith("." + s.host));
+    return site ? site.label : "Link";
+  } catch (err) { return "Link"; }
+}
+
 function profileSocials(user, show) {
   if (!show || !user) return null;
-  const urls = normalizeSocials(user.socials);
+  const entries = normalizeSocials(user.socials);
   const links = [];
-  for (const raw of urls) {
-    const value = String(raw || "").trim();
+  for (const entry of entries) {
+    const value = String(entry.url || "").trim();
     if (!value) continue;
     let href = null;
     if (/^https?:\/\//i.test(value)) {
@@ -738,13 +760,7 @@ function profileSocials(user, show) {
       } catch (err) { href = null; }
     }
     if (!href) continue;
-    const site = SOCIAL_SITES.find((s) => {
-      try {
-        const host = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
-        return host === s.host || (s.alt || []).some((a) => host === a || host.endsWith("." + a)) || host.endsWith("." + s.host);
-      } catch (err) { return false; }
-    });
-    const label = site ? site.label : "Link";
+    const label = String(entry.name || "").trim() || socialIconLabel(value);
     links.push(
       el("a", {
         class: "profile-social",
@@ -5201,7 +5217,16 @@ function editProfileForm(user) {
       if (!socialVisible) return [];
       const box = form.querySelector(".social-fields");
       if (!box) return [];
-      return [...box.querySelectorAll("input")].map((input) => String(input.value || "").trim()).filter(Boolean);
+      const rows = [...box.querySelectorAll(".social-field")];
+      const out = [];
+      for (const row of rows) {
+        const inputs = [...row.querySelectorAll("input")];
+        const url = String(inputs[0]?.value || "").trim();
+        if (!url) continue;
+        const name = String(inputs[1]?.value || "").trim();
+        out.push({ url, name: name || socialIconLabel(url) });
+      }
+      return out;
     };
     const socialsChanged = socialVisible && JSON.stringify(collectSocials()) !== JSON.stringify(savedSocials);
     const changed =
@@ -5213,20 +5238,30 @@ function editProfileForm(user) {
     saveButton.disabled = !changed;
   };
 
-  const socialFieldRow = (value) => {
-    const input = el("input", {
+  const socialFieldRow = (entry) => {
+    const urlValue = entry && typeof entry === "object" ? entry.url : entry;
+    const nameValue = entry && typeof entry === "object" ? entry.name : "";
+    const urlInput = el("input", {
       class: "field",
       maxlength: "160",
       placeholder: "Paste a social link",
-      value: value || null,
+      value: urlValue || null,
       "aria-label": "Social link",
     });
-    const iconSpan = el("span", { class: "social-field-icon", "aria-hidden": "true" }, icon(socialIconForUrl(String(value || "").trim()) || "link"));
+    const nameInput = el("input", {
+      class: "field",
+      maxlength: "40",
+      placeholder: "Name",
+      value: nameValue || null,
+      "aria-label": "Social name",
+    });
+    const iconSpan = el("span", { class: "social-field-icon", "aria-hidden": "true" }, icon(socialIconForUrl(String(urlValue || "").trim()) || "link"));
     const row = el(
       "div",
       { class: "social-field" },
       iconSpan,
-      input,
+      urlInput,
+      nameInput,
       el("button", {
         class: "link-btn",
         type: "button",
@@ -5237,10 +5272,14 @@ function editProfileForm(user) {
         },
       })
     );
-    input.addEventListener("input", () => {
-      iconSpan.replaceChildren(icon(socialIconForUrl(input.value.trim()) || "link"));
+    urlInput.addEventListener("input", () => {
+      iconSpan.replaceChildren(icon(socialIconForUrl(urlInput.value.trim()) || "link"));
+      if (!nameInput.value.trim()) {
+        nameInput.value = socialIconLabel(urlInput.value.trim());
+      }
       syncSave();
     });
+    nameInput.addEventListener("input", () => { syncSave(); });
     return row;
   };
 
@@ -5322,7 +5361,7 @@ function editProfileForm(user) {
               },
             })
           ),
-          el("p", { class: "notice", text: "Paste a social link. Known sites show their icon." })
+          null
         )
       : null,
     el(
@@ -5351,9 +5390,7 @@ function editProfileForm(user) {
       if (userProblem) { toast(userProblem); return; }
       if (usernameTaken(username, user.id)) { toast("This username is unavailable."); return; }
     }
-    const socials = socialVisible
-      ? [...form.querySelector(".social-fields").querySelectorAll("input")].map((input) => String(input.value || "").trim()).filter(Boolean)
-      : undefined;
+    const socials = socialVisible ? collectSocials() : undefined;
     let result;
     spin(saveButton, true);
     try {

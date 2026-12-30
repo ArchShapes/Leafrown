@@ -1960,12 +1960,12 @@ async function acceptTerms(request, env, user) {
 }
 
 const SOCIAL_INFO = {
-  twitch: { host: "twitch.tv", alt: [], base: "https://www.twitch.tv/" },
-  youtube: { host: "youtube.com", alt: [], base: "https://www.youtube.com/@" },
-  x: { host: "x.com", alt: ["twitter.com"], base: "https://x.com/" },
-  instagram: { host: "instagram.com", alt: [], base: "https://www.instagram.com/" },
-  github: { host: "github.com", alt: [], base: "https://github.com/" },
-  tiktok: { host: "tiktok.com", alt: [], base: "https://www.tiktok.com/@" },
+  twitch: { host: "twitch.tv", alt: [], base: "https://www.twitch.tv/", label: "Twitch" },
+  youtube: { host: "youtube.com", alt: [], base: "https://www.youtube.com/@", label: "YouTube" },
+  x: { host: "x.com", alt: ["twitter.com"], base: "https://x.com/", label: "X" },
+  instagram: { host: "instagram.com", alt: [], base: "https://www.instagram.com/", label: "Instagram" },
+  github: { host: "github.com", alt: [], base: "https://github.com/", label: "GitHub" },
+  tiktok: { host: "tiktok.com", alt: [], base: "https://www.tiktok.com/@", label: "TikTok" },
 };
 
 function socialUrlFromEntry(site, value) {
@@ -1985,31 +1985,64 @@ function socialUrlFromEntry(site, value) {
   return info.base + encodeURIComponent(handle);
 }
 
-/* Social links are now a list of URLs. Old site -> handle objects are converted. */
+/* Social links are now a list of { url, name }. Old formats are converted. */
+function socialNameForUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    for (const info of Object.values(SOCIAL_INFO)) {
+      if (host === info.host || (info.alt || []).some((a) => host === a || host.endsWith("." + a)) || host.endsWith("." + info.host)) {
+        return info.label || null;
+      }
+    }
+  } catch (err) {}
+  return null;
+}
+
+function cleanSocialEntry(item) {
+  let raw = item;
+  if (typeof raw === "string") raw = { url: raw };
+  if (!raw || typeof raw !== "object") return null;
+  const rawUrl = cleanText(String(raw.url ?? raw.href ?? "")).trim().slice(0, 160);
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
+  let url = null;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol === "http:" || u.protocol === "https:") url = u.href;
+  } catch (err) { return null; }
+  if (!url) return null;
+  let name = cleanText(String(raw.name ?? raw.label ?? "")).trim().slice(0, 40);
+  if (!name) name = socialNameForUrl(url);
+  const entry = { url };
+  if (name) entry.name = name;
+  return entry;
+}
+
 function parseSocials(value) {
   let parsed = value;
   if (typeof value === "string") {
     try { parsed = JSON.parse(value || "[]"); } catch (err) { return []; }
   }
   const out = [];
+  const seen = new Set();
   if (Array.isArray(parsed)) {
     for (const item of parsed) {
-      const text = cleanText(String(item ?? "")).trim().slice(0, 160);
-      if (!text) continue;
-      if (/^https?:\/\//i.test(text)) {
-        try {
-          const url = new URL(text);
-          if (url.protocol === "http:" || url.protocol === "https:") out.push(url.href);
-        } catch (err) {}
-      }
+      const entry = cleanSocialEntry(item);
+      if (!entry || seen.has(entry.url)) continue;
+      seen.add(entry.url);
+      out.push(entry);
     }
   } else if (parsed && typeof parsed === "object") {
     for (const [site, val] of Object.entries(parsed)) {
       const url = socialUrlFromEntry(site, val);
-      if (url) out.push(url);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      const info = SOCIAL_INFO[site];
+      const entry = { url };
+      if (info && info.label) entry.name = info.label;
+      out.push(entry);
     }
   }
-  return [...new Set(out)].slice(0, 20);
+  return out.slice(0, 20);
 }
 
 function cleanSocials(raw) {

@@ -2058,6 +2058,7 @@ textarea.field {
 }
 .social-field-icon .icon { width: 18px; height: 18px; }
 .social-field .field { flex: 1 1 auto; min-width: 0; }
+.social-field .field:first-of-type { flex: 2 1 auto; }
 .social-field .link-btn { flex: none; }
 .social-add-row { margin-top: 8px; }
 
