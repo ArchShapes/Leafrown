@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.09";
+const APP_VERSION = "16.10";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5113,12 +5113,12 @@ function profileView(viewer, username) {
   if (bar) wrap.append(bar);
   if (!editingProfile) profileDraft = null;
 
-  const cover = (user.bannerUrl || own)
+  const cover = user.bannerUrl
     ? el(
         "div",
         { class: "profile-cover" },
-        user.bannerUrl ? el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: user.name + "\u2019s cover photo" }) : null,
-        own ? pictureButton("banner", "cover-edit", user.bannerUrl ? "Edit cover photo" : "Add cover photo") : null
+        el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: user.name + "\u2019s cover photo" }),
+        own ? pictureButton("banner", "cover-edit", "Edit cover photo") : null
       )
     : null;
   wrap.append(
@@ -5129,6 +5129,7 @@ function profileView(viewer, username) {
         "div",
         { class: "profile-media" },
         cover,
+        own && !user.bannerUrl ? pictureButton("banner", "cover-add", "Add cover photo") : null,
         el("div", { class: "profile-face" }, avatar(user, "xl"), own ? pictureButton("avatar", "face-edit", "Change profile photo", true) : null)
       ),
       el(
