@@ -1149,6 +1149,14 @@ async function ensureSchema(env) {
      )`
   ).run();
 
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS banners (
+       user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+       image      TEXT NOT NULL,
+       updated_at INTEGER NOT NULL
+     )`
+  ).run();
+
   const columnsFor = async (table) => {
     const rows = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
     return (rows.results || []).map((row) => row.name);
