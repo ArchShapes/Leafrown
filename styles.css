@@ -25,12 +25,12 @@
   --surface-soft: #fdfcf9;
   --border: #ece8df;
   --border-strong: #ddd8cc;
-  --border-focus: #f3b183;
+  --border-focus: #d9a48f;
   --text: #34312c;
   --muted: #7f7a70;
   --placeholder: #9a948a;
-  --accent: #f97316;
-  --accent-dark: #e3640a;
+  --accent: #c96442;
+  --accent-dark: #b95a3d;
   --accent-ink: #ffffff;
   --danger: #b3261e;
   --hover: #f2efe7;
@@ -41,7 +41,7 @@
   --toast-bg: #2c2a26;
   --toast-text: #faf9f5;
   --gray-btn: #d9d5cd;
-  --halo: rgba(249, 115, 22, 0.14);
+  --halo: rgba(201, 100, 66, 0.16);
   --outline-file: #4379bb;
   --tile-filter: brightness(0.97);
   --radius: 13px;
@@ -75,12 +75,12 @@ html[data-theme="dark"] {
   --surface-soft: #272727;
   --border: #303030;
   --border-strong: #3c3c3c;
-  --border-focus: #bd7448;
+  --border-focus: #9a6652;
   --text: #ececec;
   --muted: #a3a3a3;
   --placeholder: #707070;
-  --accent: #f97316;
-  --accent-dark: #fb8a3c;
+  --accent: #d97757;
+  --accent-dark: #e08a6c;
   --accent-ink: #ffffff;
   --danger: #f0938a;
   --hover: #2d2d2d;
@@ -91,7 +91,7 @@ html[data-theme="dark"] {
   --toast-bg: #ececec;
   --toast-text: #1b1b1b;
   --gray-btn: #474747;
-  --halo: rgba(249, 115, 22, 0.18);
+  --halo: rgba(217, 119, 87, 0.2);
   --lift: rgba(255, 255, 255, 0.05);
   --tile-filter: brightness(1.08);
   --shadow: none;
@@ -1514,8 +1514,8 @@ textarea.field {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(1200px 600px at 12% 8%, rgba(249, 115, 22, 0.12), transparent 60%),
-    radial-gradient(900px 500px at 92% 95%, rgba(249, 115, 22, 0.07), transparent 60%),
+    radial-gradient(1200px 600px at 12% 8%, rgba(201, 100, 66, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 92% 95%, rgba(201, 100, 66, 0.07), transparent 60%),
     radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.05) 100%);
 }
 
@@ -2737,11 +2737,12 @@ textarea.field {
   height: 16px;
 }
 
-/* Your own photo in a comment switches the Leafrown account on and off. */
-.comment-face-switch { display: inline-flex; border-radius: 50%; cursor: pointer; }
-.comment-face-switch .avatar { display: block; }
-.comment-face-switch:hover .avatar { box-shadow: 0 0 0 2px var(--hover-strong, #d9d6cd); }
-.comment-face-switch.on .avatar { box-shadow: 0 0 0 2px var(--accent); }
+/* The photo next to a comment box switches the Leafrown account on and off. */
+.say-face-btn { border: 0; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
+.comment-form .say-face-btn { justify-self: center; align-self: center; }
+.say-face-btn .avatar { display: block; }
+.say-face-btn:hover .avatar { box-shadow: 0 0 0 2px var(--border-strong); }
+.say-face-btn.on .avatar { box-shadow: 0 0 0 2px var(--accent); }
 
 .comment-act.liked {
   color: var(--accent);
@@ -6056,8 +6057,8 @@ html[data-mobile="on"] .post {
   --muted: #a8a198;
   --border: #38342f;
   --border-strong: #3f3a35;
-  --accent: #f97316;
-  --halo: rgba(249, 115, 22, 0.2);
+  --accent: #e8855f;
+  --halo: rgba(232, 133, 95, 0.2);
   background: var(--surface);
   color: var(--text);
   border-radius: 16px;
@@ -7843,7 +7844,6 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   /* Only the leaf mark fits next to the theme switch on a phone. */
   .lp-brand span { display: none; }
 }
-.lp-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
 .lp-art { position: relative; width: 100%; max-width: 540px; justify-self: center; padding: 0 0 36px 36px; }
 .lp-main-photo { display: block; width: 100%; aspect-ratio: 1 / 0.92; object-fit: cover; border-radius: 120px 20px 20px 20px; }
 .lp-inset { position: absolute; left: 0; bottom: 0; width: 30%; aspect-ratio: 3 / 4; object-fit: cover; border: 5px solid var(--bg); border-radius: 16px; }

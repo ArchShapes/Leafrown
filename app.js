@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.81";
+const APP_VERSION = "15.82";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -632,7 +632,7 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
 /* Staff get the badge image. */
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  return el("img", { class: "staff-badge", src: "staffbadge-F97316.png?v=" + APP_VERSION.replace(".", ""), alt: "Leafrown staff", title: "Leafrown staff" });
+  return el("img", { class: "staff-badge", src: "staffbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Leafrown staff", title: "Leafrown staff" });
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
@@ -656,7 +656,7 @@ function isVerified(user) {
 /* Verified accounts get the badge image. */
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
-  return el("img", { class: "verified-badge", src: "verifiedbadge-F97316.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
+  return el("img", { class: "verified-badge", src: "verifiedbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
 }
 
 function bannedTag(user, viewer) {
@@ -1691,7 +1691,7 @@ function landingView(user) {
       el(
         "div",
         { class: "lp-brand" },
-        el("img", { src: "/favicon.svg?v=1581", alt: "" }),
+        el("img", { src: "/favicon.svg?v=1582", alt: "" }),
         el("span", { text: "Leafrown" })
       ),
       el(
@@ -1711,13 +1711,10 @@ function landingView(user) {
           "div",
           {},
           el("h1", {}, "Small posts, kept close."),
-          el("p", { class: "lp-lead", text: "Share a photo or a few words, and choose who gets to see them." }),
+          el("p", { class: "lp-lead", text: "Share posts with the internet." }),
           signedIn
             ? button("Open Leafrown", openApp, "btn primary lp-go")
-            : [
-                button("Create account", () => startAuth("up"), "btn primary lp-go"),
-                el("p", { class: "lp-note", text: "Just a username and password. No email needed." }),
-              ]
+            : button("Create account", () => startAuth("up"), "btn primary lp-go")
         ),
         el(
           "div",
@@ -3282,7 +3279,29 @@ function openCommentsModal(postId) {
 /* The small face on the left of a comment box. */
 function sayFace() {
   const viewer = me();
+  if (viewer && maySwitchBrand()) {
+    const btn = el("button", { class: "say-face say-face-btn", type: "button" });
+    btn.addEventListener("click", toggleLeafrownMode);
+    paintSayFace(btn, viewer);
+    return btn;
+  }
   return el("span", { class: "say-face" }, viewer ? avatar(viewer, "sm") : null);
+}
+
+/* Shows who the next comment posts as. Only @archshapes gets this switch. */
+function paintSayFace(btn, viewer) {
+  const title = leafrownMode ? "Commenting as Leafrown. Click to go back." : "Click to comment as Leafrown.";
+  btn.classList.toggle("on", leafrownMode);
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.setAttribute("aria-pressed", leafrownMode ? "true" : "false");
+  btn.replaceChildren(avatar(leafrownMode ? { username: "leafrown", name: "Leafrown" } : viewer, "sm"));
+  const form = btn.closest(".comment-form");
+  const field = form && form.querySelector(".field");
+  if (field) {
+    if (!field.dataset.placeholder) field.dataset.placeholder = field.placeholder;
+    field.placeholder = leafrownMode ? "Comment as Leafrown\u2026" : field.dataset.placeholder;
+  }
 }
 
 /* @archshapes can write comments as the Leafrown account.
@@ -3303,8 +3322,9 @@ function toggleLeafrownMode() {
   try {
     localStorage.setItem("leafrown.brandMode", leafrownMode ? "1" : "0");
   } catch (err) {}
-  toast(leafrownMode ? "Comments now post as Leafrown. Click your photo again to go back." : "Comments post as @" + me().username + " again.");
-  if (activeComments) activeComments.paint();
+  const viewer = me();
+  document.querySelectorAll(".say-face-btn").forEach((btn) => paintSayFace(btn, viewer));
+  toast(leafrownMode ? "Comments now post as Leafrown. Click your photo next to the comment box to go back." : "Comments post as @" + me().username + " again.");
 }
 
 function commentItem(comment, post) {
@@ -3410,30 +3430,11 @@ function commentItem(comment, post) {
   })();
 
   const isTarget = targetCommentId && comment.id === targetCommentId;
-  /* The photo of your own comment switches the Leafrown account on and off. */
-  const switchFace = !!viewer && comment.userId === viewer.id && maySwitchBrand();
-  const faceTitle = leafrownMode ? "Commenting as Leafrown. Click to go back." : "Click to comment as Leafrown.";
   const commentNode = el(
     "div",
     { class: "comment" + (isTarget ? " comment-target" : ""), id: "comment-" + comment.id },
     commenter
-      ? el(
-          "a",
-          switchFace
-            ? {
-                href: "#",
-                class: "comment-face-switch" + (leafrownMode ? " on" : ""),
-                title: faceTitle,
-                "aria-label": faceTitle,
-                "aria-pressed": leafrownMode ? "true" : "false",
-                onclick: (event) => {
-                  event.preventDefault();
-                  toggleLeafrownMode();
-                },
-              }
-            : { href, "aria-label": commenter.username },
-          avatar(commenter, "xs")
-        )
+      ? el("a", { href, "aria-label": commenter.username }, avatar(commenter, "xs"))
       : null,
     // Name (with badge, if any) and text stay in the card, even for a
     // GIF-only comment. The GIF sits free below the card.
@@ -7557,7 +7558,7 @@ function bootLeaf() {
   svg.setAttribute("class", "boot-leaf");
   const fill = document.createElementNS("http://www.w3.org/2000/svg", "path");
   fill.setAttribute("d", BOOT_LEAF[0]);
-  fill.setAttribute("fill", "#F97316");
+  fill.setAttribute("fill", "#C45E3D");
   svg.append(fill);
   const veins = document.createElementNS("http://www.w3.org/2000/svg", "g");
   veins.setAttribute("fill", "none");
