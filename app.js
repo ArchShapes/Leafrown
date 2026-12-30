@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.97";
+const APP_VERSION = "15.98";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5108,6 +5108,9 @@ function profileView(viewer, username) {
   const wrap = el("div");
   const bar = own ? publishBar() : null;
   if (bar) wrap.append(bar);
+  if (user.bannerUrl) {
+    wrap.append(el("div", { class: "profile-banner" }, el("img", { src: user.bannerUrl, alt: "Banner", class: "profile-banner-img" })));
+  }
   wrap.append(
     el(
       "div",
@@ -5203,6 +5206,41 @@ function editProfileForm(user) {
     },
   });
 
+  const bannerInput = el("input", {
+    type: "file",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
+    class: "hidden-input",
+    "aria-label": "Choose a profile banner",
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      try {
+        const image = await imageToDataUrl(file, 900);
+        const result = await api("/me", { method: "PATCH", body: { banner: image } });
+        if (result?.user) data.user = result.user;
+      } catch (err) {
+        toast(err.message);
+        return;
+      }
+      toast("Profile banner saved.");
+      if ("caches" in window) { const ks = await caches.keys(); for (const k of ks) { const c = await caches.open(k); const reqs = await c.keys(); for (const r of reqs) { if (r.url.includes("/banner")) await c.delete(r); } } }
+      await reload();
+    },
+  });
+
+  const saveBanner = async (banner) => {
+    try {
+      const result = await api("/me", { method: "PATCH", body: { banner } });
+      if (result?.user) data.user = result.user;
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
+    toast(banner ? "Profile banner saved." : "Profile banner removed.");
+    await reload();
+  };
+
   const savePhoto = async (avatar) => {
     try {
       const result = await api("/me", { method: "PATCH", body: { avatar } });
@@ -5239,26 +5277,26 @@ function editProfileForm(user) {
     pronouns: String(user.pronouns || "").trim(),
   };
   const saveButton = el("button", { class: "btn primary check-white edit-save", type: "submit", text: "Save", disabled: true });
+  const collectSocials = () => {
+    if (!socialVisible) return [];
+    const box = form.querySelector(".social-fields");
+    if (!box) return [];
+    const rows = [...box.querySelectorAll(".social-field")];
+    const out = [];
+    for (const row of rows) {
+      const inputs = [...row.querySelectorAll("input")];
+      const url = String(inputs[0]?.value || "").trim();
+      if (!url) continue;
+      const name = String(inputs[1]?.value || "").trim();
+      out.push({ url, name: name || socialIconLabel(url) });
+    }
+    return out;
+  };
   const syncSave = () => {
     const name = String(form.elements.name.value || "").trim();
     const username = String(form.elements.username.value || "").trim().toLowerCase();
     const bio = String(form.elements.bio.value || "").trim();
     const pronouns = String(form.elements.pronouns.value || "").trim();
-    const collectSocials = () => {
-      if (!socialVisible) return [];
-      const box = form.querySelector(".social-fields");
-      if (!box) return [];
-      const rows = [...box.querySelectorAll(".social-field")];
-      const out = [];
-      for (const row of rows) {
-        const inputs = [...row.querySelectorAll("input")];
-        const url = String(inputs[0]?.value || "").trim();
-        if (!url) continue;
-        const name = String(inputs[1]?.value || "").trim();
-        out.push({ url, name: name || socialIconLabel(url) });
-      }
-      return out;
-    };
     const socialsChanged = socialVisible && JSON.stringify(collectSocials()) !== JSON.stringify(savedSocials);
     const changed =
       name !== baselineProfile.name ||
@@ -5315,6 +5353,18 @@ function editProfileForm(user) {
   };
 
   form.append(
+    el(
+      "div",
+      { class: "edit-banner" },
+      user.bannerUrl ? el("img", { class: "edit-banner-img", src: user.bannerUrl, alt: "Banner" }) : el("div", { class: "edit-banner-empty", text: "No banner" }),
+      el(
+        "div",
+        { class: "edit-banner-actions" },
+        el("button", { class: "btn", type: "button", onclick: () => bannerInput.click() }, icon("image"), el("span", { text: user.bannerUrl ? "Change banner" : "Add Banner" })),
+        user.bannerUrl ? el("button", { class: "link-btn", type: "button", onclick: () => saveBanner(null) }, icon("trash"), el("span", { text: "Remove Banner" })) : null
+      ),
+      bannerInput
+    ),
     el(
       "div",
       { class: "edit-photo" },
