@@ -7955,7 +7955,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 
 /* Profile card: cover on top, photo overlapping it. */
 .profile-card { margin-bottom: 18px; border: 0; background: none; }
-.profile-media { border: 1px solid var(--border); border-radius: 24px; background: var(--surface); overflow: hidden; }
+.profile-media { border: 0; background: none; overflow: visible; }
 .main .profile-card .profile-media { margin: 0; }
 .profile-card .profile-meta { width: 100%; }
 .profile-cover { position: relative; width: 100%; aspect-ratio: 2.7 / 1; min-height: 130px; background: linear-gradient(180deg, var(--image-bg), var(--border-strong)); }
