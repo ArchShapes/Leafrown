@@ -7935,3 +7935,13 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   border: 0;
   background: var(--accent);
 }
+
+/* ---------- v15.91: Account/Developer off checkmarks match Appearance radios ---------- */
+.main .set-card .set-opt.appearance-like > .check-box {
+  border: 1.5px solid #7a7c80;
+  background: transparent;
+}
+.main .set-card .set-opt.appearance-like > .check-input:checked + .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}

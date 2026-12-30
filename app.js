@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.90";
+const APP_VERSION = "15.91";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6194,7 +6194,7 @@ function settingsView() {
     render();
   };
 
-  const toggleRow = (label, hint, checked, onChange, iconName = "gear", disabled = false) => {
+  const toggleRow = (label, hint, checked, onChange, iconName = "gear", disabled = false, extraClass = "") => {
     const input = el("input", {
       type: "checkbox",
       class: "check-input",
@@ -6204,7 +6204,7 @@ function settingsView() {
     });
     return el(
       "label",
-      { class: "set-opt" + (checked ? " on" : "") + (disabled ? " locked-opt" : "") },
+      { class: "set-opt" + (checked ? " on" : "") + (disabled ? " locked-opt" : "") + (extraClass ? " " + extraClass : "") },
       el("span", { class: "set-opt-icon", "aria-hidden": "true" }, icon(iconName)),
       input,
       el("span", { class: "check-box", "aria-hidden": "true" }),
@@ -6458,7 +6458,7 @@ function settingsView() {
     el("div", { class: "set-options" },
       toggleRow("Developer mode", "Show extra developer options in Settings and on your profile", settings.developerMode, (on) =>
         saveSettings({ developerMode: on }, on ? "Developer mode is on." : "Developer mode is off."),
-        "code"
+        "code", false, "appearance-like"
       )
     )
   );
@@ -6472,7 +6472,7 @@ function settingsView() {
       el("div", { class: "set-options" },
         toggleRow("Profile socials", "Show social icons on your profile and add them in the profile editor", settings.socialLinks, (on) =>
           saveSettings({ socialLinks: on }, on ? "Profile socials are on." : "Profile socials are off."),
-          "link"
+          "link", false, "appearance-like"
         )
       )
     );
