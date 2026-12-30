@@ -3674,7 +3674,7 @@ async function updateSettings(request, env, user) {
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
     `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, developer_mode, social_links, video_posts, font)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
        allow_friends = excluded.allow_friends,
