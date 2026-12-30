@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.00";
+const APP_VERSION = "16.01";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -27,6 +27,8 @@ let authMode = "in";
 let authError = "";
 let signupStartedAt = Date.now();
 let editingProfile = false;
+/* Typed but unsaved edits, so a photo upload does not wipe them. */
+let profileDraft = null;
 let editingDiscussion = null;
 let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
 let draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
@@ -4934,6 +4936,7 @@ function editDiscussionForm(disc) {
   );
 
   form.addEventListener("input", syncSave);
+  syncSave();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -5108,23 +5111,33 @@ function profileView(viewer, username) {
   const wrap = el("div");
   const bar = own ? publishBar() : null;
   if (bar) wrap.append(bar);
-  if (user.bannerUrl) {
-    wrap.append(el("div", { class: "profile-banner" }, el("img", { src: user.bannerUrl, alt: "Banner", class: "profile-banner-img" })));
-  }
+  if (!editingProfile) profileDraft = null;
+
+  const cover = el(
+    "div",
+    { class: "profile-cover" },
+    user.bannerUrl ? el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: user.name + "\u2019s cover photo" }) : null,
+    own ? pictureButton("banner", "cover-edit", user.bannerUrl ? "Edit cover photo" : "Add cover photo") : null
+  );
   wrap.append(
     el(
       "div",
-      { class: "profile-head" },
-      avatar(user, "xl"),
+      { class: "profile-card" },
+      cover,
       el(
         "div",
-        { class: "profile-meta" },
-        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
-        el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " · " + user.pronouns : ""),
-        user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
-        profileSocials(user, socialsOn()),
-        el("div", { class: "profile-stats", text: stats }),
-        actions
+        { class: "profile-head" },
+        el("div", { class: "profile-face" }, avatar(user, "xl"), own ? pictureButton("avatar", "face-edit", "Change profile photo", true) : null),
+        el(
+          "div",
+          { class: "profile-meta" },
+          el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
+          el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " \u00b7 " + user.pronouns : ""),
+          user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
+          profileSocials(user, socialsOn()),
+          el("div", { class: "profile-stats", text: stats }),
+          actions
+        )
       )
     )
   );
@@ -5180,78 +5193,52 @@ function wrapEditLikeComments({ className, title, form, close }) {
   return back;
 }
 
+/* Save or remove the profile photo ("avatar") or cover photo ("banner"). */
+async function savePicture(kind, value) {
+  const label = kind === "banner" ? "Cover photo" : "Profile photo";
+  try {
+    const result = await api("/me", { method: "PATCH", body: { [kind]: value } });
+    if (result?.user) data.user = result.user;
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  toast(label + (value ? " saved." : " removed."));
+  await reload();
+}
+
+/* A button that opens the file picker and uploads the chosen picture. */
+function pictureButton(kind, className, label, iconOnly = false) {
+  const input = el("input", {
+    type: "file",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
+    class: "hidden-input",
+    "aria-label": label,
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      button.disabled = true;
+      try {
+        await savePicture(kind, await imageToDataUrl(file, kind === "banner" ? 1600 : 320));
+      } catch (err) {
+        toast(err.message);
+      }
+      button.disabled = false;
+    },
+  });
+  const button = el(
+    "button",
+    { class: "btn picture-btn", type: "button", title: label, "aria-label": label, onclick: () => input.click() },
+    icon("camera"),
+    iconOnly ? null : el("span", { text: label })
+  );
+  return el("div", { class: className }, button, input);
+}
+
 function editProfileForm(user) {
-  const form = el("form", { class: "card edit-form" });
-
-  const photoInput = el("input", {
-    type: "file",
-    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
-    class: "hidden-input",
-    "aria-label": "Choose a profile photo",
-    onchange: async (event) => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (!file) return;
-      try {
-        const image = await imageToDataUrl(file, 320);
-        const result = await api("/me", { method: "PATCH", body: { avatar: image } });
-        if (result?.user) data.user = result.user;
-      } catch (err) {
-        toast(err.message);
-        return;
-      }
-      toast("Profile photo saved.");
-      if ("caches" in window) { const ks = await caches.keys(); for (const k of ks) { const c = await caches.open(k); const reqs = await c.keys(); for (const r of reqs) { if (r.url.includes("/avatar")) await c.delete(r); } } }
-      await reload();
-    },
-  });
-
-  const bannerInput = el("input", {
-    type: "file",
-    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
-    class: "hidden-input",
-    "aria-label": "Choose a profile banner",
-    onchange: async (event) => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (!file) return;
-      try {
-        const image = await imageToDataUrl(file, 900);
-        const result = await api("/me", { method: "PATCH", body: { banner: image } });
-        if (result?.user) data.user = result.user;
-      } catch (err) {
-        toast(err.message);
-        return;
-      }
-      toast("Profile banner saved.");
-      if ("caches" in window) { const ks = await caches.keys(); for (const k of ks) { const c = await caches.open(k); const reqs = await c.keys(); for (const r of reqs) { if (r.url.includes("/banner")) await c.delete(r); } } }
-      await reload();
-    },
-  });
-
-  const saveBanner = async (banner) => {
-    try {
-      const result = await api("/me", { method: "PATCH", body: { banner } });
-      if (result?.user) data.user = result.user;
-    } catch (err) {
-      toast(err.message);
-      return;
-    }
-    toast(banner ? "Profile banner saved." : "Profile banner removed.");
-    await reload();
-  };
-
-  const savePhoto = async (avatar) => {
-    try {
-      const result = await api("/me", { method: "PATCH", body: { avatar } });
-      if (result?.user) data.user = result.user;
-    } catch (err) {
-      toast(err.message);
-      return;
-    }
-    toast(avatar ? "Profile photo saved." : "Profile photo removed.");
-    await reload();
-  };
+  const form = el("form", { class: "card edit-form profile-form" });
+  const draft = profileDraft || {};
 
   /* Team accounts can keep one display name. @nobubble stays "nobubble". */
   const fixedName = String(user.username || "").toLowerCase() === "nobubble";
@@ -5305,6 +5292,22 @@ function editProfileForm(user) {
       pronouns !== baselineProfile.pronouns ||
       socialsChanged;
     saveButton.disabled = !changed;
+
+    const rows = [...form.querySelectorAll(".social-field")].map((row) => {
+      const [url, label] = row.querySelectorAll("input");
+      return { url: url.value, name: label.value };
+    });
+    profileDraft = {
+      name: form.elements.name.value,
+      username: form.elements.username.value,
+      bio: form.elements.bio.value,
+      pronouns: form.elements.pronouns.value,
+      ...(socialVisible ? { socials: rows } : {}),
+    };
+    for (const counter of form.querySelectorAll("[data-count]")) {
+      const field = form.elements[counter.dataset.count];
+      counter.textContent = field.value.length + "/" + field.maxLength;
+    }
   };
 
   const socialFieldRow = (entry) => {
@@ -5355,30 +5358,20 @@ function editProfileForm(user) {
   form.append(
     el(
       "div",
-      { class: "edit-banner" },
-      user.bannerUrl ? el("img", { class: "edit-banner-img", src: user.bannerUrl, alt: "Banner" }) : el("div", { class: "edit-banner-empty", text: "No banner" }),
+      { class: "edit-media" },
       el(
         "div",
-        { class: "edit-banner-actions" },
-        el("button", { class: "btn", type: "button", onclick: () => bannerInput.click() }, icon("image"), el("span", { text: user.bannerUrl ? "Change banner" : "Add Banner" })),
-        user.bannerUrl ? el("button", { class: "link-btn", type: "button", onclick: () => saveBanner(null) }, icon("trash"), el("span", { text: "Remove Banner" })) : null
+        { class: "profile-cover" },
+        user.bannerUrl ? el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: "Your cover photo" }) : null,
+        pictureButton("banner", "cover-edit", user.bannerUrl ? "Change cover" : "Add cover photo")
       ),
-      bannerInput
-    ),
-    el(
-      "div",
-      { class: "edit-photo" },
-      avatar(user, "lg"),
+      el("div", { class: "profile-face" }, avatar(user, "xl"), pictureButton("avatar", "face-edit", "Change profile photo", true)),
       el(
         "div",
-        { class: "edit-photo-side" },
-        el("button", { class: "btn", type: "button", text: user.avatarUrl ? "Change photo" : "Add photo", onclick: () => photoInput.click() }),
-        user.avatarUrl
-          ? el("button", { class: "link-btn", type: "button", text: "Remove photo", onclick: () => savePhoto(null) })
-          : null,
-        el("p", { class: "notice small", text: "A square photo works best." })
-      ),
-      photoInput
+        { class: "edit-media-links" },
+        user.avatarUrl ? el("button", { class: "link-btn", type: "button", text: "Remove photo", onclick: () => savePicture("avatar", null) }) : null,
+        user.bannerUrl ? el("button", { class: "link-btn", type: "button", text: "Remove cover", onclick: () => savePicture("banner", null) }) : null
+      )
     ),
     el(
       "div",
@@ -5389,7 +5382,7 @@ function editProfileForm(user) {
         id: "edit-name",
         name: "name",
         maxlength: "20",
-        value: user.name,
+        value: draft.name ?? user.name,
         readonly: fixedName ? "readonly" : null,
       }),
       fixedName ? el("p", { class: "notice", text: "This name is fixed." }) : null
@@ -5398,14 +5391,15 @@ function editProfileForm(user) {
       "div",
       {},
       el("label", { class: "label", for: "edit-username", text: "Username" }),
-      el("input", { class: "field", id: "edit-username", name: "username", maxlength: "20", value: user.username }),
+      el("input", { class: "field", id: "edit-username", name: "username", maxlength: "20", value: draft.username ?? user.username }),
       el("p", { class: "notice", text: usernameNote })
     ),
     el(
       "div",
       {},
       el("label", { class: "label", for: "edit-bio", text: "Bio" }),
-      el("textarea", { class: "field", id: "edit-bio", name: "bio", maxlength: "160", placeholder: "A short bio" }, user.bio || "")
+      el("textarea", { class: "field", id: "edit-bio", name: "bio", maxlength: "160", placeholder: "A short bio" }, draft.bio ?? user.bio ?? ""),
+      el("span", { class: "field-count", "data-count": "bio" })
     ),
     el(
       "div",
@@ -5417,7 +5411,7 @@ function editProfileForm(user) {
         name: "pronouns",
         maxlength: "40",
         placeholder: "e.g. she/her — or anything you like",
-        value: user.pronouns || null,
+        value: (draft.pronouns ?? user.pronouns) || null,
         "aria-label": "Pronouns",
       }),
       el("p", { class: "notice", text: "Free text. Type any words you like." })
@@ -5427,7 +5421,7 @@ function editProfileForm(user) {
           "div",
           {},
           el("label", { class: "label", text: "Socials" }),
-          el("div", { class: "social-fields" }, ...savedSocials.map((value) => socialFieldRow(value))),
+          el("div", { class: "social-fields" }, ...(draft.socials ?? savedSocials).map((value) => socialFieldRow(value))),
           el(
             "div",
             { class: "social-add-row" },
@@ -5453,6 +5447,7 @@ function editProfileForm(user) {
   );
 
   form.addEventListener("input", syncSave);
+  syncSave();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

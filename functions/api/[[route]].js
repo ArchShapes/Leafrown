@@ -1014,7 +1014,7 @@ async function postsPage(env, user, before, globalOnly) {
       : { results: [] },
     env.DB.prepare(
       `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.created_at AS createdAt,
-              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, (b.user_id IS NOT NULL) AS hasBanner, b.updated_at AS bannerUpdatedAt, (b.user_id IS NOT NULL) AS hasBanner, b.updated_at AS bannerUpdatedAt, u.banned_at AS bannedAt, u.disabled_at AS disabledAt, u.email AS email,
+              u.username_changed_at AS usernameChangedAt, (a.user_id IS NOT NULL) AS hasAvatar, a.updated_at AS avatarUpdatedAt, (b.user_id IS NOT NULL) AS hasBanner, b.updated_at AS bannerUpdatedAt, u.banned_at AS bannedAt, u.disabled_at AS disabledAt, u.email AS email,
               COALESCE(s.allow_comments, 1) AS allowComments, COALESCE(s.hide_comments, 0) AS hideComments, COALESCE(s.hide_from_search, 0) AS hideFromSearch
          FROM users u
          LEFT JOIN avatars a ON a.user_id = u.id
@@ -1112,6 +1112,7 @@ async function currentUser(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
+    bannerUrl: row.hasBanner ? bannerUrlFor(row.id, row.bannerUpdatedAt) : null,
     staff: isStaff(row), archshapes: isArchShapes(row), verified: isVerified(row),
     banned: false,
     timedOutUntil: row.timedOutUntil || null,
@@ -1824,7 +1825,6 @@ async function signin(request, env) {
             (b.user_id IS NOT NULL) AS hasBanner, b.updated_at AS bannerUpdatedAt
        FROM users u LEFT JOIN avatars a ON a.user_id = u.id
          LEFT JOIN banners b ON b.user_id = u.id
-       LEFT JOIN banners b ON b.user_id = u.id
       WHERE u.username = ?`
   )
     .bind(username)
@@ -1855,6 +1855,7 @@ async function signin(request, env) {
     createdAt: row.createdAt,
     usernameChangedAt: row.usernameChangedAt || null,
     avatarUrl: row.hasAvatar ? avatarUrlFor(row.id, row.avatarUpdatedAt) : null,
+    bannerUrl: row.hasBanner ? bannerUrlFor(row.id, row.bannerUpdatedAt) : null,
     staff: isStaff(row), verified: isVerified(row),
     termsVersion: row.termsVersion || 0,
   };
@@ -3542,6 +3543,7 @@ async function wipeBannedUser(env, userId) {
     /* Sign-in and the main photo. */
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     env.DB.prepare("DELETE FROM avatars WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM banners WHERE user_id = ?").bind(userId),
   ];
   if (ops.length) await env.DB.batch(ops);
   /* Files live in other stores. Clear what is there, and go on if a store is absent. */
@@ -3549,6 +3551,7 @@ async function wipeBannedUser(env, userId) {
   for (const r of postIds) await gifsDeletePost(env, r.id).catch(() => {});
   if (env.MEDIA) {
     await env.MEDIA.prepare("DELETE FROM avatars WHERE user_id = ?").bind(userId).run().catch(() => {});
+    await env.MEDIA.prepare("DELETE FROM banners WHERE user_id = ?").bind(userId).run().catch(() => {});
     for (const r of feedbackIds) {
       await env.MEDIA.prepare("DELETE FROM feedback_images WHERE feedback_id = ?").bind(r.id).run().catch(() => {});
     }
