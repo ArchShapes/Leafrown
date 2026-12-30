@@ -7968,6 +7968,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .face-edit .picture-btn { width: 34px; padding: 0; border-radius: 50%; }
 .profile-card .profile-meta { padding-top: 14px; }
 .profile-card .profile-name { font-size: 26px; }
+.profile-card.no-cover .profile-head { padding-top: 22px; }
+.profile-card.no-cover .profile-face { margin-top: 0; }
 
 /* Profile editor */
 .edit-media .profile-cover { border-radius: 14px; overflow: hidden; }
@@ -7980,6 +7982,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 @media (max-width: 640px) {
   .main .profile-card .profile-head { flex-direction: column; gap: 0; padding: 0 16px 18px; }
   .profile-card .profile-face { margin-top: -52px; }
+  .profile-card.no-cover .profile-face { margin-top: 0; }
+  .profile-card.no-cover .profile-head { padding-top: 16px; }
   .profile-card .profile-face .avatar.xl { width: 112px; height: 112px; font-size: 36px; }
   .profile-card .profile-meta { width: 100%; padding-top: 10px; }
   .profile-card .profile-cover .picture-btn span { display: none; }

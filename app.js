@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.04";
+const APP_VERSION = "16.05";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5113,16 +5113,18 @@ function profileView(viewer, username) {
   if (bar) wrap.append(bar);
   if (!editingProfile) profileDraft = null;
 
-  const cover = el(
-    "div",
-    { class: "profile-cover" },
-    user.bannerUrl ? el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: user.name + "\u2019s cover photo" }) : null,
-    own ? pictureButton("banner", "cover-edit", user.bannerUrl ? "Edit cover photo" : "Add cover photo") : null
-  );
+  const cover = (user.bannerUrl || own)
+    ? el(
+        "div",
+        { class: "profile-cover" },
+        user.bannerUrl ? el("img", { class: "profile-cover-img", src: user.bannerUrl, alt: user.name + "\u2019s cover photo" }) : null,
+        own ? pictureButton("banner", "cover-edit", user.bannerUrl ? "Edit cover photo" : "Add cover photo") : null
+      )
+    : null;
   wrap.append(
     el(
       "div",
-      { class: "profile-card" },
+      { class: "profile-card" + (cover ? "" : " no-cover") },
       cover,
       el(
         "div",
@@ -5132,8 +5134,8 @@ function profileView(viewer, username) {
           "div",
           { class: "profile-meta" },
           el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
-          el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " \u00b7 " + user.pronouns : ""),
           user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
+          el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " \u00b7 " + user.pronouns : ""),
           profileSocials(user, socialsOn()),
           el("div", { class: "profile-stats", text: stats }),
           actions
