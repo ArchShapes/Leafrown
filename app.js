@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.95";
+const APP_VERSION = "15.96";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -20,7 +20,7 @@ const EMPTY_DATA = {
   feedback: [],
   reports: [],
   ipBans: [],
-      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, developerMode: false, socialLinks: false, font: "public" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, developerMode: false, socialLinks: false, videoPosts: false, font: "public" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -234,6 +234,37 @@ const ICON_NAMES = {
 function icon(name) {
   /* The glyph comes from the Phosphor font class, so it never counts as button text. */
   return el("span", { class: "icon ph ph-" + (ICON_NAMES[name] || "circle"), "aria-hidden": "true" });
+}
+
+function videoPlayer(src) {
+  const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true });
+  const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play", text: "\u25B6" });
+  const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1" });
+  const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
+  const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05" });
+  const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen", text: "\u26F6" });
+  const controls = el("div", { class: "vp-controls" }, playBtn, progress, time, volume, fullBtn);
+  const wrap = el("div", { class: "video-player" }, video, controls);
+  const fmt = (s) => {
+    if (!isFinite(s)) return "0:00";
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return m + ":" + String(sec).padStart(2, "0");
+  };
+  const update = () => {
+    if (video.duration) progress.value = String(Math.round((video.currentTime / video.duration) * 1000));
+    time.textContent = fmt(video.currentTime) + " / " + fmt(video.duration);
+  };
+  video.addEventListener("timeupdate", update);
+  video.addEventListener("loadedmetadata", update);
+  playBtn.addEventListener("click", (event) => { event.stopPropagation(); if (video.paused) video.play(); else video.pause(); });
+  video.addEventListener("play", () => { playBtn.textContent = "\u23F8"; });
+  video.addEventListener("pause", () => { playBtn.textContent = "\u25B6"; });
+  progress.addEventListener("input", () => { if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration; });
+  volume.addEventListener("input", () => { video.volume = Number(volume.value); });
+  fullBtn.addEventListener("click", (event) => { event.stopPropagation(); if (video.requestFullscreen) video.requestFullscreen(); });
+  video.addEventListener("click", () => { if (video.paused) video.play(); else video.pause(); });
+  return wrap;
 }
 
 /* A small line drawing for empty pages, with the text below it. */
@@ -2951,7 +2982,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
 
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   if (post.videoUrl) {
-    card.append(el("div", { class: "post-img-wrap" }, el("video", { class: "post-video", src: post.videoUrl, controls: true, preload: "metadata", style: "max-width:100%;border-radius:12px" })));
+    card.append(el("div", { class: "post-img-wrap" }, videoPlayer(post.videoUrl)));
   }
   if (!(post.imageUrls?.length || post.gifUrl || post.videoUrl)) card.classList.add("post-text-only");
   if (post.isGif && postImages.length) {
@@ -5982,13 +6013,13 @@ function createView(user, forDiscussion = null, options = {}) {
       { class: "create-toolbar" },
       el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
       el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton,
-        el("button", {
+        settings.videoPosts ? el("button", {
           class: "drop",
           type: "button",
           "aria-label": "Choose a video",
           title: "Choose a video",
           onclick: () => videoInput.click(),
-        }, icon("video"), el("span", { class: "drop-label", text: "Video" })))
+        }, icon("video"), el("span", { class: "drop-label", text: "Video" })) : null)
     )
   );
   card.append(
@@ -6563,6 +6594,10 @@ function settingsView() {
         toggleRow("Profile socials", "Show social icons on your profile and add them in the profile editor", settings.socialLinks, (on) =>
           saveSettings({ socialLinks: on }, on ? "Profile socials are on." : "Profile socials are off."),
           "link", false, "appearance-like"
+        ),
+        toggleRow("Video posts", "Allow attaching MP4 videos to posts", settings.videoPosts, (on) =>
+          saveSettings({ videoPosts: on }, on ? "Video posts are on." : "Video posts are off."),
+          "video", false, "appearance-like"
         )
       )
     );

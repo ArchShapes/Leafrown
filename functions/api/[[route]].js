@@ -1383,6 +1383,9 @@ async function ensureSchema(env) {
   if (!settingsColumns.includes("social_links")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN social_links INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (!settingsColumns.includes("video_posts")) {
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN video_posts INTEGER NOT NULL DEFAULT 0").run();
+  }
 
   await env.DB.batch([
     env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at DESC)"),
@@ -1418,6 +1421,7 @@ const DEFAULT_SETTINGS = {
   privateFollowing: 0,
   developerMode: 0,
   socialLinks: 0,
+  videoPosts: 0,
   font: "public",
 };
 
@@ -1434,6 +1438,7 @@ async function settingsFor(env, userId) {
             COALESCE(private_following, 0) AS privateFollowing,
             COALESCE(developer_mode, 0) AS developerMode,
             COALESCE(social_links, 0) AS socialLinks,
+            COALESCE(video_posts, 0) AS videoPosts,
             COALESCE(font, 'public') AS font
        FROM user_settings WHERE user_id = ?`
   )
@@ -1674,6 +1679,7 @@ async function buildState(env, user) {
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
       developerMode: !!settings.developerMode,
       socialLinks: !!settings.socialLinks,
+      videoPosts: !!settings.videoPosts,
       font: ["inter", "geist", "lexend", "public"].includes(settings.font) ? settings.font : "public",
     },
   };
@@ -3588,6 +3594,7 @@ async function updateSettings(request, env, user) {
     privateFollowing: body.privateFollowing === undefined ? !!current.privateFollowing : !!body.privateFollowing,
     developerMode: body.developerMode === undefined ? !!current.developerMode : !!body.developerMode,
     socialLinks: body.socialLinks === undefined ? !!current.socialLinks : !!body.socialLinks,
+    videoPosts: body.videoPosts === undefined ? !!current.videoPosts : !!body.videoPosts,
     font: ["inter", "geist", "lexend", "public"].includes(body.font)
       ? body.font
        : ["inter", "geist", "lexend", "public"].includes(current.font)
@@ -3597,7 +3604,7 @@ async function updateSettings(request, env, user) {
 
   if (next.hideFilteredWords) next.filterWords = true;
   await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, developer_mode, social_links, font)
+    `INSERT INTO user_settings (user_id, allow_comments, allow_friends, hide_from_search, allow_posts, hide_comments, filter_words, hide_filtered_words, desktop_notifications, dm_non_friends, private_followers, private_following, developer_mode, social_links, video_posts, font)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        allow_comments = excluded.allow_comments,
@@ -3613,9 +3620,10 @@ async function updateSettings(request, env, user) {
        private_following = excluded.private_following,
        developer_mode = excluded.developer_mode,
        social_links = excluded.social_links,
+       video_posts = excluded.video_posts,
        font = excluded.font`
   )
-    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.privateFollowers ? 1 : 0, next.privateFollowing ? 1 : 0, next.developerMode ? 1 : 0, next.socialLinks ? 1 : 0, next.font)
+    .bind(user.id, next.allowComments ? 1 : 0, next.allowFriends ? 1 : 0, next.hideFromSearch ? 1 : 0, 1, next.hideComments ? 1 : 0, next.filterWords ? 1 : 0, next.hideFilteredWords ? 1 : 0, next.desktopNotifications ? 1 : 0, next.dmNonFriends ? 1 : 0, next.privateFollowers ? 1 : 0, next.privateFollowing ? 1 : 0, next.developerMode ? 1 : 0, next.socialLinks ? 1 : 0, next.videoPosts ? 1 : 0, next.font)
     .run();
 
   return json({ settings: next });
@@ -3966,7 +3974,7 @@ export async function onRequest(context) {
           feedback: [],
           reports: [],
           ipBans: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, developerMode: false, socialLinks: false, font: "public" },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, developerMode: false, socialLinks: false, videoPosts: false, font: "public" },
         });
       }
       const limited = await rateLimitProblem(request, env, user.id);

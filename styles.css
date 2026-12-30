@@ -7952,3 +7952,12 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   border-color: var(--accent);
   background: var(--accent);
 }
+
+/* Custom video player */
+.video-player { position: relative; width: 100%; background: #000; border-radius: 0; overflow: hidden; }
+.vp-media { width: 100%; display: block; max-height: 70vh; background: #000; }
+.vp-controls { display: flex; align-items: center; gap: 8px; padding: 8px; background: rgba(0,0,0,0.7); color: #fff; }
+.vp-btn { background: transparent; border: 0; color: #fff; font-size: 16px; cursor: pointer; padding: 4px; }
+.vp-progress { flex: 1 1 auto; }
+.vp-volume { width: 70px; }
+.vp-time { font-size: 12px; white-space: nowrap; }
