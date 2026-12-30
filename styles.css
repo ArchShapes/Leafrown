@@ -7840,6 +7840,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .lp .lp-go { min-height: 52px; padding: 0 34px; font-size: 16px; font-weight: 700; border-radius: 12px; }
 @media (max-width: 640px) {
   .lp .lp-go { width: 100%; }
+  /* Only the leaf mark fits next to the theme switch on a phone. */
+  .lp-brand span { display: none; }
 }
 .lp-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
 .lp-art { position: relative; width: 100%; max-width: 540px; justify-self: center; padding: 0 0 36px 36px; }
