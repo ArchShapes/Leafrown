@@ -6411,18 +6411,10 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 }
 .settings-back { align-self: flex-start; }
 
-/* Fade in when switching between the category list and a category. */
+/* Settings stay still when an option changes or a category opens. */
 .settings-cats,
 .settings-detail {
-  animation: settings-fade-in 0.18s var(--ease) both;
-}
-@keyframes settings-fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-cats,
-  .settings-detail { animation: none; }
+  animation: none;
 }
 
 /* Terminal: while a command runs, the status sits where the prompt was, on the left. */
@@ -7836,20 +7828,20 @@ html[data-mobile="on"] .main .set-card {
   border-radius: 15px;
 }
 
-/* + Create sits 0.2px lower and has 12px corners. */
+/* + Create sits 0.3px lower than before and has 17px corners. */
 .topbar-create {
-  margin-top: -3.9px;
-  border-radius: 12px;
+  margin-top: -3.6px;
+  border-radius: 17px;
 }
 @media (max-width: 780px) {
   .topbar-create {
-    margin-top: 0.2px;
-    border-radius: 12px;
+    margin-top: 0.5px;
+    border-radius: 17px;
   }
 }
 html[data-mobile="on"] .topbar-create {
-  margin-top: 0.2px;
-  border-radius: 12px;
+  margin-top: 0.5px;
+  border-radius: 17px;
 }
 
 
