@@ -7954,8 +7954,9 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-time { font-size: 12px; white-space: nowrap; }
 
 /* Profile card: cover on top, photo overlapping it. */
-.profile-card { margin-bottom: 18px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); overflow: hidden; }
-.main .profile-card .profile-head { margin: 0; padding: 0 22px 22px; border: 0; border-radius: 0; background: none; gap: 18px; flex-direction: column; }
+.profile-card { margin-bottom: 18px; border: 0; background: none; }
+.profile-media { border: 1px solid var(--border); border-radius: 24px; background: var(--surface); overflow: hidden; }
+.main .profile-card .profile-media { margin: 0; }
 .profile-card .profile-meta { width: 100%; }
 .profile-cover { position: relative; width: 100%; aspect-ratio: 2.7 / 1; min-height: 130px; background: linear-gradient(180deg, var(--image-bg), var(--border-strong)); }
 .profile-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -7968,7 +7969,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .face-edit .picture-btn { width: 34px; padding: 0; border-radius: 50%; }
 .profile-card .profile-meta { padding-top: 14px; }
 .profile-card .profile-name { font-size: 26px; }
-.profile-card.no-cover .profile-head { padding-top: 22px; }
+.profile-card.no-cover .profile-media { padding: 22px; }
 .profile-card.no-cover .profile-face { margin-top: 0; }
 
 /* Profile editor */
@@ -7983,7 +7984,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .main .profile-card .profile-head { flex-direction: column; gap: 0; padding: 0 16px 18px; }
   .profile-card .profile-face { margin-top: -52px; }
   .profile-card.no-cover .profile-face { margin-top: 0; }
-  .profile-card.no-cover .profile-head { padding-top: 16px; }
+  .profile-card.no-cover .profile-media { padding: 16px; }
   .profile-card .profile-face .avatar.xl { width: 112px; height: 112px; font-size: 36px; }
   .profile-card .profile-meta { width: 100%; padding-top: 10px; }
   .profile-card .profile-cover .picture-btn span { display: none; }

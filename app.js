@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.07";
+const APP_VERSION = "16.08";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5125,21 +5125,21 @@ function profileView(viewer, username) {
     el(
       "div",
       { class: "profile-card" + (cover ? "" : " no-cover") },
-      cover,
       el(
         "div",
-        { class: "profile-head" },
-        el("div", { class: "profile-face" }, avatar(user, "xl"), own ? pictureButton("avatar", "face-edit", "Change profile photo", true) : null),
-        el(
-          "div",
-          { class: "profile-meta" },
-          el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
-          user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
-          el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " \u00b7 " + user.pronouns : ""),
-          el("div", { class: "profile-stats", text: stats }),
-          profileSocials(user, socialsOn()),
-          actions
-        )
+        { class: "profile-media" },
+        cover,
+        el("div", { class: "profile-face" }, avatar(user, "xl"), own ? pictureButton("avatar", "face-edit", "Change profile photo", true) : null)
+      ),
+      el(
+        "div",
+        { class: "profile-meta" },
+        el("div", { class: "profile-name name-line" }, user.name, staffBadge(user), verifiedBadge(user), bannedTag(user, viewer)),
+        user.bio ? richTextEl("p", "profile-bio", user.bio, user.id) : null,
+        el("div", { class: "profile-user" }, "@" + user.username, user.pronouns ? " \u00b7 " + user.pronouns : ""),
+        el("div", { class: "profile-stats", text: stats }),
+        profileSocials(user, socialsOn()),
+        actions
       )
     )
   );
