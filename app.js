@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.01";
+const APP_VERSION = "16.02";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6058,7 +6058,7 @@ function createView(user, forDiscussion = null, options = {}) {
       { class: "create-toolbar" },
       el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
       el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton,
-        settings.videoPosts ? el("button", {
+        (data.settings && data.settings.developerMode && data.settings.videoPosts) ? el("button", {
           class: "drop",
           type: "button",
           "aria-label": "Choose a video",

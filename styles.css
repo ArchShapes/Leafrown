@@ -48,7 +48,7 @@
   --radius-md: 11px;
   --radius-sm: 9px;
   --radius-pill: 11px;
-  --radius-search: 30px;
+  --radius-search: 999px;
   /* Flat by default. Only floating panels (modals, menus) get a shadow. */
   --shadow: none;
   --shadow-hover: none;
@@ -6156,7 +6156,7 @@ html[data-mobile="on"] .post {
   min-height: 46px;
   background-color: var(--active);
   border-color: transparent;
-  border-radius: 14px;
+  border-radius: var(--radius-search);
 }
 .main .search-field:focus { background-color: var(--surface); border-color: var(--accent); }
 
@@ -7409,7 +7409,7 @@ html[data-mobile="on"] .create-modal .create-form .create-foot {
   --radius-md: 8px;
   --radius-sm: 6px;
   --radius-pill: 6px;
-  --radius-search: 8px;
+  --radius-search: 999px;
 }
 
 /* Landing: paper, type and one quiet frame. No gradients, glow or dots. */
@@ -7965,7 +7965,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-time { font-size: 12px; white-space: nowrap; }
 
 /* Profile card: cover on top, photo overlapping it. */
-.profile-card { margin-bottom: 18px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); overflow: hidden; }
+.profile-card { margin-bottom: 18px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); overflow: hidden; }
 .main .profile-card .profile-head { margin: 0; padding: 0 22px 22px; border: 0; border-radius: 0; background: none; gap: 18px; }
 .profile-cover { position: relative; width: 100%; aspect-ratio: 2.7 / 1; min-height: 130px; background: linear-gradient(180deg, var(--image-bg), var(--border-strong)); }
 .profile-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
