@@ -1252,14 +1252,19 @@ img.avatar {
 }
 
 .nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
   margin-left: auto;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
+  padding: 0 4px;
+  border-radius: 999px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 
@@ -2037,23 +2042,24 @@ textarea.field {
 .profile-social:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .social-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.social-field { position: relative; display: flex; align-items: center; }
+.social-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .social-field-icon {
-  position: absolute;
-  left: 12px;
   display: inline-flex;
+  flex: none;
   color: var(--muted);
-  pointer-events: none;
 }
 .social-field-icon .icon { width: 18px; height: 18px; }
-.social-field .field { padding-left: 38px; }
-@media (max-width: 640px) {
-  .social-fields { grid-template-columns: 1fr; }
-}
+.social-field .field { flex: 1 1 auto; min-width: 0; }
+.social-field .link-btn { flex: none; }
+.social-add-row { margin-top: 8px; }
 
 .profile-stats {
   margin-top: 8px;
@@ -6425,8 +6431,8 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 
 /* ---------- v1539: sidebar badge nudge, terminal caret nudge ---------- */
 
-/* The sidebar unread badge sits 7px lower. Other badges stay as they are. */
-.side .navlink .nav-badge { transform: translateY(7px); }
+/* The sidebar unread badge sits level with its icon, as a small circle. */
+.side .navlink .nav-badge { transform: none; }
 
 /* The terminal block cursor sits 1px higher on the text line. */
 .terminal-caret { top: calc(50% - 1px); }
