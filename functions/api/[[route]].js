@@ -981,6 +981,7 @@ async function postsPage(env, user, before, globalOnly) {
             allow_gifs AS allowGifs, followers_only AS followersOnly,
             COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
             gif_url AS gifUrl,
+            video,
             COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
             created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
        FROM posts ${clause}${before && !globalOnly ? " WHERE created_at < ?" : ""}${before && globalOnly ? " AND created_at < ?" : ""}
@@ -1041,6 +1042,7 @@ async function postsPage(env, user, before, globalOnly) {
     imageUrls: postImageUrls(r),
     gifUrl: r.gifUrl || null,
     isGif: !!r.gifUrl,
+    videoUrl: r.video ? "/api/posts/" + encodeURIComponent(r.id) + "/video" : null,
     asBrand: !!r.asBrand,
     discussionId: r.discussionId || null,
   });
@@ -1249,6 +1251,9 @@ async function ensureSchema(env) {
   }
   if (!postColumns.includes("gif_url")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN gif_url TEXT").run();
+  }
+  if (!postColumns.includes("video")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN video TEXT").run();
   }
   if (!postColumns.includes("discussion_id")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN discussion_id TEXT").run();
@@ -1524,6 +1529,7 @@ async function buildState(env, user) {
               allow_gifs AS allowGifs, followers_only AS followersOnly,
               COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
               gif_url AS gifUrl,
+              video,
               COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt, edited_at AS editedAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
@@ -1634,6 +1640,7 @@ async function buildState(env, user) {
       imageUrls: postImageUrls(p),
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
+      videoUrl: p.video ? "/api/posts/" + encodeURIComponent(p.id) + "/video" : null,
       asBrand: !!p.asBrand,
       discussionId: p.discussionId || null,
     })),
@@ -2091,6 +2098,9 @@ async function createPost(request, env, user) {
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
+  const videoDataUrl = typeof body.videoDataUrl === "string" && body.videoDataUrl.startsWith("data:video/mp4;base64,")
+    ? body.videoDataUrl : null;
+  if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
   if (gifDataUrl) {
@@ -2142,6 +2152,15 @@ async function createPost(request, env, user) {
   }
 
   const id = crypto.randomUUID();
+  if (videoDataUrl) {
+    const useVideos = !!(await ensureVideosDb(env));
+    if (useVideos) {
+      try { await videosPutPost(env, id, videoDataUrl); }
+      catch (err) { return fail("That video could not be added. Try again.", 502); }
+    } else {
+      return fail("Video uploads are not set up yet.", 503);
+    }
+  }
   if (gifDataUrl) {
     const useGifs = !!(await ensureGifsDb(env));
     if (useGifs) {
@@ -2186,12 +2205,13 @@ async function createPost(request, env, user) {
   }
   const postAuthorId = asBrand ? brandAuthor.id : user.id;
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, friends_only, friends_comment, image, images, gif_url, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, friends_only, friends_comment, image, images, gif_url, video, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
+      videoDataUrl ? "video" : null,
       Date.now(), asBrand ? 1 : 0, discussionId)
     .run();
 
@@ -2226,6 +2246,9 @@ async function updatePost(request, env, user, id) {
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
+  const videoDataUrl = typeof body.videoDataUrl === "string" && body.videoDataUrl.startsWith("data:video/mp4;base64,")
+    ? body.videoDataUrl : null;
+  if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
   if (gifDataUrl) {
     const gifProblem = imageDataProblem(gifDataUrl);
     if (gifProblem === "svg") return await svgReject(env, user);
@@ -2268,11 +2291,12 @@ async function updatePost(request, env, user, id) {
     if (imgProblem === "svg") return await svgReject(env, user);
     if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
   }
-  if (!images.length && !caption && !gifDataUrl && !gifUrl) return fail("Add a photo, a GIF, or some text.", 400);
+  if (!images.length && !caption && !gifDataUrl && !gifUrl && !videoDataUrl) return fail("Add a photo, a GIF, a video, or some text.", 400);
 
   // Clear old media for this post, then save the new content.
   await mediaDeletePost(env, id).catch(() => {});
   await gifsDeletePost(env, id).catch(() => {});
+  await videosDeletePost(env, id).catch(() => {});
 
   if (gifDataUrl) {
     const useGifs = !!(await ensureGifsDb(env));
@@ -2298,6 +2322,12 @@ async function updatePost(request, env, user, id) {
       } catch (err) { return fail("That GIF could not be added. Try again.", 502); }
     }
   }
+  if (videoDataUrl) {
+    const useVideos = !!(await ensureVideosDb(env));
+    if (useVideos) {
+      try { await videosPutPost(env, id, videoDataUrl); } catch (err) { return fail("That video could not be added. Try again.", 502); }
+    } else return fail("Video uploads are not set up yet.", 503);
+  }
   const useMedia = !!(await ensureMedia(env));
   if (useMedia && images.length && !(gifUrl || gifDataUrl)) {
     await env.MEDIA.batch(images.map((one, i) =>
@@ -2311,12 +2341,13 @@ async function updatePost(request, env, user, id) {
   const discussionId = post.discussionId || null;
 
   await env.DB.prepare(
-    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, as_brand = ?, discussion_id = ?, edited_at = ? WHERE id = ?"
+    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, video = ?, as_brand = ?, discussion_id = ?, edited_at = ? WHERE id = ?"
   )
     .bind(authorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
+      videoDataUrl ? "video" : null,
       asBrandFinal ? 1 : 0, discussionId, Date.now(), id)
     .run();
 
@@ -2343,6 +2374,7 @@ async function deletePost(env, user, id) {
   await env.DB.batch(ops);
   await mediaDeletePost(env, id).catch(() => {});
   await gifsDeletePost(env, id).catch(() => {});
+  await videosDeletePost(env, id).catch(() => {});
   await addStaffLog(env, user, "post.delete", "post " + id + (post.ownerUsername ? " by @" + post.ownerUsername : ""));
   return json({ ok: true });
 }
@@ -2429,6 +2461,35 @@ async function postImage(env, id, request) {
   return dataUrlResponse(picked);
 }
 
+async function postVideo(env, id) {
+  const fromVideos = await videosGetPost(env, id);
+  if (fromVideos) return dataUrlResponseVideo(fromVideos);
+  const row = await env.DB.prepare("SELECT video FROM posts WHERE id = ?").bind(id).first();
+  if (!row || !row.video) return new Response("Not found", { status: 404 });
+  // no legacy data stored in DB; flag only
+  return new Response("Not found", { status: 404 });
+}
+
+function dataUrlResponseVideo(image) {
+  const row = { image };
+  const comma = row.image.indexOf(",");
+  if (comma < 0) return new Response("Not found", { status: 404 });
+  const type = /^data:([^;,]+)/.exec(row.image.slice(0, comma));
+  const mime = type ? type[1].toLowerCase() : "";
+  if (mime !== "video/mp4") return new Response("Not found", { status: 404 });
+  let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
+  if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new Response(bytes, {
+    headers: {
+      "content-type": "video/mp4",
+      "cache-control": "private, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "content-disposition": "inline",
+    },
+  });
+}
+
 async function userAvatar(env, id) {
   const fromMedia = await mediaGet(env, "avatar", id);
   if (fromMedia) return dataUrlResponse(fromMedia, "short");
@@ -2442,6 +2503,7 @@ async function userAvatar(env, id) {
    keeps only a flag. If the binding is not there, the old columns are used. */
 let mediaReady = false;
 let gifsReady = false;
+let videosReady = false;
 async function ensureGifsDb(env) {
   if (!env.GIFS || gifsReady) return !!env.GIFS;
   await env.GIFS.batch([
@@ -2470,6 +2532,36 @@ async function gifsPutPost(env, postId, image) {
 async function gifsDeletePost(env, postId) {
   if (!(await ensureGifsDb(env))) return;
   await env.GIFS.prepare("DELETE FROM post_gifs WHERE post_id = ?").bind(postId).run().catch(() => {});
+}
+
+async function ensureVideosDb(env) {
+  if (!env.VIDEOS || videosReady) return !!env.VIDEOS;
+  await env.VIDEOS.batch([
+    env.VIDEOS.prepare(`CREATE TABLE IF NOT EXISTS post_videos (
+       post_id TEXT PRIMARY KEY, video TEXT NOT NULL, created_at INTEGER NOT NULL)`),
+  ]);
+  videosReady = true;
+  return true;
+}
+
+async function videosGetPost(env, postId) {
+  if (!(await ensureVideosDb(env))) return null;
+  const r = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
+  return r ? r.video : null;
+}
+
+async function videosPutPost(env, postId, video) {
+  if (!(await ensureVideosDb(env))) return false;
+  await env.VIDEOS.prepare(
+    `INSERT INTO post_videos (post_id, video, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(post_id) DO UPDATE SET video = excluded.video, created_at = excluded.created_at`
+  ).bind(postId, video, Date.now()).run();
+  return true;
+}
+
+async function videosDeletePost(env, postId) {
+  if (!(await ensureVideosDb(env))) return;
+  await env.VIDEOS.prepare("DELETE FROM post_videos WHERE post_id = ?").bind(postId).run().catch(() => {});
 }
 
 async function ensureMedia(env) {
@@ -3851,6 +3943,8 @@ export async function onRequest(context) {
 
     const imageMatch = /^\/posts\/([^/]+)\/image$/.exec(path);
     if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]), request);
+    const videoMatch = /^\/posts\/([^/]+)\/video$/.exec(path);
+    if (videoMatch && method === "GET") return await postVideo(env, decodeURIComponent(videoMatch[1]));
 
     const avatarMatch = /^\/users\/([^/]+)\/avatar$/.exec(path);
     if (avatarMatch && method === "GET") return await userAvatar(env, decodeURIComponent(avatarMatch[1]));

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.92";
+const APP_VERSION = "15.93";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -29,7 +29,7 @@ let signupStartedAt = Date.now();
 let editingProfile = false;
 let editingDiscussion = null;
 let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
-let draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+let draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
 let editLoadError = ""; // why that edit link could not open
@@ -200,6 +200,7 @@ const ICON_NAMES = {
   chevronUp: "caret-up",
   chevronRight: "caret-right",
   image: "image",
+  video: "video-camera",
   search: "magnifying-glass",
   flag: "flag",
   shield: "shield",
@@ -2080,7 +2081,7 @@ async function submitAuthInner(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -2933,7 +2934,10 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
   }
 
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
-  if (!(post.imageUrls?.length || post.gifUrl)) card.classList.add("post-text-only");
+  if (post.videoUrl) {
+    card.append(el("div", { class: "post-img-wrap" }, el("video", { class: "post-video", src: post.videoUrl, controls: true, preload: "metadata", style: "max-width:100%;border-radius:12px" })));
+  }
+  if (!(post.imageUrls?.length || post.gifUrl || post.videoUrl)) card.classList.add("post-text-only");
   if (post.isGif && postImages.length) {
     const gifImg = el("img", {
       class: "post-img post-gif smooth-gif",
@@ -5773,6 +5777,23 @@ function createView(user, forDiscussion = null, options = {}) {
       for (const file of files) await takeImage(file);
     },
   });
+  const videoInput = el("input", {
+    type: "file",
+    accept: ".mp4,video/mp4",
+    class: "hidden-input",
+    "aria-label": "Choose a video",
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      if (file.size > 4 * 1024 * 1024) { toast("That video is too large. Use a smaller one."); return; }
+      if (file.type !== "video/mp4") { toast("Only MP4 videos are allowed."); return; }
+      const reader = new FileReader();
+      reader.onload = () => { draft.video = reader.result; render(); };
+      reader.onerror = () => toast("Could not read that video.");
+      reader.readAsDataURL(file);
+    },
+  });
 
   if (!forDiscussion) {
     card.append(
@@ -5868,6 +5889,24 @@ function createView(user, forDiscussion = null, options = {}) {
       el("p", { class: "notice", text: "This GIF file will be saved in the GIF database when you post." })
     );
   }
+  if (draft.video) {
+    card.append(
+      el(
+        "div",
+        { class: "preview-wrap" },
+        el("video", { src: draft.video, controls: true, style: "max-width:100%" }),
+        el("button", {
+          class: "preview-x",
+          type: "button",
+          "aria-label": "Remove video",
+          title: "Remove video",
+          text: "\u00d7",
+          onclick: () => { draft.video = null; render(); },
+        })
+      ),
+      el("p", { class: "notice", text: "This video will be saved when you post." })
+    );
+  }
 
   if (draftImages.length) {
     const tiles = draftImages.map((src, i) =>
@@ -5905,7 +5944,14 @@ function createView(user, forDiscussion = null, options = {}) {
       "div",
       { class: "create-toolbar" },
       el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
-      el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton)
+      el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton,
+        el("button", {
+          class: "drop",
+          type: "button",
+          "aria-label": "Choose a video",
+          title: "Choose a video",
+          onclick: () => videoInput.click(),
+        }, icon("video"), el("span", { class: "drop-label", text: "Video" })))
     )
   );
   card.append(
@@ -5923,12 +5969,12 @@ function createView(user, forDiscussion = null, options = {}) {
     )
   );
 
-  card.append(fileInput);
+  card.append(fileInput, videoInput);
 
   const isEditing = !!editingPostId;
   const submit = el("button", { class: "btn primary", type: "submit", text: isEditing ? "Edit" : "Post" });
   const syncButton = () => {
-    submit.disabled = !(draft.images?.length || draft.image || draft.gif) && !draft.caption.trim();
+    submit.disabled = !(draft.images?.length || draft.image || draft.gif || draft.video) && !draft.caption.trim();
   };
 
   syncButton();
@@ -5954,8 +6000,8 @@ function createView(user, forDiscussion = null, options = {}) {
     event.preventDefault();
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
-    if (!images.length && !caption && !draft.gif) {
-      toast("Add a photo, a GIF, or some text.");
+    if (!images.length && !caption && !draft.gif && !draft.video) {
+      toast("Add a photo, a GIF, a video, or some text.");
       return;
     }
     if (images.length > 7) {
@@ -5982,6 +6028,7 @@ function createView(user, forDiscussion = null, options = {}) {
       images: gifDataUrl ? [] : images,
       gifDataUrl,
       gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
+      videoDataUrl: draft.video || null,
       tags: draft.tags || "",
       allowComments: draft.allowComments,
       allowGifs: draft.allowGifs,
@@ -5999,7 +6046,7 @@ function createView(user, forDiscussion = null, options = {}) {
           editLoadError = "";
           createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
-          draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+          draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
           go("#/");
@@ -6009,7 +6056,7 @@ function createView(user, forDiscussion = null, options = {}) {
       });
       return;
     }
-    draft = { image: null, images: [], gif: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     createView._choice = null;
     keepAlivePublish(body);
     startPublishProgress();
