@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.14";
+const APP_VERSION = "16.15";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -238,34 +238,198 @@ function icon(name) {
   return el("span", { class: "icon ph ph-" + (ICON_NAMES[name] || "circle"), "aria-hidden": "true" });
 }
 
+/* Playback preferences shared by every player on the page. */
+const VP_PREFS = { volume: 1, muted: false, rate: 1 };
+const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
+// Base64 grows a file by a third, and the server stores at most ~5.5 MB of text, so keep the raw file under 4 MB.
+const VIDEO_MAX_BYTES = 4000000;
+
+function formatBytes(bytes) {
+  return (bytes / 1048576).toFixed(1) + " MB";
+}
+
+// Phones often report an empty or wrong MIME type for .mov and .m4v, so fall back to the file name.
+function videoMimeFor(file) {
+  const name = String(file.name || "").toLowerCase();
+  if (file.type === "video/mp4" || file.type === "video/x-m4v" || /\.(mp4|m4v)$/.test(name)) return "video/mp4";
+  if (file.type === "video/webm" || name.endsWith(".webm")) return "video/webm";
+  if (file.type === "video/quicktime" || name.endsWith(".mov")) return "video/quicktime";
+  return null;
+}
+
 function videoPlayer(src) {
-  const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true });
+  const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true, "webkit-playsinline": true });
+  const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video", text: "\u25B6" });
+  const spinner = el("div", { class: "vp-spinner", "aria-hidden": "true" });
+  const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
   const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play", text: "\u25B6" });
-  const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1" });
+  const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1", "aria-label": "Seek" });
   const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
-  const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05" });
+  const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute", text: "\u{1F50A}" });
+  const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
+  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", text: VP_PREFS.rate + "x" });
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen", text: "\u26F6" });
-  const controls = el("div", { class: "vp-controls" }, playBtn, progress, time, volume, fullBtn);
-  const wrap = el("div", { class: "video-player" }, video, controls);
+  const controls = el("div", { class: "vp-controls" }, playBtn, progress, time, muteBtn, volume, speedBtn, fullBtn);
+  const wrap = el(
+    "div",
+    { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
+    video, bigPlay, spinner, failNote, controls
+  );
+
+  video.volume = VP_PREFS.volume;
+  video.muted = VP_PREFS.muted;
+  let speedIndex = Math.max(0, VP_SPEEDS.indexOf(VP_PREFS.rate));
+  let idleTimer = null;
+
   const fmt = (s) => {
-    if (!isFinite(s)) return "0:00";
-    const m = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return m + ":" + String(sec).padStart(2, "0");
+    if (!isFinite(s) || s < 0) s = 0;
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = String(Math.floor(s % 60)).padStart(2, "0");
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + sec : m + ":" + sec;
   };
+
+  const toggle = () => {
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  };
+
+  const refreshMuteUi = () => {
+    const off = video.muted || video.volume === 0;
+    muteBtn.textContent = off ? "\u{1F507}" : "\u{1F50A}";
+    muteBtn.setAttribute("aria-label", off ? "Unmute" : "Mute");
+    volume.value = String(video.muted ? 0 : video.volume);
+  };
+
   const update = () => {
-    if (video.duration) progress.value = String(Math.round((video.currentTime / video.duration) * 1000));
-    time.textContent = fmt(video.currentTime) + " / " + fmt(video.duration);
+    const d = video.duration;
+    const played = d ? video.currentTime / d : 0;
+    let buffered = 0;
+    if (d && video.buffered.length) buffered = video.buffered.end(video.buffered.length - 1) / d;
+    progress.value = String(Math.round(Math.min(1, played) * 1000));
+    wrap.style.setProperty("--played", (Math.min(1, played) * 100).toFixed(2) + "%");
+    wrap.style.setProperty("--buffered", (Math.min(1, buffered) * 100).toFixed(2) + "%");
+    time.textContent = fmt(video.currentTime) + " / " + fmt(d);
   };
-  video.addEventListener("timeupdate", update);
-  video.addEventListener("loadedmetadata", update);
-  playBtn.addEventListener("click", (event) => { event.stopPropagation(); if (video.paused) video.play(); else video.pause(); });
-  video.addEventListener("play", () => { playBtn.textContent = "\u23F8"; });
-  video.addEventListener("pause", () => { playBtn.textContent = "\u25B6"; });
-  progress.addEventListener("input", () => { if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration; });
-  volume.addEventListener("input", () => { video.volume = Number(volume.value); });
-  fullBtn.addEventListener("click", (event) => { event.stopPropagation(); if (video.requestFullscreen) video.requestFullscreen(); });
-  video.addEventListener("click", () => { if (video.paused) video.play(); else video.pause(); });
+
+  const seekBy = (delta) => {
+    if (video.duration) video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + delta));
+    update();
+  };
+
+  // Controls fade out while playing and come back on movement or touch.
+  const wake = () => {
+    wrap.classList.remove("vp-idle");
+    clearTimeout(idleTimer);
+    if (!video.paused) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 2500);
+  };
+
+  video.addEventListener("play", () => {
+    playBtn.textContent = "\u23F8";
+    playBtn.setAttribute("aria-label", "Pause");
+    bigPlay.hidden = true;
+    wrap.classList.add("vp-playing");
+    wake();
+  });
+  video.addEventListener("pause", () => {
+    playBtn.textContent = "\u25B6";
+    playBtn.setAttribute("aria-label", "Play");
+    bigPlay.hidden = false;
+    wrap.classList.remove("vp-playing", "vp-idle");
+    clearTimeout(idleTimer);
+  });
+  video.addEventListener("waiting", () => wrap.classList.add("vp-loading"));
+  for (const name of ["playing", "canplay", "seeked"]) {
+    video.addEventListener(name, () => wrap.classList.remove("vp-loading"));
+  }
+  video.addEventListener("error", () => {
+    failNote.hidden = false;
+    bigPlay.hidden = true;
+    wrap.classList.remove("vp-loading");
+  });
+  video.addEventListener("loadedmetadata", () => { video.playbackRate = VP_PREFS.rate; });
+  for (const name of ["loadedmetadata", "durationchange", "timeupdate", "progress", "seeking"]) {
+    video.addEventListener(name, update);
+  }
+  video.addEventListener("volumechange", () => {
+    if (video.volume > 0) VP_PREFS.volume = video.volume;
+    VP_PREFS.muted = video.muted;
+    refreshMuteUi();
+  });
+
+  bigPlay.addEventListener("click", toggle);
+  playBtn.addEventListener("click", toggle);
+  video.addEventListener("click", toggle);
+  progress.addEventListener("input", () => {
+    if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration;
+    update();
+  });
+  volume.addEventListener("input", () => {
+    video.volume = Number(volume.value);
+    video.muted = video.volume === 0;
+  });
+  muteBtn.addEventListener("click", () => {
+    if (video.muted || video.volume === 0) {
+      video.muted = false;
+      if (video.volume === 0) video.volume = 1;
+    } else {
+      video.muted = true;
+    }
+  });
+  speedBtn.addEventListener("click", () => {
+    speedIndex = (speedIndex + 1) % VP_SPEEDS.length;
+    VP_PREFS.rate = VP_SPEEDS[speedIndex];
+    video.playbackRate = VP_PREFS.rate;
+    speedBtn.textContent = VP_PREFS.rate + "x";
+  });
+  fullBtn.addEventListener("click", () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    // iPhone Safari cannot fullscreen a wrapper, so fall back to the video's own fullscreen.
+    if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+  });
+
+  // Keys work when the player itself has focus (Tab to it, then use the keys).
+  wrap.addEventListener("keydown", (event) => {
+    if (event.target !== wrap && event.target !== video) return;
+    const actions = {
+      " ": toggle,
+      k: toggle,
+      m: () => muteBtn.click(),
+      f: () => fullBtn.click(),
+      ArrowLeft: () => seekBy(-5),
+      ArrowRight: () => seekBy(5),
+    };
+    const action = actions[event.key];
+    if (!action) return;
+    event.preventDefault();
+    wake();
+    action();
+  });
+
+  // A click on the player should not also open the post it sits in.
+  wrap.addEventListener("click", (event) => event.stopPropagation());
+  wrap.addEventListener("pointermove", wake);
+  wrap.addEventListener("touchstart", wake, { passive: true });
+  wrap.addEventListener("focusin", wake);
+
+  // Pause when the player scrolls out of view so audio does not keep playing behind the feed.
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      if (!wrap.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const last = entries[entries.length - 1];
+      if (last && !last.isIntersecting && !video.paused) video.pause();
+    }, { threshold: 0.2 });
+    observer.observe(wrap);
+  }
+
+  update();
   return wrap;
 }
 
@@ -5895,18 +6059,31 @@ function createView(user, forDiscussion = null, options = {}) {
   });
   const videoInput = el("input", {
     type: "file",
-    accept: ".mp4,video/mp4",
+    accept: "video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov",
     class: "hidden-input",
     "aria-label": "Choose a video",
     onchange: async (event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
       if (!file) return;
-      if (file.size > 4 * 1024 * 1024) { toast("That video is too large. Use a smaller one."); return; }
-      if (file.type !== "video/mp4") { toast("Only MP4 videos are allowed."); return; }
+      const mime = videoMimeFor(file);
+      if (!mime) {
+        toast("That file is not a video we can play. Try MP4, WebM, or MOV.");
+        return;
+      }
+      if (file.size > VIDEO_MAX_BYTES) {
+        toast("That video is " + formatBytes(file.size) + ". The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim or compress it and try again.");
+        return;
+      }
       const reader = new FileReader();
-      reader.onload = () => { draft.video = reader.result; render(); };
-      reader.onerror = () => toast("Could not read that video.");
+      reader.onload = () => {
+        // Write the detected type into the data URL so the server stores and serves the right format.
+        draft.video = String(reader.result).replace(/^data:[^;,]*/, "data:" + mime);
+        draft.videoName = file.name;
+        draft.videoSize = file.size;
+        render();
+      };
+      reader.onerror = () => toast("Could not read that video. Try again.");
       reader.readAsDataURL(file);
     },
   });
@@ -6010,17 +6187,17 @@ function createView(user, forDiscussion = null, options = {}) {
       el(
         "div",
         { class: "preview-wrap" },
-        el("video", { src: draft.video, controls: true, style: "max-width:100%" }),
+        videoPlayer(draft.video),
         el("button", {
           class: "preview-x",
           type: "button",
           "aria-label": "Remove video",
           title: "Remove video",
           text: "\u00d7",
-          onclick: () => { draft.video = null; render(); },
+          onclick: () => { draft.video = null; draft.videoName = null; draft.videoSize = null; render(); },
         })
       ),
-      el("p", { class: "notice", text: "This video will be saved when you post." })
+      el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be saved when you post." })
     );
   }
 

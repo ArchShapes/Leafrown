@@ -2183,7 +2183,7 @@ async function createPost(request, env, user) {
   const gifUrl = safeGifUrl(body.gifUrl);
   const gifDataUrl = typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:image/gif;base64,")
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
-  const videoDataUrl = typeof body.videoDataUrl === "string" && body.videoDataUrl.startsWith("data:video/mp4;base64,")
+  const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
   if (gifDataUrl === "svg") return await svgReject(env, user);
@@ -2331,7 +2331,7 @@ async function updatePost(request, env, user, id) {
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
-  const videoDataUrl = typeof body.videoDataUrl === "string" && body.videoDataUrl.startsWith("data:video/mp4;base64,")
+  const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
   if (gifDataUrl) {
@@ -2561,13 +2561,13 @@ function dataUrlResponseVideo(image) {
   if (comma < 0) return new Response("Not found", { status: 404 });
   const type = /^data:([^;,]+)/.exec(row.image.slice(0, comma));
   const mime = type ? type[1].toLowerCase() : "";
-  if (mime !== "video/mp4") return new Response("Not found", { status: 404 });
+  if (!/^video\/(mp4|webm|quicktime)$/.test(mime)) return new Response("Not found", { status: 404 });
   let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
   if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   return new Response(bytes, {
     headers: {
-      "content-type": "video/mp4",
+      "content-type": mime,
       "cache-control": "private, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
       "content-disposition": "inline",
@@ -2637,6 +2637,8 @@ async function ensureVideosDb(env) {
   videosReady = true;
   return true;
 }
+
+const VIDEO_DATA_URL_RE = /^data:video\/(mp4|webm|quicktime);base64,/;
 
 async function videosGetPost(env, postId) {
   if (!(await ensureVideosDb(env))) return null;
