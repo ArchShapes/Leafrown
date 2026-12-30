@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.91";
+const APP_VERSION = "15.92";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -20,7 +20,7 @@ const EMPTY_DATA = {
   feedback: [],
   reports: [],
   ipBans: [],
-      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, developerMode: false, socialLinks: false, font: "inter" },
+      settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, dmNonFriends: true, privateFollowers: false, privateFollowing: false, developerMode: false, socialLinks: false, font: "public" },
 };
 let data = { ...EMPTY_DATA };
 let authMode = "in";
@@ -737,6 +737,13 @@ function profileSocials(user, show) {
       } catch (err) { href = null; }
     }
     if (!href) continue;
+    const site = SOCIAL_SITES.find((s) => {
+      try {
+        const host = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+        return host === s.host || (s.alt || []).some((a) => host === a || host.endsWith("." + a)) || host.endsWith("." + s.host);
+      } catch (err) { return false; }
+    });
+    const label = site ? site.label : "Link";
     links.push(
       el("a", {
         class: "profile-social",
@@ -744,8 +751,8 @@ function profileSocials(user, show) {
         target: "_blank",
         rel: "noopener noreferrer nofollow",
         title: value,
-        "aria-label": value,
-      }, icon(socialIconForUrl(value)))
+        "aria-label": label + ": " + value,
+      }, icon(socialIconForUrl(value)), el("span", { class: "profile-social-name", text: label }))
     );
   }
   return links.length ? el("div", { class: "profile-socials" }, ...links) : null;
@@ -1404,9 +1411,9 @@ window.addEventListener("orientationchange", applyMobileUi);
 
 /* ---------- font ---------- */
 
-/* Inter is the default. Users can choose Geist Sans, Lexend or Public Sans instead. */
+/* Public Sans is the default. Users can choose Inter, Geist Sans or Lexend instead. */
 const FONT_KEY = "leafrown-font";
-const FONT_PREFS = ["inter", "geist", "lexend", "public"];
+const FONT_PREFS = ["public", "inter", "geist", "lexend"];
 const FONT_NAMES = { inter: "Inter", geist: "Geist Sans", lexend: "Lexend", public: "Public Sans" };
 const FONT_CSS = { inter: '"Inter"', geist: '"Geist"', lexend: '"Lexend"', public: '"Public Sans"' };
 
@@ -1420,12 +1427,12 @@ function fontPref() {
     saved = null;
   }
   /* People who chose Plus Jakarta Sans keep it. The default is Inter now. */
-  const legacy = saved === "plus" ? "inter" : saved;
-  return FONT_PREFS.includes(legacy) ? legacy : "inter";
+  const legacy = saved === "plus" ? "public" : saved;
+  return FONT_PREFS.includes(legacy) ? legacy : "public";
 }
 
 function applyFont(pref) {
-  const next = FONT_PREFS.includes(pref) ? pref : "inter";
+  const next = FONT_PREFS.includes(pref) ? pref : "public";
   document.documentElement.dataset.font = next;
   return next;
 }
@@ -4952,7 +4959,7 @@ function profileView(viewer, username) {
   const follow = followingInfo(user.id);
   const friendCount = (data.friends || []).filter((f) => f.status === "accepted" && (f.fromId === user.id || f.toId === user.id)).length;
 
-  const parts = [posts.length + (posts.length === 1 ? " post" : " posts")];
+  const parts = [];
   if (typeof user.followerCount === "number") {
     parts.push(user.followerCount + (user.followerCount === 1 ? " follower" : " followers"));
   }
@@ -5085,7 +5092,6 @@ function profileView(viewer, username) {
         paint();
       }, "search"))
   );
-  wrap.append(el("h2", { class: "section-title", text: "Posts" }));
   wrap.append(feed);
   paint();
   return wrap;
@@ -6145,7 +6151,7 @@ function settingsView() {
           },
         }),
         el("span", { class: "set-opt-text" },
-          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "inter" ? " (Default)" : "") })
+          el("span", { class: "set-opt-name", style: "font-family:" + FONT_CSS[value], text: FONT_NAMES[value] + (value === "public" ? " (Default)" : "") })
         )
       )
     );

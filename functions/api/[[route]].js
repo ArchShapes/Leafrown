@@ -1361,7 +1361,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN hide_filtered_words INTEGER NOT NULL DEFAULT 0").run();
   }
   if (!settingsColumns.includes("font")) {
-    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'plus'").run();
+    await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN font TEXT NOT NULL DEFAULT 'public'").run();
   }
   if (!settingsColumns.includes("dm_non_friends")) {
     await env.DB.prepare("ALTER TABLE user_settings ADD COLUMN dm_non_friends INTEGER NOT NULL DEFAULT 1").run();
@@ -1413,7 +1413,7 @@ const DEFAULT_SETTINGS = {
   privateFollowing: 0,
   developerMode: 0,
   socialLinks: 0,
-  font: "inter",
+  font: "public",
 };
 
 async function settingsFor(env, userId) {
@@ -1429,7 +1429,7 @@ async function settingsFor(env, userId) {
             COALESCE(private_following, 0) AS privateFollowing,
             COALESCE(developer_mode, 0) AS developerMode,
             COALESCE(social_links, 0) AS socialLinks,
-            COALESCE(font, 'plus') AS font
+            COALESCE(font, 'public') AS font
        FROM user_settings WHERE user_id = ?`
   )
     .bind(userId)
@@ -1667,7 +1667,7 @@ async function buildState(env, user) {
       dmNonFriends: settings.dmNonFriends === undefined ? true : !!settings.dmNonFriends,
       developerMode: !!settings.developerMode,
       socialLinks: !!settings.socialLinks,
-      font: ["inter", "geist", "lexend", "public"].includes(settings.font) ? settings.font : "inter",
+      font: ["inter", "geist", "lexend", "public"].includes(settings.font) ? settings.font : "public",
     },
   };
 }
@@ -3467,7 +3467,7 @@ async function updateSettings(request, env, user) {
       ? body.font
        : ["inter", "geist", "lexend", "public"].includes(current.font)
          ? current.font
-        : "inter",
+        : "public",
   };
 
   if (next.hideFilteredWords) next.filterWords = true;
@@ -3841,7 +3841,7 @@ export async function onRequest(context) {
           feedback: [],
           reports: [],
           ipBans: [],
-          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, developerMode: false, socialLinks: false, font: "inter" },
+          settings: { allowComments: true, hideComments: false, filterWords: true, hideFilteredWords: false, allowFriends: true, hideFromSearch: false, desktopNotifications: true, developerMode: false, socialLinks: false, font: "public" },
         });
       }
       const limited = await rateLimitProblem(request, env, user.id);
