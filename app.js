@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.96";
+const APP_VERSION = "15.97";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5376,22 +5376,22 @@ function editProfileForm(user) {
       ? el(
           "div",
           {},
-          el("label", { class: "label", text: "Socials" }),
-          el("div", { class: "social-fields" }, ...savedSocials.map((value) => socialFieldRow(value))),
           el(
             "div",
-            { class: "social-add-row" },
+            { class: "socials-header" },
+            el("label", { class: "label", text: "Socials" }),
             el("button", {
               class: "btn small",
               type: "button",
-              text: "Add social",
+              text: "+ Add social",
               onclick: () => {
                 const box = form.querySelector(".social-fields");
-                if (box) box.append(socialFieldRow(""));
+                if (box) box.append(socialFieldRow({ url: "", name: "" }));
                 syncSave();
               },
             })
           ),
+          el("div", { class: "social-fields" }, ...savedSocials.map((value) => socialFieldRow(value))),
           null
         )
       : null,

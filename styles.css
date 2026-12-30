@@ -2061,6 +2061,7 @@ textarea.field {
 .social-field .field:first-of-type { flex: 2 1 auto; }
 .social-field .link-btn { flex: none; }
 .social-add-row { margin-top: 8px; }
+.socials-header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
 
 .profile-stats {
   margin-top: 8px;
