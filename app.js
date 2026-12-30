@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "15.79";
+const APP_VERSION = "15.80";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -632,7 +632,7 @@ function promptDialog({ title, body = "", label = "", placeholder = "", confirmT
 /* Staff get the badge image. */
 function staffBadge(user) {
   if (!user || !user.staff) return null;
-  return el("img", { class: "staff-badge", src: "staffbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Leafrown staff", title: "Leafrown staff" });
+  return el("img", { class: "staff-badge", src: "staffbadge-F97316.png?v=" + APP_VERSION.replace(".", ""), alt: "Leafrown staff", title: "Leafrown staff" });
 }
 
 /* The Comment and Reply buttons stay grey until the box has words or a GIF. */
@@ -656,7 +656,7 @@ function isVerified(user) {
 /* Verified accounts get the badge image. */
 function verifiedBadge(user) {
   if (!isVerified(user)) return null;
-  return el("img", { class: "verified-badge", src: "verifiedbadge-D97757.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
+  return el("img", { class: "verified-badge", src: "verifiedbadge-F97316.png?v=" + APP_VERSION.replace(".", ""), alt: "Verified account", title: "Verified account" });
 }
 
 function bannedTag(user, viewer) {
@@ -1688,8 +1688,18 @@ function landingView(user) {
     el(
       "header",
       { class: "lp-top" },
-      themeSwitch,
-      signedIn ? null : button("Sign in", () => startAuth("in"), "link-btn lp-signin")
+      el(
+        "div",
+        { class: "lp-brand" },
+        el("img", { src: "/favicon.svg?v=1580", alt: "" }),
+        el("span", { text: "Leafrown" })
+      ),
+      el(
+        "div",
+        { class: "lp-top-right" },
+        themeSwitch,
+        signedIn ? null : button("Sign in", () => startAuth("in"), "link-btn lp-signin")
+      )
     ),
     el(
       "main",
@@ -7547,7 +7557,7 @@ function bootLeaf() {
   svg.setAttribute("class", "boot-leaf");
   const fill = document.createElementNS("http://www.w3.org/2000/svg", "path");
   fill.setAttribute("d", BOOT_LEAF[0]);
-  fill.setAttribute("fill", "#C45E3D");
+  fill.setAttribute("fill", "#F97316");
   svg.append(fill);
   const veins = document.createElementNS("http://www.w3.org/2000/svg", "g");
   veins.setAttribute("fill", "none");
