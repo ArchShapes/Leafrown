@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.52";
+const APP_VERSION = "16.53";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -382,6 +382,10 @@ function videoPlayer(src) {
   const tryAutoplay = () => {
     if (!wrap.isConnected) return;
     video.play().catch(() => {});
+    // On phones, hide the bottom bar right away; it returns on pause or tap.
+    if (window.matchMedia && window.matchMedia("(max-width: 520px)").matches) {
+      wrap.classList.add("vp-idle");
+    }
     // Restore the saved volume state after playback has started.
     if (!VP_PREFS.muted) {
       setTimeout(() => { if (wrap.isConnected) { video.muted = false; } }, 300);
@@ -490,13 +494,19 @@ function videoPlayer(src) {
     if (!video.paused && !overControls) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 3000);
   };
 
+  let firstMobilePlay = true;
   video.addEventListener("play", () => {
     playBtn.replaceChildren(vpIcon(VP_ICONS.pause));
     playBtn.setAttribute("aria-label", "Pause");
     bigPlay.hidden = true;
     wrap.classList.add("vp-playing");
     startTicker();
-    wake();
+    if (firstMobilePlay && window.matchMedia && window.matchMedia("(max-width: 520px)").matches) {
+      firstMobilePlay = false;
+      wrap.classList.add("vp-idle");
+    } else {
+      wake();
+    }
   });
   const showPausedUi = () => {
     playBtn.replaceChildren(vpIcon(VP_ICONS.play));
