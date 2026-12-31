@@ -8032,7 +8032,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-progress:hover::-webkit-slider-thumb, .vp-progress:focus-visible::-webkit-slider-thumb { transform: scale(1); }
 .vp-progress:hover::-moz-range-thumb, .vp-progress:focus-visible::-moz-range-thumb { transform: scale(1); }
 .vp-vol { display: flex; align-items: center; }
-.vp-volume { -webkit-appearance: none; appearance: none; width: 0; height: 4px; margin: 0; padding: 0; border: 0; border-radius: 2px; cursor: pointer; opacity: 0; overflow: hidden; transition: width 0.15s ease, margin 0.15s ease, opacity 0.15s ease; background: linear-gradient(to right, rgba(255,255,255,0.9) calc(6px + 72px * var(--v, 1)), rgba(255,255,255,0.3) 0); }
+.vp-volume { -webkit-appearance: none; appearance: none; width: 0; height: 4px; margin: 0; padding: 0; border: 0; border-radius: 2px; cursor: pointer; opacity: 0; transition: width 0.15s ease, margin 0.15s ease, opacity 0.15s ease; background: linear-gradient(to right, rgba(255,255,255,0.9) calc(6px + 72px * var(--v, 1)), rgba(255,255,255,0.3) 0); }
 .vp-vol:hover .vp-volume, .vp-volume:focus, .vp-volume:focus-visible { width: 84px; margin: 0 6px; opacity: 1; }
 .vp-volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: transparent; }
 .vp-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #fff; box-shadow: none; }
