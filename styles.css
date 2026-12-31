@@ -8009,9 +8009,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-big:hover { background: rgba(0,0,0,0.75); color: var(--accent); }
 .vp-big[hidden] { display: none; }
 /* The video loader is the app spinner: a thin accent ring with a gap. */
-.vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: var(--accent); display: none; animation: spin 0.7s linear infinite; pointer-events: none; }
+.vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 0.7s linear infinite; pointer-events: none; }
 .video-player.vp-loading .vp-spinner { display: block; }
-.video-player.vp-ready .vp-spinner { color: #fff; }
 .vp-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
 .vp-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px 2px; background: rgba(0, 0, 0, 0.55); color: #fff; transition: opacity 0.25s ease; }
