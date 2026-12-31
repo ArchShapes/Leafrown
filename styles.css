@@ -6724,7 +6724,7 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 }
 
 .topbar-brand {
-  display: none;
+  display: block;
   font-size: 22px;
   font-weight: 700;
   color: var(--text);

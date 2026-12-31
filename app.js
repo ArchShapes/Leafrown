@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.55";
+const APP_VERSION = "16.56";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -8249,7 +8249,6 @@ function sidebar(user) {
       "aria-label": "Close menu",
       onclick: () => toggleMobileNav(false),
     }, icon("x")),
-    el("a", { class: "brand", href: "#/", text: "Leafrown" }),
     nav
   );
 }
@@ -8614,6 +8613,59 @@ async function boot() {
   const signedInHint = !!data.user || localStorage.getItem(SIGNED_IN_KEY) === "1";
   bootChecked = true;
   loadingData = false;
+
+  /* If there is a signed-in hint but no cached user, check the session first.
+     This keeps the login page from flashing for a user who is already logged in. */
+  if (signedInHint && !data.user) {
+    const loadConfig = fetch("/api/config", { headers: { accept: "application/json" } })
+      .then((answer) => answer.json())
+      .then((config) => {
+        captchaKey = String((config && config.turnstileSiteKey) || "");
+      })
+      .catch(() => {
+        captchaKey = "";
+      });
+    waitForFonts().catch(() => {});
+    try {
+      await refresh();
+      if (!data.user) {
+        postsLoadState = "idle";
+        try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
+      } else {
+        postsLoadState = "ok";
+        try { localStorage.setItem(SIGNED_IN_KEY, "1"); localStorage.setItem("leafrown-user", JSON.stringify(data.user)); } catch (e) {}
+      }
+    } catch (err) {
+      if (data.user) {
+        postsLoadState = "failed";
+        postsLoadMessage = (err && err.message) ? err.message : "Request timed out, check your connection.";
+      } else {
+        app.replaceChildren(
+          el(
+            "div",
+            { class: "auth" },
+            el(
+              "div",
+              { class: "auth-card" },
+              el("h1", { class: "auth-brand", text: "Leafrown" }),
+              el("p", { class: "auth-sub", text: err.message }),
+              el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
+            )
+          )
+        );
+        return;
+      }
+    }
+    render();
+    if (data.user) {
+      rememberNotifications();
+      setInterval(() => {
+        pollNotifications();
+      }, 15030);
+    }
+    return;
+  }
+
   if (signedInHint) {
     postsLoadState = "loading";
     postsLoadStage = 0;
