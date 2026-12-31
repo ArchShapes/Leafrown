@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.28";
+const APP_VERSION = "16.29";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -325,6 +325,10 @@ function videoThumbFromSrc(src) {
   });
 }
 
+/* Last known width/height ratio per video URL, so a re-rendered player starts
+   at the real shape instead of jumping. */
+const VP_RATIOS = new Map();
+
 function videoPlayer(src) {
   const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
@@ -488,7 +492,21 @@ function videoPlayer(src) {
     bigPlay.hidden = true;
     wrap.classList.remove("vp-loading");
   });
-  video.addEventListener("loadedmetadata", () => { video.playbackRate = VP_PREFS.rate; });
+  // Until the video reports its size, the browser uses a 2:1 default box.
+  // Pin the shape to a known ratio or 16:9, then switch to the true ratio.
+  const applyRatio = () => {
+    if (!video.videoWidth || !video.videoHeight) return;
+    const ratio = video.videoWidth + " / " + video.videoHeight;
+    if (VP_RATIOS.size > 200) VP_RATIOS.clear();
+    VP_RATIOS.set(src, ratio);
+    wrap.style.setProperty("--vp-ratio", ratio);
+  };
+  wrap.style.setProperty("--vp-ratio", VP_RATIOS.get(src) || "16 / 9");
+  video.addEventListener("loadedmetadata", () => {
+    video.playbackRate = VP_PREFS.rate;
+    applyRatio();
+  });
+  if (video.readyState >= 1) applyRatio();
   for (const name of ["loadedmetadata", "durationchange", "timeupdate", "progress", "seeking"]) {
     video.addEventListener(name, update);
   }
