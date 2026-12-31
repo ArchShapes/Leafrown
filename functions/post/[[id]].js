@@ -175,20 +175,25 @@ export async function onRequest(context) {
   const hasPhoto = !!row.hasImage;
   let videoMime = "";
   let hasThumb = false;
-  if (row.hasVideo && env.VIDEOS) {
-    try {
-      const vrow = await env.VIDEOS.prepare("SELECT video, thumb FROM post_videos WHERE post_id = ?").bind(postId).first();
-      const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
-      if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
-      hasThumb = !!(vrow && /^data:image\/(jpeg|png);base64,/.test(String(vrow.thumb || "")));
-    } catch (err) {
-      // Before the thumb column exists, fall back to the older query.
+  if (row.hasVideo) {
+    // A clip can live in any of the video databases.
+    for (const key of ["VIDEOS", "VIDEOS2", "VIDEOS3", "VIDEOS4", "VIDEOS5"]) {
+      const db = env[key];
+      if (!db || videoMime) continue;
       try {
-        const vrow = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
+        const vrow = await db.prepare("SELECT video, thumb FROM post_videos WHERE post_id = ?").bind(postId).first();
         const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
         if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
-      } catch (err2) {
-        videoMime = "";
+        if (vrow) hasThumb = /^data:image\/(jpeg|png);base64,/.test(String(vrow.thumb || ""));
+      } catch (err) {
+        // Before the thumb column exists, fall back to the older query.
+        try {
+          const vrow = await db.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
+          const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
+          if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+        } catch (err2) {
+          videoMime = videoMime || "";
+        }
       }
     }
   }

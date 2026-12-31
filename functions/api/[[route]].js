@@ -2185,7 +2185,7 @@ async function createPost(request, env, user) {
     ? body.gifDataUrl : (typeof body.gifDataUrl === "string" && body.gifDataUrl.startsWith("data:") && /svg/i.test(body.gifDataUrl.slice(0, 60)) ? "svg" : null);
   const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
-  if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
+  if (videoDataUrl && videoDataUrl.length > VIDEO_MAX_CHARS) return fail("That video is over 20 MB. Trim or compress it and try again.", 413);
   const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
@@ -2334,7 +2334,7 @@ async function updatePost(request, env, user, id) {
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
   const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
-  if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
+  if (videoDataUrl && videoDataUrl.length > VIDEO_MAX_CHARS) return fail("That video is over 20 MB. Trim or compress it and try again.", 413);
   const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
   if (gifDataUrl) {
     const gifProblem = imageDataProblem(gifDataUrl);
@@ -2641,7 +2641,6 @@ async function userBanner(env, id) {
    keeps only a flag. If the binding is not there, the old columns are used. */
 let mediaReady = false;
 let gifsReady = false;
-let videosReady = false;
 async function ensureGifsDb(env) {
   if (!env.GIFS || gifsReady) return !!env.GIFS;
   await env.GIFS.batch([
@@ -2672,19 +2671,45 @@ async function gifsDeletePost(env, postId) {
   await env.GIFS.prepare("DELETE FROM post_gifs WHERE post_id = ?").bind(postId).run().catch(() => {});
 }
 
-async function ensureVideosDb(env) {
-  if (!env.VIDEOS || videosReady) return !!env.VIDEOS;
-  await env.VIDEOS.batch([
-    env.VIDEOS.prepare(`CREATE TABLE IF NOT EXISTS post_videos (
+/* Video clips live across several D1 databases (VIDEOS, VIDEOS2 ...). A new
+   clip goes to a random database. D1 caps one row at about 2 MB, so long
+   clips are split into chunks and joined again when read. */
+const VIDEO_DB_KEYS = ["VIDEOS", "VIDEOS2", "VIDEOS3", "VIDEOS4", "VIDEOS5"];
+const VIDEO_CHUNK_CHARS = 1000000;
+const VIDEO_CHUNK_GROUP = 6;
+const videosReadyDbs = new WeakSet();
+
+function videoDbs(env) {
+  const list = [];
+  for (const key of VIDEO_DB_KEYS) if (env[key]) list.push(env[key]);
+  return list;
+}
+
+async function ensureVideoDb(db) {
+  if (!db || videosReadyDbs.has(db)) return !!db;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS post_videos (
        post_id TEXT PRIMARY KEY, video TEXT NOT NULL, thumb TEXT, created_at INTEGER NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS post_video_chunks (
+       post_id TEXT NOT NULL, idx INTEGER NOT NULL, chunk TEXT NOT NULL,
+       PRIMARY KEY (post_id, idx))`),
   ]);
   // Old tables have no thumb column yet. Add it once.
-  await env.VIDEOS.prepare("ALTER TABLE post_videos ADD COLUMN thumb TEXT").run().catch(() => {});
-  videosReady = true;
+  await db.prepare("ALTER TABLE post_videos ADD COLUMN thumb TEXT").run().catch(() => {});
+  videosReadyDbs.add(db);
+  return true;
+}
+
+async function ensureVideosDb(env) {
+  const list = videoDbs(env);
+  if (!list.length) return false;
+  await Promise.all(list.map((db) => ensureVideoDb(db)));
   return true;
 }
 
 const VIDEO_DATA_URL_RE = /^data:video\/(mp4|webm|quicktime);base64,/;
+// 20 MB of bytes becomes about 28 MB of text after base64 encoding.
+const VIDEO_MAX_CHARS = 28000000;
 
 /* A small JPEG frame from the video, made by the browser on upload. */
 function cleanVideoThumb(value) {
@@ -2695,28 +2720,78 @@ function cleanVideoThumb(value) {
 
 async function videosGetPost(env, postId) {
   if (!(await ensureVideosDb(env))) return null;
-  const r = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
-  return r ? r.video : null;
+  for (const db of videoDbs(env)) {
+    const r = await db.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
+    if (!r || typeof r.video !== "string") continue;
+    // A chunked clip stores only the data URL header in the video column.
+    if (r.video.endsWith(",")) {
+      const parts = await db.prepare("SELECT chunk FROM post_video_chunks WHERE post_id = ? ORDER BY idx")
+        .bind(postId).all().catch(() => null);
+      const rows = parts && parts.results ? parts.results : [];
+      const joined = rows.map((x) => x.chunk).join("");
+      if (joined) return r.video + joined;
+      continue;
+    }
+    return r.video;
+  }
+  return null;
 }
 
 async function videosGetThumb(env, postId) {
   if (!(await ensureVideosDb(env))) return null;
-  const r = await env.VIDEOS.prepare("SELECT thumb FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
-  return r && typeof r.thumb === "string" ? r.thumb : null;
+  for (const db of videoDbs(env)) {
+    const r = await db.prepare("SELECT thumb FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
+    if (r && typeof r.thumb === "string" && r.thumb) return r.thumb;
+  }
+  return null;
 }
 
 async function videosPutPost(env, postId, video, thumb) {
-  if (!(await ensureVideosDb(env))) return false;
-  await env.VIDEOS.prepare(
+  const list = videoDbs(env);
+  if (!list.length) return false;
+  await ensureVideosDb(env);
+  const db = list[Math.floor(Math.random() * list.length)];
+  const comma = video.indexOf(",");
+  const header = comma >= 0 ? video.slice(0, comma + 1) : "data:video/mp4;base64,";
+  const payload = comma >= 0 ? video.slice(comma + 1).replace(/\s+/g, "") : "";
+  const chunked = payload.length > VIDEO_CHUNK_CHARS;
+  await db.prepare("DELETE FROM post_video_chunks WHERE post_id = ?").bind(postId).run();
+  if (!chunked) {
+    await db.prepare(
+      `INSERT INTO post_videos (post_id, video, thumb, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(post_id) DO UPDATE SET video = excluded.video, thumb = COALESCE(excluded.thumb, post_videos.thumb), created_at = excluded.created_at`
+    ).bind(postId, video, thumb || null, Date.now()).run();
+    return true;
+  }
+  // Write the chunks first, then the row that points to them.
+  for (let i = 0; i < payload.length; i += VIDEO_CHUNK_CHARS * VIDEO_CHUNK_GROUP) {
+    const statements = [];
+    for (let j = 0; j < VIDEO_CHUNK_GROUP; j += 1) {
+      const start = i + j * VIDEO_CHUNK_CHARS;
+      if (start >= payload.length) break;
+      statements.push(
+        db.prepare("INSERT INTO post_video_chunks (post_id, idx, chunk) VALUES (?, ?, ?)")
+          .bind(postId, Math.floor(start / VIDEO_CHUNK_CHARS), payload.slice(start, start + VIDEO_CHUNK_CHARS))
+      );
+    }
+    if (statements.length) await db.batch(statements);
+  }
+  await db.prepare(
     `INSERT INTO post_videos (post_id, video, thumb, created_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(post_id) DO UPDATE SET video = excluded.video, thumb = COALESCE(excluded.thumb, post_videos.thumb), created_at = excluded.created_at`
-  ).bind(postId, video, thumb || null, Date.now()).run();
+  ).bind(postId, header, thumb || null, Date.now()).run();
   return true;
 }
 
 async function videosDeletePost(env, postId) {
-  if (!(await ensureVideosDb(env))) return;
-  await env.VIDEOS.prepare("DELETE FROM post_videos WHERE post_id = ?").bind(postId).run().catch(() => {});
+  const list = videoDbs(env);
+  if (!list.length) return;
+  await Promise.all(list.map((db) =>
+    db.batch([
+      db.prepare("DELETE FROM post_videos WHERE post_id = ?").bind(postId),
+      db.prepare("DELETE FROM post_video_chunks WHERE post_id = ?").bind(postId),
+    ]).catch(() => {})
+  ));
 }
 
 async function ensureMedia(env) {

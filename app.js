@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.22";
+const APP_VERSION = "16.23";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -241,8 +241,8 @@ function icon(name) {
 /* Playback preferences shared by every player on the page. */
 const VP_PREFS = { volume: 1, muted: false, rate: 1 };
 const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
-// Base64 grows a file by a third, and the server stores at most ~5.5 MB of text, so keep the raw file under 4 MB.
-const VIDEO_MAX_BYTES = 4000000;
+// A video can be up to 20 MB. The server splits larger clips into chunks across the video databases.
+const VIDEO_MAX_BYTES = 20 * 1024 * 1024;
 
 const VP_ICONS = {
   play: "M8 5v14l11-7z",
