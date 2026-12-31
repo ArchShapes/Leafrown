@@ -4,6 +4,27 @@
 
 const EMBED_COLOR = "#2b2d31";
 
+/* Badge lists match the app. Staff and verified changes from the terminal win. */
+const STAFF_NAMES = ["archshapes", "zolgomoth", "nobubble"];
+const VERIFIED_NAMES = ["bjeoui", "leafrown", "absolutenews"];
+
+async function badgeAccess(env) {
+  const read = async (table) => {
+    const grants = new Set();
+    const removed = new Set();
+    const rows = await env.DB.prepare("SELECT username, allowed FROM " + table).all().catch(() => ({ results: [] }));
+    for (const row of rows.results || []) {
+      const name = String(row.username || "").toLowerCase();
+      if (!name) continue;
+      if (row.allowed) grants.add(name);
+      else removed.add(name);
+    }
+    return { grants, removed };
+  };
+  const [staff, verified] = await Promise.all([read("staff_access"), read("verified_access")]);
+  return { staff, verified };
+}
+
 /* New videos live in Neon Postgres. Old ones stay in the D1 video databases. */
 async function neonVideoInfo(env, postId) {
   if (!env.NEON_DATABASE_URL) return null;
@@ -200,9 +221,14 @@ export async function onRequest(context) {
   const caption = censorText(String(row.caption || "").trim());
   const title = "Leafrown";
   const username = String(row.username || "").trim();
+  const names = [username.toLowerCase(), String(row.authorName || "").trim().toLowerCase()].filter(Boolean);
+  const access = await badgeAccess(env);
+  const staff = names.includes("archshapes") || (names.length > 0 && !names.some((n) => access.staff.removed.has(n)) && names.some((n) => access.staff.grants.has(n) || STAFF_NAMES.includes(n)));
+  const verified = names.length > 0 && !names.some((n) => access.verified.removed.has(n)) && names.some((n) => access.verified.grants.has(n) || VERIFIED_NAMES.includes(n));
+  const badge = staff ? " \u2692\ufe0f" : verified ? " \u2714\ufe0f" : "";
   const parts = [];
   if (caption) parts.push(caption.slice(0, 200));
-  if (username) parts.push("-# Post by @" + username);
+  if (username) parts.push("-# Post by @" + username + badge);
   const description = parts.join("\n") || "Leafrown - a small place to share posts.";
   const hasPhoto = !!row.hasImage;
   let videoMime = "";

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.26";
+const APP_VERSION = "16.27";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1624,14 +1624,14 @@ function publishWithProgress(body) {
 function setPublishProgress(pct) {
     if (!publishState) return;
     publishState.pct = pct;
-    showPublishToast("Posting\u2026 " + pct + "%", pct);
+    showPublishToast("Posting...", pct);
   }
 
   function startPublishProgress() {
     publishState = { pct: 8 };
     clearTimeout(publishTimer);
     clearPublishToast();
-    showPublishToast("Posting\u2026 8%", 8);
+    showPublishToast("Posting...", 8);
     const bump = () => {
       if (!publishState) return;
       if (publishState.pct < 92) setPublishProgress(Math.min(92, publishState.pct + 4));
