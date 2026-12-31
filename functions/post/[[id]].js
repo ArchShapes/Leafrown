@@ -174,19 +174,31 @@ export async function onRequest(context) {
   const description = parts.join("\n") || "Leafrown - a small place to share posts.";
   const hasPhoto = !!row.hasImage;
   let videoMime = "";
+  let hasThumb = false;
   if (row.hasVideo && env.VIDEOS) {
     try {
-      const vrow = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
+      const vrow = await env.VIDEOS.prepare("SELECT video, thumb FROM post_videos WHERE post_id = ?").bind(postId).first();
       const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
       if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+      hasThumb = !!(vrow && /^data:image\/(jpeg|png);base64,/.test(String(vrow.thumb || "")));
     } catch (err) {
-      videoMime = "";
+      // Before the thumb column exists, fall back to the older query.
+      try {
+        const vrow = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
+        const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
+        if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+      } catch (err2) {
+        videoMime = "";
+      }
     }
   }
   const video = videoMime ? origin + "/api/posts/" + encodeURIComponent(postId) + "/video" : "";
+  // Show the real video frame as the poster. Use the app icon only when no frame exists yet.
   const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
-    : (video ? origin + "/icon-512.png" : "");
+    : (video && hasThumb
+      ? origin + "/api/posts/" + encodeURIComponent(postId) + "/thumb"
+      : (video ? origin + "/icon-512.png" : ""));
 
-  return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto, video, videoType: videoMime }));
+  return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto || (!!video && hasThumb), video, videoType: videoMime }));
 }

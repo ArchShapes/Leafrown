@@ -2186,6 +2186,7 @@ async function createPost(request, env, user) {
   const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
+  const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
   if (gifDataUrl) {
@@ -2240,7 +2241,7 @@ async function createPost(request, env, user) {
   if (videoDataUrl) {
     const useVideos = !!(await ensureVideosDb(env));
     if (useVideos) {
-      try { await videosPutPost(env, id, videoDataUrl); }
+      try { await videosPutPost(env, id, videoDataUrl, videoThumb); }
       catch (err) { return fail("That video could not be added. Try again.", 502); }
     } else {
       return fail("Video uploads are not set up yet.", 503);
@@ -2334,6 +2335,7 @@ async function updatePost(request, env, user, id) {
   const videoDataUrl = typeof body.videoDataUrl === "string" && VIDEO_DATA_URL_RE.test(body.videoDataUrl)
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > 5500000) return fail("That video is too large. Use a smaller one.", 413);
+  const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
   if (gifDataUrl) {
     const gifProblem = imageDataProblem(gifDataUrl);
     if (gifProblem === "svg") return await svgReject(env, user);
@@ -2410,7 +2412,7 @@ async function updatePost(request, env, user, id) {
   if (videoDataUrl) {
     const useVideos = !!(await ensureVideosDb(env));
     if (useVideos) {
-      try { await videosPutPost(env, id, videoDataUrl); } catch (err) { return fail("That video could not be added. Try again.", 502); }
+      try { await videosPutPost(env, id, videoDataUrl, videoThumb); } catch (err) { return fail("That video could not be added. Try again.", 502); }
     } else return fail("Video uploads are not set up yet.", 503);
   }
   const useMedia = !!(await ensureMedia(env));
@@ -2555,6 +2557,13 @@ async function postVideo(env, id, request) {
   return new Response("Not found", { status: 404 });
 }
 
+/* The poster frame for link previews. Discord shows this before the video plays. */
+async function postVideoThumb(env, id) {
+  const thumb = await videosGetThumb(env, id);
+  if (!thumb) return new Response("Not found", { status: 404 });
+  return dataUrlResponse(thumb, "public");
+}
+
 function dataUrlResponseVideo(image, request) {
   const row = { image };
   const comma = row.image.indexOf(",");
@@ -2667,13 +2676,22 @@ async function ensureVideosDb(env) {
   if (!env.VIDEOS || videosReady) return !!env.VIDEOS;
   await env.VIDEOS.batch([
     env.VIDEOS.prepare(`CREATE TABLE IF NOT EXISTS post_videos (
-       post_id TEXT PRIMARY KEY, video TEXT NOT NULL, created_at INTEGER NOT NULL)`),
+       post_id TEXT PRIMARY KEY, video TEXT NOT NULL, thumb TEXT, created_at INTEGER NOT NULL)`),
   ]);
+  // Old tables have no thumb column yet. Add it once.
+  await env.VIDEOS.prepare("ALTER TABLE post_videos ADD COLUMN thumb TEXT").run().catch(() => {});
   videosReady = true;
   return true;
 }
 
 const VIDEO_DATA_URL_RE = /^data:video\/(mp4|webm|quicktime);base64,/;
+
+/* A small JPEG frame from the video, made by the browser on upload. */
+function cleanVideoThumb(value) {
+  if (typeof value !== "string") return null;
+  if (value.length > 600000) return null;
+  return /^data:image\/(jpeg|png);base64,/.test(value) ? value : null;
+}
 
 async function videosGetPost(env, postId) {
   if (!(await ensureVideosDb(env))) return null;
@@ -2681,12 +2699,18 @@ async function videosGetPost(env, postId) {
   return r ? r.video : null;
 }
 
-async function videosPutPost(env, postId, video) {
+async function videosGetThumb(env, postId) {
+  if (!(await ensureVideosDb(env))) return null;
+  const r = await env.VIDEOS.prepare("SELECT thumb FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
+  return r && typeof r.thumb === "string" ? r.thumb : null;
+}
+
+async function videosPutPost(env, postId, video, thumb) {
   if (!(await ensureVideosDb(env))) return false;
   await env.VIDEOS.prepare(
-    `INSERT INTO post_videos (post_id, video, created_at) VALUES (?, ?, ?)
-     ON CONFLICT(post_id) DO UPDATE SET video = excluded.video, created_at = excluded.created_at`
-  ).bind(postId, video, Date.now()).run();
+    `INSERT INTO post_videos (post_id, video, thumb, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(post_id) DO UPDATE SET video = excluded.video, thumb = COALESCE(excluded.thumb, post_videos.thumb), created_at = excluded.created_at`
+  ).bind(postId, video, thumb || null, Date.now()).run();
   return true;
 }
 
@@ -2788,7 +2812,7 @@ function dataUrlResponse(image, cacheMode) {
   return new Response(bytes, {
     headers: {
       "content-type": mime,
-      "cache-control": cacheMode === "short" ? "private, max-age=60" : "private, max-age=31536000, immutable",
+      "cache-control": cacheMode === "short" ? "private, max-age=60" : cacheMode === "public" ? "public, max-age=31536000, immutable" : "private, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
       "content-disposition": "inline",
@@ -4092,6 +4116,8 @@ export async function onRequest(context) {
     if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]), request);
     const videoMatch = /^\/posts\/([^/]+)\/video$/.exec(path);
     if (videoMatch && (method === "GET" || method === "HEAD")) return await postVideo(env, decodeURIComponent(videoMatch[1]), request);
+    const videoThumbMatch = /^\/posts\/([^/]+)\/thumb$/.exec(path);
+    if (videoThumbMatch && (method === "GET" || method === "HEAD")) return await postVideoThumb(env, decodeURIComponent(videoThumbMatch[1]));
 
     const avatarMatch = /^\/users\/([^/]+)\/avatar$/.exec(path);
     if (avatarMatch && method === "GET") return await userAvatar(env, decodeURIComponent(avatarMatch[1]));

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.20";
+const APP_VERSION = "16.21";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -31,7 +31,7 @@ let editingProfile = false;
 let profileDraft = null;
 let editingDiscussion = null;
 let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
-let draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+let draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
 let editLoadError = ""; // why that edit link could not open
@@ -251,6 +251,7 @@ const VP_ICONS = {
   muted: "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.17v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z",
   fullscreen: "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z",
   exitFullscreen: "M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z",
+  pip: "M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z",
 };
 
 function vpIcon(pathD) {
@@ -278,6 +279,52 @@ function videoMimeFor(file) {
   return null;
 }
 
+/* Grab one frame as a small JPEG. Discord uses it as the poster image
+   in link previews, so a video shows itself instead of the app icon. */
+function videoThumbFromSrc(src) {
+  return new Promise((resolve) => {
+    const probe = document.createElement("video");
+    probe.preload = "auto";
+    probe.muted = true;
+    probe.playsInline = true;
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      probe.removeAttribute("src");
+      probe.load?.();
+      resolve(value || null);
+    };
+    const timer = setTimeout(() => finish(null), 5000);
+    const drawFrame = () => {
+      try {
+        const vw = probe.videoWidth;
+        const vh = probe.videoHeight;
+        if (!vw || !vh) return finish(null);
+        const w = Math.min(640, vw);
+        const h = Math.max(1, Math.round(w * (vh / vw)));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(probe, 0, 0, w, h);
+        const out = canvas.toDataURL("image/jpeg", 0.72);
+        finish(out.length <= 500000 ? out : null);
+      } catch (err) {
+        finish(null);
+      }
+    };
+    probe.addEventListener("loadeddata", () => {
+      const d = Number.isFinite(probe.duration) ? probe.duration : 0;
+      if (d > 0.2) probe.currentTime = Math.min(1, d * 0.1);
+      else drawFrame();
+    });
+    probe.addEventListener("seeked", drawFrame);
+    probe.addEventListener("error", () => finish(null));
+    probe.src = src;
+  });
+}
+
 function videoPlayer(src) {
   const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
@@ -285,25 +332,54 @@ function videoPlayer(src) {
   const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
   const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play" }, vpIcon(VP_ICONS.play));
   const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1", "aria-label": "Seek" });
+  const tip = el("div", { class: "vp-tip", "aria-hidden": "true" });
+  const seek = el("div", { class: "vp-seek" }, progress, tip);
   const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
   const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute" }, vpIcon(VP_ICONS.volume));
   const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
-  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", text: VP_PREFS.rate + "x" });
+  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", "aria-haspopup": "menu", "aria-expanded": "false", text: VP_PREFS.rate + "x" });
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
+  const pipBtn = document.pictureInPictureEnabled
+    ? el("button", { class: "vp-btn vp-pip", type: "button", "aria-label": "Picture in picture", title: "Picture in picture" }, vpIcon(VP_ICONS.pip))
+    : null;
   const controls = el("div", { class: "vp-controls" },
-    progress,
-    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, speedBtn, fullBtn)
+    seek,
+    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, el("span", { class: "vp-spacer" }), pipBtn, speedBtn, fullBtn)
   );
+  const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Playback speed", hidden: true });
+  const speedItems = VP_SPEEDS.map((rate) => {
+    const item = el("button", { class: "vp-menu-item", type: "button", role: "menuitemradio", "aria-checked": String(rate === VP_PREFS.rate), text: rate + "x" });
+    item.addEventListener("click", () => { setRate(rate); closeSpeedMenu(); speedBtn.focus(); });
+    return item;
+  });
+  speedMenu.append(...speedItems);
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
-    video, bigPlay, spinner, failNote, controls
+    video, bigPlay, spinner, failNote, controls, speedMenu
   );
 
   video.volume = VP_PREFS.volume;
   video.muted = VP_PREFS.muted;
-  let speedIndex = Math.max(0, VP_SPEEDS.indexOf(VP_PREFS.rate));
   let idleTimer = null;
+  let overControls = false;
+  const setRate = (rate) => {
+    VP_PREFS.rate = rate;
+    video.playbackRate = rate;
+    speedBtn.textContent = rate + "x";
+    for (let i = 0; i < speedItems.length; i++) speedItems[i].setAttribute("aria-checked", String(VP_SPEEDS[i] === rate));
+  };
+  const closeSpeedMenu = () => {
+    if (speedMenu.hidden) return;
+    speedMenu.hidden = true;
+    speedBtn.setAttribute("aria-expanded", "false");
+    wake();
+  };
+  const openSpeedMenu = () => {
+    speedMenu.hidden = false;
+    speedBtn.setAttribute("aria-expanded", "true");
+    wake();
+  };
 
   const fmt = (s) => {
     if (!isFinite(s) || s < 0) s = 0;
@@ -342,6 +418,29 @@ function videoPlayer(src) {
     update();
   };
 
+  const seekTo = (ratio) => {
+    if (!video.duration) return;
+    video.currentTime = Math.min(1, Math.max(0, ratio)) * video.duration;
+    update();
+  };
+
+  const nudgeVolume = (delta) => {
+    const next = Math.min(1, Math.max(0, (video.muted ? 0 : video.volume) + delta));
+    video.volume = next;
+    video.muted = next === 0;
+  };
+
+  const showTip = (event) => {
+    if (!video.duration) return;
+    const rect = progress.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    tip.textContent = fmt(ratio * video.duration);
+    tip.style.left = (ratio * 100).toFixed(2) + "%";
+    seek.classList.add("vp-tip-on");
+  };
+  const hideTip = () => seek.classList.remove("vp-tip-on");
+
   // timeupdate fires only about four times a second, so the bar would jump.
   // Step it every frame while the video plays to make the bar glide.
   let rafId = 0;
@@ -359,7 +458,7 @@ function videoPlayer(src) {
   const wake = () => {
     wrap.classList.remove("vp-idle");
     clearTimeout(idleTimer);
-    if (!video.paused) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 4000);
+    if (!video.paused && !overControls && speedMenu.hidden) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 4000);
   };
 
   video.addEventListener("play", () => {
@@ -370,14 +469,16 @@ function videoPlayer(src) {
     startTicker();
     wake();
   });
-  video.addEventListener("pause", () => {
+  const showPausedUi = () => {
     playBtn.replaceChildren(vpIcon(VP_ICONS.play));
     playBtn.setAttribute("aria-label", "Play");
     bigPlay.hidden = false;
     wrap.classList.remove("vp-playing", "vp-idle");
     clearTimeout(idleTimer);
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-  });
+  };
+  video.addEventListener("pause", showPausedUi);
+  video.addEventListener("ended", showPausedUi);
   video.addEventListener("waiting", () => wrap.classList.add("vp-loading"));
   for (const name of ["playing", "canplay", "seeked"]) {
     video.addEventListener(name, () => wrap.classList.remove("vp-loading"));
@@ -397,12 +498,34 @@ function videoPlayer(src) {
     refreshMuteUi();
   });
 
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    // iPhone Safari cannot fullscreen a wrapper, so fall back to the video's own fullscreen.
+    if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+  };
+
   bigPlay.addEventListener("click", toggle);
   playBtn.addEventListener("click", toggle);
   video.addEventListener("click", toggle);
-  progress.addEventListener("input", () => {
-    if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration;
-    update();
+  video.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    toggleFullscreen();
+  });
+  wrap.addEventListener("dblclick", (event) => event.stopPropagation());
+  progress.addEventListener("input", () => seekTo(Number(progress.value) / 1000));
+  progress.addEventListener("pointermove", showTip);
+  progress.addEventListener("pointerdown", showTip);
+  progress.addEventListener("pointerup", hideTip);
+  progress.addEventListener("pointercancel", hideTip);
+  progress.addEventListener("pointerleave", hideTip);
+  seek.addEventListener("click", (event) => {
+    if (event.target !== seek) return;
+    const rect = progress.getBoundingClientRect();
+    if (rect.width) seekTo((event.clientX - rect.left) / rect.width);
   });
   volume.addEventListener("input", () => {
     video.volume = Number(volume.value);
@@ -417,20 +540,31 @@ function videoPlayer(src) {
     }
   });
   speedBtn.addEventListener("click", () => {
-    speedIndex = (speedIndex + 1) % VP_SPEEDS.length;
-    VP_PREFS.rate = VP_SPEEDS[speedIndex];
-    video.playbackRate = VP_PREFS.rate;
-    speedBtn.textContent = VP_PREFS.rate + "x";
+    if (speedMenu.hidden) openSpeedMenu();
+    else closeSpeedMenu();
   });
-  fullBtn.addEventListener("click", () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.();
+  if (pipBtn) {
+    pipBtn.addEventListener("click", async () => {
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await video.requestPictureInPicture();
+      } catch (err) {
+        // Picture in picture is not always allowed. Keep the player as it is.
+      }
+    });
+    video.addEventListener("enterpictureinpicture", () => pipBtn.setAttribute("aria-label", "Exit picture in picture"));
+    video.addEventListener("leavepictureinpicture", () => pipBtn.setAttribute("aria-label", "Picture in picture"));
+  }
+  fullBtn.addEventListener("click", toggleFullscreen);
+
+  const onDocPointerDown = (event) => {
+    if (!wrap.isConnected) {
+      document.removeEventListener("pointerdown", onDocPointerDown);
       return;
     }
-    // iPhone Safari cannot fullscreen a wrapper, so fall back to the video's own fullscreen.
-    if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
-    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-  });
+    if (!speedMenu.hidden && !speedMenu.contains(event.target) && !speedBtn.contains(event.target)) closeSpeedMenu();
+  };
+  document.addEventListener("pointerdown", onDocPointerDown);
 
   const onFullscreenChange = () => {
     if (!wrap.isConnected) {
@@ -440,12 +574,27 @@ function videoPlayer(src) {
     const on = document.fullscreenElement === wrap;
     fullBtn.replaceChildren(vpIcon(on ? VP_ICONS.exitFullscreen : VP_ICONS.fullscreen));
     fullBtn.setAttribute("aria-label", on ? "Exit fullscreen" : "Fullscreen");
+    closeSpeedMenu();
+    wake();
   };
   document.addEventListener("fullscreenchange", onFullscreenChange);
 
   // Keys work when the player itself has focus (Tab to it, then use the keys).
   wrap.addEventListener("keydown", (event) => {
+    if (!speedMenu.hidden && event.key === "Escape") {
+      event.preventDefault();
+      closeSpeedMenu();
+      speedBtn.focus();
+      return;
+    }
     if (event.target !== wrap && event.target !== video) return;
+    if (event.key >= "0" && event.key <= "9") {
+      event.preventDefault();
+      wake();
+      seekTo(Number(event.key) / 10);
+      return;
+    }
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const actions = {
       " ": toggle,
       k: toggle,
@@ -453,8 +602,12 @@ function videoPlayer(src) {
       f: () => fullBtn.click(),
       ArrowLeft: () => seekBy(-5),
       ArrowRight: () => seekBy(5),
+      j: () => seekBy(-10),
+      l: () => seekBy(10),
+      ArrowUp: () => nudgeVolume(0.05),
+      ArrowDown: () => nudgeVolume(-0.05),
     };
-    const action = actions[event.key];
+    const action = actions[key];
     if (!action) return;
     event.preventDefault();
     wake();
@@ -466,6 +619,11 @@ function videoPlayer(src) {
   wrap.addEventListener("pointermove", wake);
   wrap.addEventListener("touchstart", wake, { passive: true });
   wrap.addEventListener("focusin", wake);
+  // Keep the controls up while the pointer rests on them or on the speed menu.
+  for (const node of [controls, speedMenu]) {
+    node.addEventListener("pointerenter", () => { overControls = true; wake(); });
+    node.addEventListener("pointerleave", () => { overControls = false; wake(); });
+  }
 
   // Pause when the player scrolls out of view so audio does not keep playing behind the feed.
   if ("IntersectionObserver" in window) {
@@ -2715,10 +2873,21 @@ async function loadDraftForEdit(post) {
   } else {
     for (const src of images) photos.push(await fetchAsDataUrl(src));
   }
+  // A video post needs its clip back in the draft, or saving would drop it.
+  let video = null;
+  let videoThumb = null;
+  if (post.videoUrl) {
+    video = await fetchAsDataUrl(post.videoUrl);
+    videoThumb = await videoThumbFromSrc(video);
+  }
   draft = {
     image: photos[0] || null,
     images: photos,
     gif,
+    video,
+    videoThumb,
+    videoName: null,
+    videoSize: video ? Math.round(video.length * 0.75) : null,
     caption: post.caption || "",
     tags: (post.tags || []).join(", "),
     allowComments: post.allowComments !== false,
@@ -6129,12 +6298,15 @@ function createView(user, forDiscussion = null, options = {}) {
         return;
       }
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         // Write the detected type into the data URL so the server stores and serves the right format.
         draft.video = String(reader.result).replace(/^data:[^;,]*/, "data:" + mime);
         draft.videoName = file.name;
         draft.videoSize = file.size;
+        draft.videoThumb = null;
         render();
+        const thumb = await videoThumbFromSrc(draft.video);
+        if (draft.video) draft.videoThumb = thumb;
       };
       reader.onerror = () => toast("Could not read that video. Try again.");
       reader.readAsDataURL(file);
@@ -6247,7 +6419,7 @@ function createView(user, forDiscussion = null, options = {}) {
           "aria-label": "Remove video",
           title: "Remove video",
           text: "\u00d7",
-          onclick: () => { draft.video = null; draft.videoName = null; draft.videoSize = null; render(); },
+          onclick: () => { draft.video = null; draft.videoThumb = null; draft.videoName = null; draft.videoSize = null; render(); },
         })
       ),
       el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be saved when you post." })
@@ -6291,7 +6463,7 @@ function createView(user, forDiscussion = null, options = {}) {
       { class: "create-toolbar" },
       el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
       el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton,
-        (data.settings && data.settings.developerMode && data.settings.videoPosts) ? el("button", {
+        (draft.video || (data.settings && data.settings.developerMode && data.settings.videoPosts)) ? el("button", {
           class: "drop",
           type: "button",
           "aria-label": "Choose a video",
@@ -6375,6 +6547,7 @@ function createView(user, forDiscussion = null, options = {}) {
       gifDataUrl,
       gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
       videoDataUrl: draft.video || null,
+      videoThumb: draft.video ? (draft.videoThumb || null) : null,
       tags: draft.tags || "",
       allowComments: draft.allowComments,
       allowGifs: draft.allowGifs,
@@ -6392,7 +6565,7 @@ function createView(user, forDiscussion = null, options = {}) {
           editLoadError = "";
           createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
-          draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+          draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
           go("#/");
@@ -6402,7 +6575,7 @@ function createView(user, forDiscussion = null, options = {}) {
       });
       return;
     }
-    draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     createView._choice = null;
     keepAlivePublish(body);
     startPublishProgress();
