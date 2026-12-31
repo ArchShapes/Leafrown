@@ -8008,11 +8008,15 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-big .vp-ico { width: 38px; height: 38px; }
 .vp-big:hover { background: rgba(0,0,0,0.75); color: var(--accent); }
 .vp-big[hidden] { display: none; }
+.vp-big.vp-pulse { animation: vp-pulse 0.4s ease; }
+@keyframes vp-pulse { 0% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.18); } 100% { transform: translate(-50%, -50%) scale(1); } }
 /* The video loader is the app spinner: a thin accent ring with a gap. */
 .vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 0.7s linear infinite; pointer-events: none; }
 .video-player.vp-loading .vp-spinner { display: block; }
 .vp-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
+.vp-vol-feedback { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 8px; background: rgba(0,0,0,0.7); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
+.vp-vol-feedback.vp-vol-show { opacity: 1; }
 .vp-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px 2px; background: rgba(0, 0, 0, 0.55); color: #fff; transition: opacity 0.25s ease; }
 .video-player.vp-playing.vp-idle .vp-controls { opacity: 0; pointer-events: none; }
 .vp-row { display: flex; align-items: center; gap: 2px; margin-top: 0; }

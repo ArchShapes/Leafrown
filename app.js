@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.45";
+const APP_VERSION = "16.46";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -346,6 +346,8 @@ function videoPlayer(src) {
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
   const spinner = el("div", { class: "vp-spinner", "aria-hidden": "true" });
   const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
+  const volFeedback = el("div", { class: "vp-vol-feedback", "aria-hidden": "true" });
+  let volFeedbackTimer = 0;
   const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play" }, vpIcon(VP_ICONS.play));
   const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1", "aria-label": "Seek" });
   const tip = el("div", { class: "vp-tip", "aria-hidden": "true" });
@@ -364,7 +366,7 @@ function videoPlayer(src) {
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
-    video, bigPlay, spinner, failNote, controls
+    video, bigPlay, spinner, failNote, volFeedback, controls
   );
 
   video.volume = VP_PREFS.volume;
@@ -395,6 +397,10 @@ function videoPlayer(src) {
   };
 
   const toggle = () => {
+    bigPlay.classList.remove("vp-pulse");
+    void bigPlay.offsetWidth;
+    bigPlay.classList.add("vp-pulse");
+    setTimeout(() => bigPlay.classList.remove("vp-pulse"), 400);
     if (video.paused) video.play().catch(() => {});
     else video.pause();
   };
@@ -405,6 +411,12 @@ function videoPlayer(src) {
     muteBtn.setAttribute("aria-label", off ? "Unmute" : "Mute");
     volume.value = String(video.muted ? 0 : video.volume);
     wrap.style.setProperty("--v", (video.muted ? 0 : video.volume).toFixed(2));
+    volFeedback.textContent = Math.round((video.muted ? 0 : video.volume) * 100) + "%";
+    volFeedback.classList.remove("vp-vol-show");
+    void volFeedback.offsetWidth;
+    volFeedback.classList.add("vp-vol-show");
+    clearTimeout(volFeedbackTimer);
+    volFeedbackTimer = setTimeout(() => volFeedback.classList.remove("vp-vol-show"), 800);
   };
 
   const update = () => {
@@ -463,7 +475,7 @@ function videoPlayer(src) {
   const wake = () => {
     wrap.classList.remove("vp-idle");
     clearTimeout(idleTimer);
-    if (!video.paused && !overControls && speedMenu.hidden) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 4000);
+    if (!video.paused && !overControls) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 3000);
   };
 
   video.addEventListener("play", () => {
@@ -485,6 +497,7 @@ function videoPlayer(src) {
   video.addEventListener("pause", showPausedUi);
   video.addEventListener("ended", showPausedUi);
   video.addEventListener("waiting", () => wrap.classList.add("vp-loading"));
+  video.addEventListener("progress", update);
   for (const name of ["playing", "canplay", "seeked"]) {
     video.addEventListener(name, () => {
       wrap.classList.remove("vp-loading");
