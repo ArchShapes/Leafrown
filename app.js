@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.25";
+const APP_VERSION = "16.26";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1572,6 +1572,27 @@ function toast(message) {
   }, 3200);
 }
 
+/* Posting progress uses its own toast so a long upload never closes early. */
+let publishToastNode = null;
+function clearPublishToast() {
+  if (publishToastNode) publishToastNode.remove();
+  publishToastNode = null;
+}
+function showPublishToast(text, pct) {
+  if (!publishToastNode || !publishToastNode.isConnected) {
+    publishToastNode = el("div", { class: "toast publish-toast", role: "status", "aria-live": "polite" },
+      el("span", { class: "publish-toast-text" }),
+      el("span", { class: "publish-toast-track", "aria-hidden": "true" }, el("span", { class: "publish-toast-fill" }))
+    );
+    document.body.append(publishToastNode);
+  }
+  const textEl = publishToastNode.querySelector(".publish-toast-text");
+  const fill = publishToastNode.querySelector(".publish-toast-fill");
+  if (textEl) textEl.textContent = text;
+  if (fill) fill.style.width = (pct == null ? 100 : pct) + "%";
+  publishToastNode.classList.add("show");
+}
+
 function publishWithProgress(body) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -1603,31 +1624,31 @@ function publishWithProgress(body) {
 function setPublishProgress(pct) {
     if (!publishState) return;
     publishState.pct = pct;
-    const fill = document.querySelector(".publish-fill");
-    const pctEl = document.querySelector(".publish-pct");
-    const bar = document.querySelector(".publish-bar");
-    if (fill) fill.style.width = pct + "%";
-    if (pctEl) pctEl.textContent = pct + "%";
-    if (bar) bar.setAttribute("aria-valuenow", String(pct));
+    showPublishToast("Posting\u2026 " + pct + "%", pct);
   }
 
   function startPublishProgress() {
     publishState = { pct: 8 };
     clearTimeout(publishTimer);
+    clearPublishToast();
+    showPublishToast("Posting\u2026 8%", 8);
     const bump = () => {
       if (!publishState) return;
       if (publishState.pct < 92) setPublishProgress(Math.min(92, publishState.pct + 4));
       publishTimer = setTimeout(bump, 220);
     };
     bump();
-    render();
   }
 
   function finishPublishProgress(ok) {
     clearTimeout(publishTimer);
-    if (ok) setPublishProgress(100);
-    setTimeout(() => { publishState = null; render(); }, ok ? 600 : 400);
-    if (!ok) publishState = null;
+    if (ok) {
+      setPublishProgress(100);
+      setTimeout(() => { publishState = null; clearPublishToast(); }, 350);
+      return;
+    }
+    publishState = null;
+    clearPublishToast();
   }
 
   function keepAlivePublish(body) {
@@ -1636,7 +1657,7 @@ function setPublishProgress(pct) {
     publishWithProgress(body)
       .then(async () => {
         finishPublishProgress(true);
-        toast("Posted.");
+        setTimeout(() => toast("Posted."), 380);
         await reload();
       })
       .catch((err) => {
@@ -1644,20 +1665,6 @@ function setPublishProgress(pct) {
         toast(err.message || "That post could not be sent.");
       });
     go("#/u/" + encodeURIComponent((data.user || {}).username || ""));
-  }
-
-  function publishBar() {
-    if (!publishState) return null;
-    const pct = publishState.pct;
-    return el("div", { class: "card publish-card", role: "status" },
-      el("div", { class: "publish-head" },
-        el("span", { class: "publish-label", text: "Posting..." }),
-        el("span", { class: "publish-pct", text: pct + "%" })
-      ),
-      el("div", { class: "publish-bar", role: "progressbar", "aria-label": "Posting progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
-        el("div", { class: "publish-fill", style: "width:" + pct + "%" })
-      )
-    );
   }
 
 function go(href) {
@@ -5495,8 +5502,6 @@ function profileView(viewer, username) {
       );
 
   const wrap = el("div");
-  const bar = own ? publishBar() : null;
-  if (bar) wrap.append(bar);
   if (!editingProfile) profileDraft = null;
 
   const cover = user.bannerUrl
@@ -6411,7 +6416,7 @@ function createView(user, forDiscussion = null, options = {}) {
     card.append(
       el(
         "div",
-        { class: "preview-wrap" },
+        { class: "preview-wrap video-preview" },
         videoPlayer(draft.video),
         el("button", {
           class: "preview-x",

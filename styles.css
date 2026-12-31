@@ -7945,6 +7945,54 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   background: var(--accent);
 }
 
+/* Posting progress in a toast: text plus a small bar. */
+.publish-toast {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 190px;
+  padding: 12px 18px 13px;
+}
+.publish-toast-text { font-variant-numeric: tabular-nums; }
+.publish-toast-track {
+  display: block;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+  overflow: hidden;
+}
+.publish-toast-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.25s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .publish-toast-fill { transition: none; }
+}
+
+/* Create tab video preview: rounded frame around the player. */
+.video-preview {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #000;
+  box-shadow: 0 6px 18px rgba(20, 16, 10, 0.12);
+}
+.video-preview .video-player { border-radius: 16px; }
+.video-preview .vp-media { max-height: 360px; object-fit: contain; }
+.video-preview .preview-x {
+  top: 10px;
+  right: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+.video-preview .preview-x:hover { background: rgba(0, 0, 0, 0.78); }
+
 /* Custom video player, Discord-like: thin orange progress bar with a time tip,
    one row of icon controls, a speed menu and picture in picture. Controls fade
    out while playing and stay up while the pointer rests on them. */
