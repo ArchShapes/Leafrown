@@ -60,11 +60,11 @@ function escHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function embedPage({ title, description, image, appUrl, imageIsPhoto }) {
+function embedPage({ title, description, image, appUrl, imageIsPhoto, video, videoType }) {
   const t = escHtml(title);
   const d = escHtml(description);
   const metas = [
-    '<meta property="og:type" content="article" />',
+    `<meta property="og:type" content="${video ? "video.other" : "article"}" />`,
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:url" content="${escHtml(appUrl)}" />`,
@@ -72,6 +72,15 @@ function embedPage({ title, description, image, appUrl, imageIsPhoto }) {
     `<meta name="twitter:title" content="${t}" />`,
     `<meta name="twitter:description" content="${d}" />`,
   ];
+  // A direct file URL plus its type lets Discord play the clip inline, like YouTube.
+  if (video) {
+    metas.push(`<meta property="og:video" content="${escHtml(video)}" />`);
+    metas.push(`<meta property="og:video:url" content="${escHtml(video)}" />`);
+    metas.push(`<meta property="og:video:secure_url" content="${escHtml(video)}" />`);
+    metas.push(`<meta property="og:video:type" content="${escHtml(videoType)}" />`);
+    metas.push(`<meta name="twitter:player:stream" content="${escHtml(video)}" />`);
+    metas.push(`<meta name="twitter:player:stream:content_type" content="${escHtml(videoType)}" />`);
+  }
   if (image) {
     metas.push(`<meta property="og:image" content="${escHtml(image)}" />`);
     metas.push(imageIsPhoto
@@ -132,7 +141,7 @@ export async function onRequest(context) {
   let row = null;
   try {
     row = await env.DB.prepare(
-      `SELECT p.caption, (p.image IS NOT NULL) AS hasImage,
+      `SELECT p.caption, (p.image IS NOT NULL) AS hasImage, p.video AS hasVideo,
               u.name AS authorName, u.username
          FROM posts p JOIN users u ON u.id = p.user_id
          LEFT JOIN user_settings s ON s.user_id = u.id
@@ -158,11 +167,26 @@ export async function onRequest(context) {
 
   const caption = censorText(String(row.caption || "").trim());
   const title = "Leafrown";
-  const description = caption ? caption.slice(0, 200) : "Leafrown - a small place to share posts.";
+  const username = String(row.username || "").trim();
+  const parts = [];
+  if (caption) parts.push(caption.slice(0, 200));
+  if (username) parts.push("-# Post by @" + username);
+  const description = parts.join("\n") || "Leafrown - a small place to share posts.";
   const hasPhoto = !!row.hasImage;
+  let videoMime = "";
+  if (row.hasVideo && env.VIDEOS) {
+    try {
+      const vrow = await env.VIDEOS.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
+      const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
+      if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+    } catch (err) {
+      videoMime = "";
+    }
+  }
+  const video = videoMime ? origin + "/api/posts/" + encodeURIComponent(postId) + "/video" : "";
   const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
-    : "";
+    : (video ? origin + "/icon-512.png" : "");
 
-  return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto }));
+  return html(embedPage({ title, description, image, appUrl, imageIsPhoto: hasPhoto, video, videoType: videoMime }));
 }

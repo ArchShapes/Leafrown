@@ -2546,16 +2546,16 @@ async function postImage(env, id, request) {
   return dataUrlResponse(picked);
 }
 
-async function postVideo(env, id) {
+async function postVideo(env, id, request) {
   const fromVideos = await videosGetPost(env, id);
-  if (fromVideos) return dataUrlResponseVideo(fromVideos);
+  if (fromVideos) return dataUrlResponseVideo(fromVideos, request);
   const row = await env.DB.prepare("SELECT video FROM posts WHERE id = ?").bind(id).first();
   if (!row || !row.video) return new Response("Not found", { status: 404 });
   // no legacy data stored in DB; flag only
   return new Response("Not found", { status: 404 });
 }
 
-function dataUrlResponseVideo(image) {
+function dataUrlResponseVideo(image, request) {
   const row = { image };
   const comma = row.image.indexOf(",");
   if (comma < 0) return new Response("Not found", { status: 404 });
@@ -2565,13 +2565,48 @@ function dataUrlResponseVideo(image) {
   let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
   if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const total = bytes.length;
+  const headers = {
+    "content-type": mime,
+    "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff",
+    "content-disposition": "inline",
+    "accept-ranges": "bytes",
+  };
+  // Discord and mobile players need byte ranges to seek and to start fast.
+  const range = request ? request.headers.get("range") : null;
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (m && (m[1] || m[2])) {
+      let start;
+      let end;
+      if (!m[1]) {
+        const suffix = Number(m[2]);
+        start = Math.max(0, total - suffix);
+        end = total - 1;
+      } else {
+        start = Number(m[1]);
+        end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+      }
+      if (!(start >= 0) || start >= total || start > end) {
+        return new Response("Range not satisfiable", {
+          status: 416,
+          headers: { ...headers, "content-range": "bytes */" + total },
+        });
+      }
+      const chunk = bytes.subarray(start, end + 1);
+      return new Response(chunk, {
+        status: 206,
+        headers: {
+          ...headers,
+          "content-range": `bytes ${start}-${end}/${total}`,
+          "content-length": String(chunk.length),
+        },
+      });
+    }
+  }
   return new Response(bytes, {
-    headers: {
-      "content-type": mime,
-      "cache-control": "private, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-      "content-disposition": "inline",
-    },
+    headers: { ...headers, "content-length": String(total) },
   });
 }
 
@@ -4056,7 +4091,7 @@ export async function onRequest(context) {
     const imageMatch = /^\/posts\/([^/]+)\/image$/.exec(path);
     if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]), request);
     const videoMatch = /^\/posts\/([^/]+)\/video$/.exec(path);
-    if (videoMatch && method === "GET") return await postVideo(env, decodeURIComponent(videoMatch[1]));
+    if (videoMatch && (method === "GET" || method === "HEAD")) return await postVideo(env, decodeURIComponent(videoMatch[1]), request);
 
     const avatarMatch = /^\/users\/([^/]+)\/avatar$/.exec(path);
     if (avatarMatch && method === "GET") return await userAvatar(env, decodeURIComponent(avatarMatch[1]));

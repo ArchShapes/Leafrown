@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.15";
+const APP_VERSION = "16.20";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -244,6 +244,27 @@ const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
 // Base64 grows a file by a third, and the server stores at most ~5.5 MB of text, so keep the raw file under 4 MB.
 const VIDEO_MAX_BYTES = 4000000;
 
+const VP_ICONS = {
+  play: "M8 5v14l11-7z",
+  pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
+  volume: "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z",
+  muted: "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.17v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z",
+  fullscreen: "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z",
+  exitFullscreen: "M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z",
+};
+
+function vpIcon(pathD) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("class", "vp-ico");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", pathD);
+  svg.append(path);
+  return svg;
+}
+
 function formatBytes(bytes) {
   return (bytes / 1048576).toFixed(1) + " MB";
 }
@@ -259,17 +280,20 @@ function videoMimeFor(file) {
 
 function videoPlayer(src) {
   const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true, "webkit-playsinline": true });
-  const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video", text: "\u25B6" });
+  const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
   const spinner = el("div", { class: "vp-spinner", "aria-hidden": "true" });
   const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
-  const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play", text: "\u25B6" });
+  const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play" }, vpIcon(VP_ICONS.play));
   const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1", "aria-label": "Seek" });
   const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
-  const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute", text: "\u{1F50A}" });
+  const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute" }, vpIcon(VP_ICONS.volume));
   const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
   const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", text: VP_PREFS.rate + "x" });
-  const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen", text: "\u26F6" });
-  const controls = el("div", { class: "vp-controls" }, playBtn, progress, time, muteBtn, volume, speedBtn, fullBtn);
+  const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
+  const controls = el("div", { class: "vp-controls" },
+    progress,
+    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, speedBtn, fullBtn)
+  );
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
@@ -296,9 +320,10 @@ function videoPlayer(src) {
 
   const refreshMuteUi = () => {
     const off = video.muted || video.volume === 0;
-    muteBtn.textContent = off ? "\u{1F507}" : "\u{1F50A}";
+    muteBtn.replaceChildren(vpIcon(off ? VP_ICONS.muted : VP_ICONS.volume));
     muteBtn.setAttribute("aria-label", off ? "Unmute" : "Mute");
     volume.value = String(video.muted ? 0 : video.volume);
+    wrap.style.setProperty("--v", (video.muted ? 0 : video.volume).toFixed(2));
   };
 
   const update = () => {
@@ -317,26 +342,41 @@ function videoPlayer(src) {
     update();
   };
 
+  // timeupdate fires only about four times a second, so the bar would jump.
+  // Step it every frame while the video plays to make the bar glide.
+  let rafId = 0;
+  const tick = () => {
+    rafId = 0;
+    if (!wrap.isConnected) return;
+    update();
+    if (!video.paused && !video.ended) rafId = requestAnimationFrame(tick);
+  };
+  const startTicker = () => {
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  };
+
   // Controls fade out while playing and come back on movement or touch.
   const wake = () => {
     wrap.classList.remove("vp-idle");
     clearTimeout(idleTimer);
-    if (!video.paused) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 2500);
+    if (!video.paused) idleTimer = setTimeout(() => wrap.classList.add("vp-idle"), 4000);
   };
 
   video.addEventListener("play", () => {
-    playBtn.textContent = "\u23F8";
+    playBtn.replaceChildren(vpIcon(VP_ICONS.pause));
     playBtn.setAttribute("aria-label", "Pause");
     bigPlay.hidden = true;
     wrap.classList.add("vp-playing");
+    startTicker();
     wake();
   });
   video.addEventListener("pause", () => {
-    playBtn.textContent = "\u25B6";
+    playBtn.replaceChildren(vpIcon(VP_ICONS.play));
     playBtn.setAttribute("aria-label", "Play");
     bigPlay.hidden = false;
     wrap.classList.remove("vp-playing", "vp-idle");
     clearTimeout(idleTimer);
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   });
   video.addEventListener("waiting", () => wrap.classList.add("vp-loading"));
   for (const name of ["playing", "canplay", "seeked"]) {
@@ -392,6 +432,17 @@ function videoPlayer(src) {
     else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
   });
 
+  const onFullscreenChange = () => {
+    if (!wrap.isConnected) {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      return;
+    }
+    const on = document.fullscreenElement === wrap;
+    fullBtn.replaceChildren(vpIcon(on ? VP_ICONS.exitFullscreen : VP_ICONS.fullscreen));
+    fullBtn.setAttribute("aria-label", on ? "Exit fullscreen" : "Fullscreen");
+  };
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+
   // Keys work when the player itself has focus (Tab to it, then use the keys).
   wrap.addEventListener("keydown", (event) => {
     if (event.target !== wrap && event.target !== video) return;
@@ -429,9 +480,11 @@ function videoPlayer(src) {
     observer.observe(wrap);
   }
 
+  refreshMuteUi();
   update();
   return wrap;
 }
+
 
 /* A small line drawing for empty pages, with the text below it. */
 function emptyState(message, kind = "posts") {
