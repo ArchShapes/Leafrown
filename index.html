@@ -10,10 +10,10 @@
     <meta property="og:title" content="Leafrown" />
     <meta property="og:description" content="Leafrown - a small place to share posts." />
     <meta name="twitter:card" content="summary" />
-    <link rel="icon" href="/favicon.ico?v=1659" sizes="any" />
-    <link rel="icon" href="/favicon.svg?v=1659" type="image/svg+xml" />
-    <link rel="icon" href="/icon-192.png?v=1659" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1659" />
+    <link rel="icon" href="/favicon.ico?v=1660" sizes="any" />
+    <link rel="icon" href="/favicon.svg?v=1660" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png?v=1660" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1660" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Leafrown" />
@@ -45,32 +45,37 @@
         place-items: center;
         margin: 0;
       }
+      @property --spinner-arc {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 270deg;
+      }
       .boot-spinner {
         width: 24px;
         height: 24px;
-        border: 2px solid var(--accent, #c96442);
-        border-top-color: transparent;
         border-radius: 50%;
-        animation: boot-spin 1.4s ease-in-out infinite, boot-pulse 5.6s ease-in-out infinite;
+        --spinner-arc: 270deg;
+        background: conic-gradient(var(--accent, #c96442) var(--spinner-arc), transparent var(--spinner-arc));
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+        animation: boot-spin 1.4s linear infinite, boot-arc 5.6s ease-in-out infinite;
       }
       @keyframes boot-spin {
-        0% { transform: rotate(0deg); }
-        50% { transform: rotate(180deg); }
-        100% { transform: rotate(360deg); }
+        to { transform: rotate(360deg); }
       }
-      @keyframes boot-pulse {
-        0%, 78% { scale: 1; }
-        86% { scale: 0.2; }
-        94%, 100% { scale: 1; }
+      @keyframes boot-arc {
+        0%, 78% { --spinner-arc: 270deg; }
+        86% { --spinner-arc: 60deg; }
+        94%, 100% { --spinner-arc: 270deg; }
       }
       @media (prefers-reduced-motion: reduce) {
         .boot-spinner { animation: boot-spin 1.4s linear infinite; }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=1659" />
+    <link rel="stylesheet" href="/styles.css?v=1660" />
   </head>
   <body>
     <div id="app"></div>
-    <script src="/app.js?v=1659"></script>
+    <script src="/app.js?v=1660"></script>
   </body>
 </html>
