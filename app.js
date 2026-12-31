@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.21";
+const APP_VERSION = "16.22";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6463,13 +6463,13 @@ function createView(user, forDiscussion = null, options = {}) {
       { class: "create-toolbar" },
       el("span", { class: "create-toolbar-label", text: "Add to Your Post" }),
       el("div", { class: "create-toolbar-actions" }, tagsInput, dropButton,
-        (draft.video || (data.settings && data.settings.developerMode && data.settings.videoPosts)) ? el("button", {
+        el("button", {
           class: "drop",
           type: "button",
           "aria-label": "Choose a video",
           title: "Choose a video",
           onclick: () => videoInput.click(),
-        }, icon("video"), el("span", { class: "drop-label", text: "Video" })) : null)
+        }, icon("video"), el("span", { class: "drop-label", text: "Video" })))
     )
   );
   card.append(
@@ -7045,10 +7045,6 @@ function settingsView() {
         toggleRow("Profile socials", "Show social icons on your profile and add them in the profile editor", settings.socialLinks, (on) =>
           saveSettings({ socialLinks: on }, on ? "Profile socials are on." : "Profile socials are off."),
           "link", false, "appearance-like"
-        ),
-        toggleRow("Video posts", "Allow attaching MP4 videos to posts", settings.videoPosts, (on) =>
-          saveSettings({ videoPosts: on }, on ? "Video posts are on." : "Video posts are off."),
-          "video", false, "appearance-like"
         )
       )
     );
