@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.31";
+const APP_VERSION = "16.32";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6373,7 +6373,7 @@ function createView(user, forDiscussion = null, options = {}) {
       el(
         "div",
         { class: "create-author-text" },
-        el("span", { class: "create-author-name", text: user.name || user.username }),
+        el("span", { class: "create-author-name name-line" }, el("span", { text: user.name || user.username }), staffBadge(user), verifiedBadge(user)),
         el("span", { class: "create-author-sub", text: forDiscussion ? "Posting in @" + (forDiscussion.handle || forDiscussion.name) : "Global Post" })
       )
     )
