@@ -1180,12 +1180,18 @@ img.avatar {
   border: 2px solid currentColor;
   border-top-color: transparent;
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  animation: spin 1s ease-in-out infinite;
 }
 
 @keyframes spin {
-  to {
-    transform: rotate(360deg);
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.6);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
   }
 }
 
@@ -8011,7 +8017,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-big.vp-pulse { animation: vp-pulse 0.4s ease; }
 @keyframes vp-pulse { 0% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.18); } 100% { transform: translate(-50%, -50%) scale(1); } }
 /* The video loader is the app spinner: a thin accent ring with a gap. */
-.vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 0.7s linear infinite; pointer-events: none; }
+.vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 1s ease-in-out infinite; pointer-events: none; }
 .video-player.vp-loading .vp-spinner { display: block; }
 .vp-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
