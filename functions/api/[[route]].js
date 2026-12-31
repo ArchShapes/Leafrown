@@ -2729,6 +2729,79 @@ async function ensureVideosDb(env) {
   return true;
 }
 
+/* New videos go to Neon Postgres. Older ones stay in the D1 video databases.
+   Clips are split into 4 MB text pieces so one HTTP query stays small. */
+const NEON_VIDEO_CHUNK_CHARS = 4000000;
+let neonVideosReady = false;
+
+async function ensureNeonVideos(env) {
+  if (!env.NEON_DATABASE_URL) return false;
+  if (neonVideosReady) return true;
+  await neonQuery(env, `CREATE TABLE IF NOT EXISTS leafrown_post_videos (
+     post_id TEXT PRIMARY KEY, header TEXT NOT NULL, thumb TEXT, created_at BIGINT NOT NULL)`);
+  await neonQuery(env, `CREATE TABLE IF NOT EXISTS leafrown_post_video_chunks (
+     post_id TEXT NOT NULL, idx INTEGER NOT NULL, chunk TEXT NOT NULL, PRIMARY KEY (post_id, idx))`);
+  neonVideosReady = true;
+  return true;
+}
+
+async function neonVideosPut(env, postId, video, thumb) {
+  if (!(await ensureNeonVideos(env))) return false;
+  const comma = video.indexOf(",");
+  const header = comma >= 0 ? video.slice(0, comma + 1) : "data:video/mp4;base64,";
+  const payload = comma >= 0 ? video.slice(comma + 1).replace(/\s+/g, "") : "";
+  await neonQuery(env, "DELETE FROM leafrown_post_video_chunks WHERE post_id = $1", [postId]);
+  try {
+    for (let i = 0, idx = 0; i < payload.length; i += NEON_VIDEO_CHUNK_CHARS, idx += 1) {
+      await neonQuery(
+        env,
+        "INSERT INTO leafrown_post_video_chunks (post_id, idx, chunk) VALUES ($1, $2, $3)",
+        [postId, idx, payload.slice(i, i + NEON_VIDEO_CHUNK_CHARS)]
+      );
+    }
+    await neonQuery(
+      env,
+      `INSERT INTO leafrown_post_videos (post_id, header, thumb, created_at) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (post_id) DO UPDATE SET header = EXCLUDED.header,
+         thumb = COALESCE(EXCLUDED.thumb, leafrown_post_videos.thumb), created_at = EXCLUDED.created_at`,
+      [postId, header, thumb || null, Date.now()]
+    );
+  } catch (err) {
+    await neonQuery(env, "DELETE FROM leafrown_post_video_chunks WHERE post_id = $1", [postId]).catch(() => {});
+    await neonQuery(env, "DELETE FROM leafrown_post_videos WHERE post_id = $1", [postId]).catch(() => {});
+    throw err;
+  }
+  return true;
+}
+
+async function neonVideosGet(env, postId) {
+  if (!(await ensureNeonVideos(env))) return null;
+  const meta = await neonQuery(env, "SELECT header FROM leafrown_post_videos WHERE post_id = $1", [postId]);
+  const row = meta && meta.rows ? meta.rows[0] : null;
+  if (!row) return null;
+  const parts = await neonQuery(env, "SELECT chunk FROM leafrown_post_video_chunks WHERE post_id = $1 ORDER BY idx", [postId]);
+  const joined = (parts && parts.rows ? parts.rows : []).map((x) => x.chunk).join("");
+  return joined ? row.header + joined : null;
+}
+
+async function neonVideosGetThumb(env, postId) {
+  if (!(await ensureNeonVideos(env))) return null;
+  const meta = await neonQuery(env, "SELECT thumb FROM leafrown_post_videos WHERE post_id = $1", [postId]);
+  const row = meta && meta.rows ? meta.rows[0] : null;
+  return row && typeof row.thumb === "string" && row.thumb ? row.thumb : null;
+}
+
+async function neonVideosDelete(env, postId) {
+  if (!env.NEON_DATABASE_URL) return;
+  try {
+    await ensureNeonVideos(env);
+    await neonQuery(env, "DELETE FROM leafrown_post_video_chunks WHERE post_id = $1", [postId]);
+    await neonQuery(env, "DELETE FROM leafrown_post_videos WHERE post_id = $1", [postId]);
+  } catch (err) {
+    // A missing Neon row is fine on delete.
+  }
+}
+
 const VIDEO_DATA_URL_RE = /^data:video\/(mp4|webm|quicktime);base64,/;
 // 20 MB of bytes becomes about 28 MB of text after base64 encoding.
 const VIDEO_MAX_CHARS = 28000000;
@@ -2741,6 +2814,10 @@ function cleanVideoThumb(value) {
 }
 
 async function videosGetPost(env, postId) {
+  if (env.NEON_DATABASE_URL) {
+    const fromNeon = await neonVideosGet(env, postId).catch(() => null);
+    if (fromNeon) return fromNeon;
+  }
   if (!(await ensureVideosDb(env))) return null;
   for (const db of videoDbs(env)) {
     const r = await db.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
@@ -2760,6 +2837,10 @@ async function videosGetPost(env, postId) {
 }
 
 async function videosGetThumb(env, postId) {
+  if (env.NEON_DATABASE_URL) {
+    const fromNeon = await neonVideosGetThumb(env, postId).catch(() => null);
+    if (fromNeon) return fromNeon;
+  }
   if (!(await ensureVideosDb(env))) return null;
   for (const db of videoDbs(env)) {
     const r = await db.prepare("SELECT thumb FROM post_videos WHERE post_id = ?").bind(postId).first().catch(() => null);
@@ -2769,6 +2850,7 @@ async function videosGetThumb(env, postId) {
 }
 
 async function videosPutPost(env, postId, video, thumb) {
+  if (env.NEON_DATABASE_URL) return await neonVideosPut(env, postId, video, thumb);
   const list = videoDbs(env);
   if (!list.length) return false;
   await ensureVideosDb(env);
@@ -2806,6 +2888,7 @@ async function videosPutPost(env, postId, video, thumb) {
 }
 
 async function videosDeletePost(env, postId) {
+  await neonVideosDelete(env, postId);
   const list = videoDbs(env);
   if (!list.length) return;
   await Promise.all(list.map((db) =>

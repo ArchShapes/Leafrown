@@ -4,6 +4,38 @@
 
 const EMBED_COLOR = "#2b2d31";
 
+/* New videos live in Neon Postgres. Old ones stay in the D1 video databases. */
+async function neonVideoInfo(env, postId) {
+  if (!env.NEON_DATABASE_URL) return null;
+  try {
+    const parsed = new URL(env.NEON_DATABASE_URL);
+    const res = await fetch("https://" + parsed.hostname + "/sql", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "Neon-Connection-String": String(env.NEON_DATABASE_URL),
+        "Neon-Raw-Text-Output": "true",
+        "Neon-Array-Mode": "false",
+      },
+      body: JSON.stringify({
+        query: "SELECT header, thumb FROM leafrown_post_videos WHERE post_id = $1",
+        params: [postId],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const row = data && data.rows ? data.rows[0] : null;
+    if (!row) return null;
+    const m = /^data:(video\/[a-z0-9.+-]+);/i.exec(String(row.header || "").slice(0, 80));
+    return {
+      mime: m && /^video\/(mp4|webm|quicktime)$/i.test(m[1]) ? m[1].toLowerCase() : "",
+      hasThumb: /^data:image\/(jpeg|png);base64,/.test(String(row.thumb || "")),
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
 /* Blocked words become stars in the embed too, one star per letter.
    The same list and the same folding as the app, so a word that is
    hidden on the site is hidden here as well. */
@@ -176,7 +208,12 @@ export async function onRequest(context) {
   let videoMime = "";
   let hasThumb = false;
   if (row.hasVideo) {
-    // A clip can live in any of the video databases.
+    // First look in Neon, then in the older D1 video databases.
+    const fromNeon = await neonVideoInfo(env, postId);
+    if (fromNeon) {
+      videoMime = fromNeon.mime;
+      hasThumb = fromNeon.hasThumb;
+    }
     for (const key of ["VIDEOS", "VIDEOS2", "VIDEOS3", "VIDEOS4", "VIDEOS5"]) {
       const db = env[key];
       if (!db || videoMime) continue;
