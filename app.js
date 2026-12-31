@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.41";
+const APP_VERSION = "16.42";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -353,32 +353,18 @@ function videoPlayer(src) {
   const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
   const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute" }, vpIcon(VP_ICONS.volume));
   const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
-  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", title: "Playback speed", "aria-haspopup": "menu", "aria-expanded": "false" }, vpIcon(VP_ICONS.gear));
+  const speedBtn = null;
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
   const pipBtn = null;
   const controls = el("div", { class: "vp-controls" },
-    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, seek, speedBtn, fullBtn)
+    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, seek, fullBtn)
   );
-  const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Settings", hidden: true });
-  const settingsHome = el("div", { class: "vp-menu-view" });
-  const speedView = el("div", { class: "vp-menu-view", hidden: true });
-  const speedValue = el("span", { class: "vp-menu-value", text: VP_PREFS.rate + "x" });
-  const openSpeedRow = el("button", { class: "vp-menu-item", type: "button" }, el("span", { text: "Playback speed" }), speedValue);
-  openSpeedRow.addEventListener("click", () => { settingsHome.hidden = true; speedView.hidden = false; });
-  const speedBack = el("button", { class: "vp-menu-item vp-menu-back", type: "button", text: "‹ Back" });
-  speedBack.addEventListener("click", () => { speedView.hidden = true; settingsHome.hidden = false; });
-  const speedItems = VP_SPEEDS.map((rate) => {
-    const item = el("button", { class: "vp-menu-item", type: "button", role: "menuitemradio", "aria-checked": String(rate === VP_PREFS.rate), text: rate + "x" });
-    item.addEventListener("click", () => { setRate(rate); speedValue.textContent = rate + "x"; closeSpeedMenu(); speedBtn.focus(); });
-    return item;
-  });
-  speedView.append(speedBack, ...speedItems);
-  settingsHome.append(openSpeedRow);
-  speedMenu.append(settingsHome, speedView);
+  const speedMenu = el("div", { hidden: true });
+  const speedItems = [];
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
-    video, bigPlay, spinner, failNote, controls, speedMenu
+    video, bigPlay, spinner, failNote, controls
   );
 
   video.volume = VP_PREFS.volume;
@@ -388,21 +374,15 @@ function videoPlayer(src) {
   const setRate = (rate) => {
     VP_PREFS.rate = rate;
     video.playbackRate = rate;
-    speedBtn.title = "Playback speed: " + rate + "x";
-    speedValue.textContent = rate + "x";
     for (let i = 0; i < speedItems.length; i++) speedItems[i].setAttribute("aria-checked", String(VP_SPEEDS[i] === rate));
   };
   const closeSpeedMenu = () => {
     if (speedMenu.hidden) return;
     speedMenu.hidden = true;
-    speedBtn.setAttribute("aria-expanded", "false");
     wake();
   };
   const openSpeedMenu = () => {
-    settingsHome.hidden = false;
-    speedView.hidden = true;
     speedMenu.hidden = false;
-    speedBtn.setAttribute("aria-expanded", "true");
     wake();
   };
 
@@ -581,10 +561,6 @@ function videoPlayer(src) {
       video.muted = true;
     }
   });
-  speedBtn.addEventListener("click", () => {
-    if (speedMenu.hidden) openSpeedMenu();
-    else closeSpeedMenu();
-  });
   if (pipBtn) {
     pipBtn.addEventListener("click", async () => {
       try {
@@ -604,7 +580,7 @@ function videoPlayer(src) {
       document.removeEventListener("pointerdown", onDocPointerDown);
       return;
     }
-    if (!speedMenu.hidden && !speedMenu.contains(event.target) && !speedBtn.contains(event.target)) closeSpeedMenu();
+    if (!speedMenu.hidden && !speedMenu.contains(event.target)) closeSpeedMenu();
   };
   document.addEventListener("pointerdown", onDocPointerDown);
 

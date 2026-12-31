@@ -8014,9 +8014,9 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .video-player.vp-ready .vp-spinner { color: #fff; }
 .vp-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
-.vp-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 12px 4px; background: rgba(0, 0, 0, 0.55); color: #fff; transition: opacity 0.25s ease; }
+.vp-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px 2px; background: rgba(0, 0, 0, 0.55); color: #fff; transition: opacity 0.25s ease; }
 .video-player.vp-playing.vp-idle .vp-controls { opacity: 0; pointer-events: none; }
-.vp-row { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.vp-row { display: flex; align-items: center; gap: 2px; margin-top: 0; }
 .vp-spacer { flex: 1 1 auto; }
 .vp-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
 .vp-btn:hover { background: rgba(255,255,255,0.14); }
