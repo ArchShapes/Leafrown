@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.35";
+const APP_VERSION = "16.36";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -354,12 +354,10 @@ function videoPlayer(src) {
   const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
   const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", "aria-haspopup": "menu", "aria-expanded": "false", text: VP_PREFS.rate + "x" });
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
-  const pipBtn = document.pictureInPictureEnabled
-    ? el("button", { class: "vp-btn vp-pip", type: "button", "aria-label": "Picture in picture", title: "Picture in picture" }, vpIcon(VP_ICONS.pip))
-    : null;
+  const pipBtn = null;
   const controls = el("div", { class: "vp-controls" },
-    seek,
-    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, el("span", { class: "vp-spacer" }), pipBtn, speedBtn, fullBtn)
+    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, el("span", { class: "vp-spacer" }), speedBtn, fullBtn),
+    seek
   );
   const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Playback speed", hidden: true });
   const speedItems = VP_SPEEDS.map((rate) => {
