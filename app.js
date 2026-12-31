@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.37";
+const APP_VERSION = "16.38";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -252,6 +252,7 @@ const VP_ICONS = {
   fullscreen: { d: "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3", fill: false },
   exitFullscreen: { d: "M4 14h6m0 0v6m0-6L3 21M20 10h-6m0 0V4m0 6l7-7", fill: false },
   pip: { d: "M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z", fill: false },
+  gear: { d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", fill: false },
 };
 
 function vpIcon(icon) {
@@ -352,7 +353,7 @@ function videoPlayer(src) {
   const time = el("span", { class: "vp-time", text: "0:00 / 0:00" });
   const muteBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Mute" }, vpIcon(VP_ICONS.volume));
   const volume = el("input", { class: "vp-volume", type: "range", min: "0", max: "1", value: "1", step: "0.05", "aria-label": "Volume" });
-  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", "aria-haspopup": "menu", "aria-expanded": "false", text: VP_PREFS.rate + "x" });
+  const speedBtn = el("button", { class: "vp-btn vp-speed", type: "button", "aria-label": "Playback speed", title: "Playback speed", "aria-haspopup": "menu", "aria-expanded": "false" }, vpIcon(VP_ICONS.gear));
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
   const pipBtn = null;
   const controls = el("div", { class: "vp-controls" },
@@ -378,7 +379,7 @@ function videoPlayer(src) {
   const setRate = (rate) => {
     VP_PREFS.rate = rate;
     video.playbackRate = rate;
-    speedBtn.textContent = rate + "x";
+    speedBtn.title = "Playback speed: " + rate + "x";
     for (let i = 0; i < speedItems.length; i++) speedItems[i].setAttribute("aria-checked", String(VP_SPEEDS[i] === rate));
   };
   const closeSpeedMenu = () => {
