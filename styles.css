@@ -3094,7 +3094,11 @@ textarea.field {
 
 @media (prefers-reduced-motion: reduce) {
   .boot-spinner {
-    animation-duration: 1.4s;
+    animation: boot-spin 1.4s linear infinite;
+  }
+
+  .spinner {
+    animation: spin 1.4s linear infinite;
   }
 
   .landing-loader {
