@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.49";
+const APP_VERSION = "16.50";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -343,7 +343,7 @@ const VP_RATIOS = new Map();
 
 function videoPlayer(src) {
   const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
-  const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", autoplay: true, playsinline: true, "webkit-playsinline": true });
+  const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", autoplay: true, muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
   const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
   const volFeedback = el("div", { class: "vp-vol-feedback", "aria-hidden": "true" });
@@ -370,19 +370,18 @@ function videoPlayer(src) {
   );
 
   video.volume = VP_PREFS.volume;
-  video.muted = !!VP_PREFS.muted;
-  // Try to autoplay with the saved volume. If the browser blocks sound,
-  // fall back to muted autoplay so the video still plays as you scroll.
+  // Start muted so browsers allow autoplay, like a social feed.
+  video.muted = true;
   const tryAutoplay = () => {
     if (!wrap.isConnected) return;
-    video.play().catch(() => {
-      if (!video.muted) {
-        video.muted = true;
-        video.play().catch(() => {});
-      }
-    });
+    video.play().catch(() => {});
+    // Restore the saved volume state after playback has started.
+    if (!VP_PREFS.muted) {
+      setTimeout(() => { if (wrap.isConnected) { video.muted = false; } }, 300);
+    }
   };
   video.addEventListener("loadedmetadata", tryAutoplay, { once: true });
+  if (video.readyState >= 1) tryAutoplay();
   let idleTimer = null;
   let overControls = false;
   const setRate = (rate) => {
