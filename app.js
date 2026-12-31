@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.36";
+const APP_VERSION = "16.37";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -356,8 +356,7 @@ function videoPlayer(src) {
   const fullBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Fullscreen" }, vpIcon(VP_ICONS.fullscreen));
   const pipBtn = null;
   const controls = el("div", { class: "vp-controls" },
-    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, el("span", { class: "vp-spacer" }), speedBtn, fullBtn),
-    seek
+    el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, seek, speedBtn, fullBtn)
   );
   const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Playback speed", hidden: true });
   const speedItems = VP_SPEEDS.map((rate) => {
