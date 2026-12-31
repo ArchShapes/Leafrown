@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.54";
+const APP_VERSION = "16.55";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -44,6 +44,11 @@ let lastRouteKey = "";
 let userMenuOpen = false;
 let bootChecked = false; // false until the first login check ends
 let loadingData = false; // true while the app loads posts for a signed-in person
+/* Posts loading state for the home feed: "idle", "loading", "failed", "ok". */
+let postsLoadState = "idle";
+let postsLoadMessage = "";
+let postsLoadStage = 0;
+let postsLoadToken = 0;
 const SIGNED_IN_KEY = "leafrown-signed-in";
 let captchaKey = ""; // Turnstile site key, from /api/config
 let captchaChallenge = false; // full-screen captcha gate for spam/weird activity
@@ -125,13 +130,18 @@ async function refreshInner() {
     data = (await api("/state")) || { ...EMPTY_DATA };
     applyFont(fontPref());
     try {
-      if (data.user) localStorage.setItem(SIGNED_IN_KEY, "1");
-      else localStorage.removeItem(SIGNED_IN_KEY);
+      if (data.user) {
+        localStorage.setItem(SIGNED_IN_KEY, "1");
+        localStorage.setItem("leafrown-user", JSON.stringify(data.user));
+      } else {
+        localStorage.removeItem(SIGNED_IN_KEY);
+        localStorage.removeItem("leafrown-user");
+      }
     } catch (err) {}
   } catch (err) {
     if (err.status === 401) {
       data = { ...EMPTY_DATA };
-      try { localStorage.removeItem(SIGNED_IN_KEY); } catch (e) {}
+      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
       return;
     }
     throw err;
@@ -2585,7 +2595,7 @@ async function signOut() {
     toast(err.message);
   }
   data = { ...EMPTY_DATA };
-  try { localStorage.removeItem(SIGNED_IN_KEY); } catch (err) {}
+  try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (err) {}
   authMode = "in";
   authError = "";
   editingProfile = false;
@@ -4708,6 +4718,20 @@ function feedSentinel() {
   return el("div", { class: "feed-sentinel" }, feedLoader());
 }
 
+/* The loading block shown in the feed while the first posts load. */
+function postsLoadingView() {
+  const wrap = el("div", { class: "posts-loading", role: "status", "aria-label": "Loading posts" });
+  if (postsLoadState === "failed") {
+    wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
+    wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
+  } else {
+    wrap.append(el("span", { class: "spinner boot-spinner", "aria-hidden": "true" }));
+    const text = postsLoadStage >= 1 ? "Still loading posts\u2026" : "Loading posts\u2026";
+    wrap.append(el("span", { class: "posts-loading-text", text: text }));
+  }
+  return wrap;
+}
+
 /* Only the posts that were not seen before, in order. */
 function uniqueList(posts) {
   const seen = new Set();
@@ -5041,7 +5065,15 @@ function homeView(user, globalOnly = false) {
   let timer = 0;
 
   const paintFeed = () => {
+    if (postsLoadState === "loading" || postsLoadState === "failed") {
+      feed.replaceChildren(postsLoadingView());
+      return;
+    }
     const posts = filterPostsByChoice(rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user));
+    if (!posts.length) {
+      feed.replaceChildren(emptyState(globalOnly ? "No posts here." : (homeQuery ? "No post matches \u201c" + homeQuery + "\u201d." : "No posts here.")));
+      return;
+    }
     feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
   };
 
@@ -7168,7 +7200,7 @@ function settingsView() {
         await api("/me/disable", { method: "POST" });
       } catch (e) { toast(e.message); return; }
       data = { ...EMPTY_DATA };
-      try { localStorage.removeItem(SIGNED_IN_KEY); } catch (err) {}
+      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (err) {}
       authMode = "in"; authError = ""; editingProfile = false;
       if (activeComments) activeComments.close();
       go("#/"); render();
@@ -8434,14 +8466,6 @@ function bootView() {
 
 function render() {
   app.replaceChildren();
-  if (!bootChecked) {
-    app.append(bootView());
-    return;
-  }
-  if (loadingData) {
-    app.append(bootView());
-    return;
-  }
   if (captchaChallenge) {
     app.append(captchaGateView());
     return;
@@ -8579,8 +8603,26 @@ async function boot() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
-  bootChecked = false;
+  /* Restore a cached signed-in user so the shell can paint at once. */
+  try {
+    const cached = localStorage.getItem("leafrown-user");
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && parsed.id) data.user = parsed;
+    }
+  } catch (err) {}
+  const signedInHint = !!data.user || localStorage.getItem(SIGNED_IN_KEY) === "1";
+  bootChecked = true;
   loadingData = false;
+  if (signedInHint) {
+    postsLoadState = "loading";
+    postsLoadStage = 0;
+    postsLoadMessage = "";
+  } else {
+    postsLoadState = "idle";
+  }
+  render();
+
   /* The captcha key is public. A failed load only means no captcha box. */
   const loadConfig = fetch("/api/config", { headers: { accept: "application/json" } })
     .then((answer) => answer.json())
@@ -8590,35 +8632,62 @@ async function boot() {
     .catch(() => {
       captchaKey = "";
     });
+  waitForFonts().catch(() => {});
+
+  /* Stage the loading text and the timeout, like the feed spinner. */
+  if (signedInHint) {
+    const token = ++postsLoadToken;
+    setTimeout(() => {
+      if (postsLoadToken !== token || postsLoadState !== "loading") return;
+      postsLoadStage = 1;
+      render();
+    }, 4000);
+    setTimeout(() => {
+      if (postsLoadToken !== token || postsLoadState !== "loading") return;
+      postsLoadState = "failed";
+      postsLoadMessage = "Request timed out, check your connection.";
+      render();
+    }, 10000);
+  }
+
   try {
-    /* The loading circle shows until the login check ends. State, fonts and
-       the captcha key load at the same time, so no wait stacks up. */
-    await Promise.all([loadConfig, waitForFonts(), refresh()]);
-    loadingData = false;
-    bootChecked = true;
+    await refresh();
+    if (!data.user) {
+      postsLoadState = "idle";
+      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
+    } else {
+      postsLoadState = "ok";
+      try { localStorage.setItem(SIGNED_IN_KEY, "1"); localStorage.setItem("leafrown-user", JSON.stringify(data.user)); } catch (e) {}
+    }
+    render();
+    if (data.user) rememberNotifications();
   } catch (err) {
-    loadingData = false;
-    bootChecked = true;
-    app.replaceChildren(
-      el(
-        "div",
-        { class: "auth" },
+    if (signedInHint && data.user) {
+      postsLoadState = "failed";
+      postsLoadMessage = (err && err.message) ? err.message : "Request timed out, check your connection.";
+      render();
+    } else {
+      app.replaceChildren(
         el(
           "div",
-          { class: "auth-card" },
-          el("h1", { class: "auth-brand", text: "Leafrown" }),
-          el("p", { class: "auth-sub", text: err.message }),
-          el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
+          { class: "auth" },
+          el(
+            "div",
+            { class: "auth-card" },
+            el("h1", { class: "auth-brand", text: "Leafrown" }),
+            el("p", { class: "auth-sub", text: err.message }),
+            el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
+          )
         )
-      )
-    );
-    return;
+      );
+      return;
+    }
   }
-  render();
-  rememberNotifications();
-  setInterval(() => {
-    pollNotifications();
-  }, 15030);
+  if (data.user) {
+    setInterval(() => {
+      pollNotifications();
+    }, 15030);
+  }
 }
 
 document.addEventListener("keydown", (event) => {

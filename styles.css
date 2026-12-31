@@ -4912,6 +4912,31 @@ textarea.field {
   transition: opacity 120ms;
 }
 .feed-sentinel.busy .feed-loading .spinner { opacity: 1; }
+
+/* Loading block shown in the feed while the first posts load. */
+.posts-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 40vh;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+.posts-loading .spinner.boot-spinner {
+  width: 24px;
+  height: 24px;
+}
+.posts-loading-x {
+  font-size: 28px;
+  color: var(--muted);
+  line-height: 1;
+}
+.posts-loading-text {
+  color: var(--muted);
+}
 .feed-sentinel.busy .feed-loading .feed-loading-text { visibility: visible; }
 .feed-sentinel .feed-loading .feed-loading-text { visibility: hidden; }
 .end-note {
