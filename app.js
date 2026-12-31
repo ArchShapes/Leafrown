@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.46";
+const APP_VERSION = "16.47";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -31,7 +31,7 @@ let editingProfile = false;
 let profileDraft = null;
 let editingDiscussion = null;
 let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
-let draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+let draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
 let editLoadError = ""; // why that edit link could not open
@@ -2543,7 +2543,7 @@ async function submitAuthInner(form, isIn) {
 
   authError = "";
   if (!isIn) {
-    draft = { image: null, images: [], gif: null, video: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     toast("Account created.");
   }
   /* A shared post link still works after the sign-in. */
@@ -2911,21 +2911,20 @@ async function loadDraftForEdit(post) {
   } else {
     for (const src of images) photos.push(await fetchAsDataUrl(src));
   }
-  // A video post needs its clip back in the draft, or saving would drop it.
-  let video = null;
-  let videoThumb = null;
-  if (post.videoUrl) {
-    video = await fetchAsDataUrl(post.videoUrl);
-    videoThumb = await videoThumbFromSrc(video);
-  }
+  // A video post keeps its existing clip on the server; we only need to
+  // edit caption/tags/etc. Fetching the whole clip back often fails, so do
+  // not load it into the draft.
+  let keepVideo = false;
+  if (post.videoUrl) keepVideo = true;
   draft = {
     image: photos[0] || null,
     images: photos,
     gif,
-    video,
-    videoThumb,
+    video: null,
+    videoThumb: null,
+    keepVideo,
     videoName: null,
-    videoSize: video ? Math.round(video.length * 0.75) : null,
+    videoSize: null,
     caption: post.caption || "",
     tags: (post.tags || []).join(", "),
     allowComments: post.allowComments !== false,
@@ -6455,10 +6454,16 @@ function createView(user, forDiscussion = null, options = {}) {
           "aria-label": "Remove video",
           title: "Remove video",
           text: "\u00d7",
-          onclick: () => { draft.video = null; draft.videoThumb = null; draft.videoName = null; draft.videoSize = null; render(); },
+          onclick: () => { draft.video = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; render(); },
         })
       ),
       el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be saved when you post." })
+    );
+  } else if (draft.keepVideo) {
+    card.append(
+      el("div", { class: "preview-wrap video-preview" },
+        el("p", { class: "notice", text: "This post already has a video. It will be kept unless you add a new one." })
+      )
     );
   }
 
@@ -6528,7 +6533,7 @@ function createView(user, forDiscussion = null, options = {}) {
   const isEditing = !!editingPostId;
   const submit = el("button", { class: "btn primary", type: "submit", text: isEditing ? "Edit" : "Post" });
   const syncButton = () => {
-    submit.disabled = !(draft.images?.length || draft.image || draft.gif || draft.video) && !draft.caption.trim();
+    submit.disabled = !(draft.images?.length || draft.image || draft.gif || draft.video || draft.keepVideo) && !draft.caption.trim();
   };
 
   syncButton();
@@ -6554,7 +6559,7 @@ function createView(user, forDiscussion = null, options = {}) {
     event.preventDefault();
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
-    if (!images.length && !caption && !draft.gif && !draft.video) {
+    if (!images.length && !caption && !draft.gif && !draft.video && !draft.keepVideo) {
       toast("Add a photo, a GIF, a video, or some text.");
       return;
     }
@@ -6584,6 +6589,7 @@ function createView(user, forDiscussion = null, options = {}) {
       gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
       videoDataUrl: draft.video || null,
       videoThumb: draft.video ? (draft.videoThumb || null) : null,
+      removeVideo: draft.keepVideo === false && editingPostId ? true : false,
       tags: draft.tags || "",
       allowComments: draft.allowComments,
       allowGifs: draft.allowGifs,
@@ -6601,7 +6607,7 @@ function createView(user, forDiscussion = null, options = {}) {
           editLoadError = "";
           createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
-          draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+          draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
           go("#/");
@@ -6611,7 +6617,7 @@ function createView(user, forDiscussion = null, options = {}) {
       });
       return;
     }
-    draft = { image: null, images: [], gif: null, video: null, videoThumb: null, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     createView._choice = null;
     keepAlivePublish(body);
     startPublishProgress();

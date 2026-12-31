@@ -2340,7 +2340,7 @@ async function createPost(request, env, user) {
 
 async function updatePost(request, env, user, id) {
   const post = await env.DB.prepare(
-    "SELECT id, user_id AS userId, caption, tags, discussion_id AS discussionId, as_brand AS asBrand FROM posts WHERE id = ?"
+    "SELECT id, user_id AS userId, caption, tags, discussion_id AS discussionId, as_brand AS asBrand, video FROM posts WHERE id = ?"
   ).bind(id).first();
   if (!post) return fail("This post is not here anymore.", 404);
   const brandEdit = !!post.asBrand && String(user.username || "").toLowerCase() === "archshapes";
@@ -2358,6 +2358,7 @@ async function updatePost(request, env, user, id) {
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > VIDEO_MAX_CHARS) return fail("That video is over 20 MB. Trim or compress it and try again.", 413);
   const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
+  const removeVideo = body.removeVideo === true;
   if (gifDataUrl) {
     const gifProblem = imageDataProblem(gifDataUrl);
     if (gifProblem === "svg") return await svgReject(env, user);
@@ -2400,12 +2401,13 @@ async function updatePost(request, env, user, id) {
     if (imgProblem === "svg") return await svgReject(env, user);
     if (imgProblem) return fail("Use a JPG, PNG or GIF photo.", 400);
   }
-  if (!images.length && !caption && !gifDataUrl && !gifUrl && !videoDataUrl) return fail("Add a photo, a GIF, a video, or some text.", 400);
+  const hasExistingVideo = !!post.video;
+  if (!images.length && !caption && !gifDataUrl && !gifUrl && !videoDataUrl && !(hasExistingVideo && !removeVideo)) return fail("Add a photo, a GIF, a video, or some text.", 400);
 
   // Clear old media for this post, then save the new content.
   await mediaDeletePost(env, id).catch(() => {});
   await gifsDeletePost(env, id).catch(() => {});
-  await videosDeletePost(env, id).catch(() => {});
+  if (videoDataUrl || removeVideo) await videosDeletePost(env, id).catch(() => {});
 
   if (gifDataUrl) {
     const useGifs = !!(await ensureGifsDb(env));
@@ -2456,7 +2458,7 @@ async function updatePost(request, env, user, id) {
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
-      videoDataUrl ? "video" : null,
+      (removeVideo ? null : (videoDataUrl ? "video" : (post.video || null))),
       asBrandFinal ? 1 : 0, discussionId, Date.now(), id)
     .run();
 
