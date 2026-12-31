@@ -8142,3 +8142,21 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .edit-media-links { margin-top: 8px; min-height: 0; }
   .social-field { flex-wrap: wrap; }
 }
+
+/* v16.62: wider desktop feed, no empty right column, larger UI. */
+@media (min-width: 781px) {
+  html { zoom: 1.25; }
+  .shell { column-gap: 20px; }
+  .shell:has(.rail),
+  .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
+  .shell:has(.rail) .main,
+  .shell:not(:has(.rail)) .main { max-width: none; justify-self: stretch; }
+  html[data-nav="right"] .shell:has(.rail),
+  html[data-nav="right"] .shell:not(:has(.rail)) { grid-template-columns: minmax(0, 1fr) 240px; }
+  html[data-nav="right"] .shell:has(.rail) .main,
+  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: none; justify-self: stretch; }
+  html[data-nav="top"] .shell,
+  html[data-nav="bottom"] .shell { grid-template-columns: 240px minmax(0, 1fr); }
+  html[data-nav="top"] .shell:has(.rail),
+  html[data-nav="bottom"] .shell:has(.rail) { grid-template-columns: 240px minmax(0, 1fr); }
+}
