@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.47";
+const APP_VERSION = "16.48";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -342,7 +342,8 @@ function videoThumbFromSrc(src) {
 const VP_RATIOS = new Map();
 
 function videoPlayer(src) {
-  const video = el("video", { class: "vp-media", src, preload: "metadata", playsinline: true, "webkit-playsinline": true });
+  const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
+  const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", autoplay: true, muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
   const spinner = el("div", { class: "vp-spinner", "aria-hidden": "true" });
   const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
@@ -370,7 +371,8 @@ function videoPlayer(src) {
   );
 
   video.volume = VP_PREFS.volume;
-  video.muted = VP_PREFS.muted;
+  // Start muted so browsers allow autoplay, like a social feed.
+  video.muted = true;
   let idleTimer = null;
   let overControls = false;
   const setRate = (rate) => {
@@ -664,7 +666,12 @@ function videoPlayer(src) {
         return;
       }
       const last = entries[entries.length - 1];
-      if (last && !last.isIntersecting && !video.paused) video.pause();
+      if (!last) return;
+      if (last.isIntersecting) {
+        if (video.paused && !video.ended) video.play().catch(() => {});
+      } else if (!video.paused) {
+        video.pause();
+      }
     }, { threshold: 0.2 });
     observer.observe(wrap);
   }
