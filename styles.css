@@ -1179,7 +1179,7 @@ img.avatar {
   border: 2px solid currentColor;
   border-top-color: transparent;
   border-radius: 50%;
-  animation: spin 1.4s ease-in-out infinite;
+  animation: spin 1.4s ease-in-out infinite, pulse 5.6s ease-in-out infinite;
 }
 
 @keyframes spin {
@@ -1192,6 +1192,13 @@ img.avatar {
   100% {
     transform: rotate(360deg);
   }
+}
+
+/* The gap around the spinner grows and shrinks only sometimes, in short pulses. */
+@keyframes pulse {
+  0%, 78% { scale: 1; }
+  86% { scale: 0.2; }
+  94%, 100% { scale: 1; }
 }
 
 .alerts {
