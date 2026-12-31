@@ -814,6 +814,28 @@ async function readJson(request) {
   }
 }
 
+/* Neon Postgres over its HTTP query endpoint. No npm driver is needed.
+   NEON_DATABASE_URL is a secret in the Pages project. */
+async function neonQuery(env, query, params = []) {
+  if (!env.NEON_DATABASE_URL) throw new Error("Neon is not connected.");
+  const parsed = new URL(env.NEON_DATABASE_URL);
+  const res = await fetch("https://" + parsed.hostname + "/sql", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "Neon-Connection-String": String(env.NEON_DATABASE_URL),
+      "Neon-Raw-Text-Output": "true",
+      "Neon-Array-Mode": "false",
+    },
+    body: JSON.stringify({ query, params }),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (err) { data = null; }
+  if (!res.ok) throw new Error((data && (data.message || data.error)) || "Neon query failed.");
+  return data;
+}
+
 function readCookie(request, name) {
   const header = request.headers.get("Cookie") || "";
   for (const part of header.split(";")) {
@@ -4185,6 +4207,17 @@ export async function onRequest(context) {
       const limited = await rateLimitProblem(request, env, user.id);
       if (limited) return fail(limited, 429);
       return json(await buildState(env, user));
+    }
+
+    if (path === "/neon/status" && method === "GET") {
+      if (!env.NEON_DATABASE_URL) return fail("Neon is not connected.", 503);
+      if (!user) return fail("Sign in first.", 401);
+      try {
+        const result = await neonQuery(env, "SELECT 1 AS ok");
+        return json({ ok: true, rows: result && result.rows ? result.rows : [] });
+      } catch (err) {
+        return fail("Neon could not be reached.", 502);
+      }
     }
 
     const imageMatch = /^\/posts\/([^/]+)\/image$/.exec(path);
