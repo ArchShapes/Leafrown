@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.60";
+const APP_VERSION = "16.61";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -299,6 +299,90 @@ function videoMimeFor(file) {
   if (file.type === "video/webm" || name.endsWith(".webm")) return "video/webm";
   if (file.type === "video/quicktime" || name.endsWith(".mov")) return "video/quicktime";
   return null;
+}
+
+/* Shrink a video in the browser before it is uploaded, so the server never
+   sees the full-size file. Returns the original file if compression is not
+   supported or does not help. */
+async function compressVideo(file) {
+  if (typeof MediaRecorder === "undefined") return file;
+  let url = null;
+  let video = null;
+  try {
+    url = URL.createObjectURL(file);
+    video = document.createElement("video");
+    video.src = url;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.style.position = "fixed";
+    video.style.left = "-9999px";
+    video.style.top = "0";
+    video.style.width = "1px";
+    video.style.height = "1px";
+    document.body.append(video);
+    await new Promise((resolve, reject) => {
+      const onMeta = () => { cleanup(); resolve(); };
+      const onErr = () => { cleanup(); reject(new Error("metadata")); };
+      const cleanup = () => {
+        video.removeEventListener("loadedmetadata", onMeta);
+        video.removeEventListener("error", onErr);
+      };
+      video.addEventListener("loadedmetadata", onMeta, { once: true });
+      video.addEventListener("error", onErr, { once: true });
+      setTimeout(() => { cleanup(); resolve(); }, 10000);
+    });
+    const stream = typeof video.captureStream === "function" ? video.captureStream() : null;
+    if (!stream) return file;
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const currentBitrate = duration > 0 ? (file.size * 8) / duration : 4000000;
+    const targetBitrate = Math.max(500000, Math.min(currentBitrate * 0.5, 2000000));
+    const mimeCandidates = [
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+      "video/mp4",
+    ];
+    const mime = mimeCandidates.find((m) => {
+      try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; }
+    });
+    if (!mime) return file;
+    const recorder = new MediaRecorder(stream, {
+      mimeType: mime,
+      videoBitsPerSecond: targetBitrate,
+      audioBitsPerSecond: 64000,
+    });
+    const chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size) chunks.push(event.data);
+    };
+    const stopped = new Promise((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+    recorder.start(1000);
+    try { await video.play(); } catch (e) {}
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      video.addEventListener("ended", finish, { once: true });
+      video.addEventListener("error", finish, { once: true });
+      setTimeout(finish, Math.max(15000, (duration + 5) * 1000));
+    });
+    if (recorder.state !== "inactive") recorder.stop();
+    await stopped;
+    const blob = new Blob(chunks, { type: recorder.mimeType || mime });
+    if (!blob.size || blob.size >= file.size) return file;
+    return new File([blob], file.name, { type: blob.type || file.type });
+  } catch (e) {
+    return file;
+  } finally {
+    try { if (video) { video.pause(); video.removeAttribute("src"); video.load?.(); video.remove(); } } catch (e) {}
+    if (url) URL.revokeObjectURL(url);
+  }
 }
 
 /* Grab one frame as a small JPEG. Discord uses it as the poster image
@@ -6387,23 +6471,26 @@ function createView(user, forDiscussion = null, options = {}) {
         toast("That file is not a video we can play. Try MP4, WebM, or MOV.");
         return;
       }
-      if (file.size > VIDEO_MAX_BYTES) {
-        toast("That video is " + formatBytes(file.size) + ". The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim or compress it and try again.");
+      toast("Compressing video\u2026");
+      const compressed = await compressVideo(file);
+      if (compressed.size > VIDEO_MAX_BYTES) {
+        toast("That video is " + formatBytes(compressed.size) + " after compression. The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim it and try again.");
         return;
       }
       const reader = new FileReader();
       reader.onload = async () => {
         // Write the detected type into the data URL so the server stores and serves the right format.
-        draft.video = String(reader.result).replace(/^data:[^;,]*/, "data:" + mime);
+        const outMime = (compressed && compressed.type) ? compressed.type.split(";")[0] : mime;
+        draft.video = String(reader.result).replace(/^data:[^;,]*/, "data:" + outMime);
         draft.videoName = file.name;
-        draft.videoSize = file.size;
+        draft.videoSize = compressed.size;
         draft.videoThumb = null;
         render();
         const thumb = await videoThumbFromSrc(draft.video);
         if (draft.video) draft.videoThumb = thumb;
       };
       reader.onerror = () => toast("Could not read that video. Try again.");
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(compressed);
     },
   });
 
