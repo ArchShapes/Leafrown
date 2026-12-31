@@ -4305,7 +4305,7 @@ export async function onRequest(context) {
 
     const imageMatch = /^\/posts\/([^/]+)\/image$/.exec(path);
     if (imageMatch && method === "GET") return await postImage(env, decodeURIComponent(imageMatch[1]), request);
-    const videoMatch = /^\/posts\/([^/]+)\/video$/.exec(path);
+    const videoMatch = /^\/posts\/([^/]+)\/video(?:\.(?:mp4|webm|mov))?$/.exec(path);
     if (videoMatch && (method === "GET" || method === "HEAD")) return await postVideo(env, decodeURIComponent(videoMatch[1]), request);
     const videoThumbMatch = /^\/posts\/([^/]+)\/thumb$/.exec(path);
     if (videoThumbMatch && (method === "GET" || method === "HEAD")) return await postVideoThumb(env, decodeURIComponent(videoThumbMatch[1]));

@@ -260,7 +260,9 @@ export async function onRequest(context) {
       }
     }
   }
-  const video = videoMime ? origin + "/api/posts/" + encodeURIComponent(postId) + "/video" : "";
+  // Give the file a video extension. Discord reads the format from the link.
+  const videoExt = videoMime === "video/webm" ? "webm" : videoMime === "video/quicktime" ? "mov" : "mp4";
+  const video = videoMime ? origin + "/api/posts/" + encodeURIComponent(postId) + "/video." + videoExt : "";
   // Show the real video frame as the poster. Use the app icon only when no frame exists yet.
   const image = hasPhoto
     ? origin + "/api/posts/" + encodeURIComponent(postId) + "/image"
