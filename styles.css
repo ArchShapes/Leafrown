@@ -8143,9 +8143,9 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .social-field { flex-wrap: wrap; }
 }
 
-/* v16.62: wider desktop feed, no empty right column, larger UI. */
+/* v16.63: wider desktop feed, no empty right column, slightly larger UI. */
 @media (min-width: 781px) {
-  html { zoom: 1.25; }
+  html { zoom: 1.15; }
   .shell { column-gap: 20px; }
   .shell:has(.rail),
   .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
