@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.51";
+const APP_VERSION = "16.52";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -345,9 +345,16 @@ function videoPlayer(src) {
   const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
   const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", autoplay: true, muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
-  const failNote = el("div", { class: "vp-error", hidden: true, text: "This video could not be played." });
-  const volFeedback = el("div", { class: "vp-vol-feedback", "aria-hidden": "true" });
-  let volFeedbackTimer = 0;
+  const failRetry = el("button", { class: "vp-fail-retry", type: "button", text: "Try again" });
+  const failClose = el("button", { class: "vp-fail-close", type: "button", "aria-label": "Close", text: "\u00d7" });
+  const failNote = el("div", { class: "vp-error", hidden: true }, failClose, el("p", { text: "This video could not be played." }), failRetry);
+  failClose.addEventListener("click", () => { failNote.hidden = true; });
+  failRetry.addEventListener("click", () => {
+    failNote.hidden = true;
+    bigPlay.hidden = true;
+    video.load();
+    video.play().catch(() => {});
+  });
   const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play" }, vpIcon(VP_ICONS.play));
   const progress = el("input", { class: "vp-progress", type: "range", min: "0", max: "1000", value: "0", step: "1", "aria-label": "Seek" });
   const tip = el("div", { class: "vp-tip", "aria-hidden": "true" });
@@ -366,7 +373,7 @@ function videoPlayer(src) {
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
-    video, bigPlay, failNote, volFeedback, controls
+    video, bigPlay, failNote, controls
   );
 
   video.volume = VP_PREFS.volume;
@@ -422,12 +429,6 @@ function videoPlayer(src) {
     muteBtn.setAttribute("aria-label", off ? "Unmute" : "Mute");
     volume.value = String(video.muted ? 0 : video.volume);
     wrap.style.setProperty("--v", (video.muted ? 0 : video.volume).toFixed(2));
-    volFeedback.textContent = Math.round((video.muted ? 0 : video.volume) * 100) + "%";
-    volFeedback.classList.remove("vp-vol-show");
-    void volFeedback.offsetWidth;
-    volFeedback.classList.add("vp-vol-show");
-    clearTimeout(volFeedbackTimer);
-    volFeedbackTimer = setTimeout(() => volFeedback.classList.remove("vp-vol-show"), 800);
   };
 
   const update = () => {

@@ -8018,8 +8018,10 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 /* The video loader is the app spinner: a thin accent ring with a gap. */
 .vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 1s ease-in-out infinite; pointer-events: none; }
 .video-player.vp-loading .vp-spinner { display: block; }
-.vp-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
+.vp-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
+.vp-fail-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.15); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.vp-fail-retry { padding: 8px 16px; border: 0; border-radius: 999px; background: #fff; color: #000; font-size: 13px; font-weight: 600; cursor: pointer; }
 .vp-vol-feedback { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 8px; background: rgba(0,0,0,0.7); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
 .vp-vol-feedback.vp-vol-show { opacity: 1; }
 .vp-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px 2px; background: rgba(0, 0, 0, 0.55); color: #fff; transition: opacity 0.25s ease; }
