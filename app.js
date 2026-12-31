@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.38";
+const APP_VERSION = "16.39";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -359,13 +359,22 @@ function videoPlayer(src) {
   const controls = el("div", { class: "vp-controls" },
     el("div", { class: "vp-row" }, playBtn, muteBtn, volume, time, seek, speedBtn, fullBtn)
   );
-  const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Playback speed", hidden: true });
+  const speedMenu = el("div", { class: "vp-menu", role: "menu", "aria-label": "Settings", hidden: true });
+  const settingsHome = el("div", { class: "vp-menu-view" });
+  const speedView = el("div", { class: "vp-menu-view", hidden: true });
+  const speedValue = el("span", { class: "vp-menu-value", text: VP_PREFS.rate + "x" });
+  const openSpeedRow = el("button", { class: "vp-menu-item", type: "button" }, el("span", { text: "Playback speed" }), speedValue);
+  openSpeedRow.addEventListener("click", () => { settingsHome.hidden = true; speedView.hidden = false; });
+  const speedBack = el("button", { class: "vp-menu-item vp-menu-back", type: "button", text: "‹ Back" });
+  speedBack.addEventListener("click", () => { speedView.hidden = true; settingsHome.hidden = false; });
   const speedItems = VP_SPEEDS.map((rate) => {
     const item = el("button", { class: "vp-menu-item", type: "button", role: "menuitemradio", "aria-checked": String(rate === VP_PREFS.rate), text: rate + "x" });
-    item.addEventListener("click", () => { setRate(rate); closeSpeedMenu(); speedBtn.focus(); });
+    item.addEventListener("click", () => { setRate(rate); speedValue.textContent = rate + "x"; closeSpeedMenu(); speedBtn.focus(); });
     return item;
   });
-  speedMenu.append(...speedItems);
+  speedView.append(speedBack, ...speedItems);
+  settingsHome.append(openSpeedRow);
+  speedMenu.append(settingsHome, speedView);
   const wrap = el(
     "div",
     { class: "video-player", tabindex: "0", role: "group", "aria-label": "Video player" },
@@ -380,6 +389,7 @@ function videoPlayer(src) {
     VP_PREFS.rate = rate;
     video.playbackRate = rate;
     speedBtn.title = "Playback speed: " + rate + "x";
+    speedValue.textContent = rate + "x";
     for (let i = 0; i < speedItems.length; i++) speedItems[i].setAttribute("aria-checked", String(VP_SPEEDS[i] === rate));
   };
   const closeSpeedMenu = () => {
@@ -389,6 +399,8 @@ function videoPlayer(src) {
     wake();
   };
   const openSpeedMenu = () => {
+    settingsHome.hidden = false;
+    speedView.hidden = true;
     speedMenu.hidden = false;
     speedBtn.setAttribute("aria-expanded", "true");
     wake();
