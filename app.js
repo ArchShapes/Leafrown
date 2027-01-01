@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.88";
+const APP_VERSION = "16.89";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7551,6 +7551,14 @@ function settingsView() {
 
 /* ---------- terminal (staff) ---------- */
 
+let terminalPipCleanup = null;
+function closeTerminalPip() {
+  if (!terminalPipCleanup) return;
+  const fn = terminalPipCleanup;
+  terminalPipCleanup = null;
+  try { fn(); } catch (err) {}
+}
+
 function terminalView(user) {
   const wrap = el("div");
   wrap.append(
@@ -7581,74 +7589,108 @@ function terminalView(user) {
   const mirror = el("span", { class: "terminal-mirror", "aria-hidden": "true" });
   const caret = el("span", { class: "terminal-caret", "aria-hidden": "true" });
   const field = el("span", { class: "terminal-field" }, mirror, caret, input);
-  /* While a command runs, a programmer-style spinner and a status label show
-     in place of the prompt: "Finding user...", "Loading banned accounts...", and so on.
-     The spinner cycles plain ASCII characters, so it looks the same on every PC. */
-  const spin = el("span", { class: "terminal-spin", "aria-hidden": "true" });
+  /* Each command step is its own output line: a spinner while it runs, then
+     a checkmark, or an x mark with the command's exit code on failure. */
   const SPIN_FRAMES = ["|", "/", "-", "\\"];
-  let spinTimer = null;
-  const runningText = el("span", { class: "terminal-running-text" });
-  const running = el("span", { class: "terminal-running", role: "status" }, spin, runningText);
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  const loadingLabel = (raw) => {
-    const parts = raw.split(/\s+/);
-    const command = (parts[0] || "").toLowerCase();
-    const handle = (parts[1] || "").replace(/^@/, "");
-    if (command === "ban" || command === "banip" || command === "unban" || command === "unbanip") return handle ? "Finding user @" + handle : "Finding user";
-    if (command === "staff" || command === "verified") {
-      const target = (parts[2] || "").replace(/^@/, "");
-      return target ? "Finding user @" + target : "Finding user";
+  const createStepLine = () => {
+    const stepIcon = el("span", { class: "terminal-step-icon", "aria-hidden": "true" });
+    const stepText = el("span", { class: "terminal-step-text" });
+    const node = el("div", { class: "terminal-line terminal-step running" }, stepIcon, stepText);
+    let timer = null;
+    let isRunning = true;
+    const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const paint = (status, mark, label) => {
+      stopTimer();
+      isRunning = false;
+      node.className = "terminal-line terminal-step " + status;
+      stepIcon.className = "terminal-step-icon " + status;
+      stepIcon.textContent = mark;
+      stepText.textContent = label;
+    };
+    output.append(node);
+    body.scrollTop = body.scrollHeight;
+    return {
+      start(label) {
+        isRunning = true;
+        node.className = "terminal-line terminal-step running";
+        stepIcon.className = "terminal-step-icon running";
+        stepText.textContent = label;
+        output.append(node);
+        body.scrollTop = body.scrollHeight;
+        if (reduceMotion()) { stepIcon.textContent = "|"; return; }
+        let frame = 0;
+        stepIcon.textContent = SPIN_FRAMES[frame];
+        stopTimer();
+        timer = setInterval(() => {
+          if (!node.isConnected) { stopTimer(); return; }
+          frame = (frame + 1) % SPIN_FRAMES.length;
+          stepIcon.textContent = SPIN_FRAMES[frame];
+        }, 90);
+      },
+      done(label) { paint("ok", "\u2713", label); },
+      fail(label) { paint("fail", "\u2717", label); },
+      failIfRunning(label) { if (isRunning) paint("fail", "\u2717", label); },
+    };
+  };
+
+  /* Reads the terminal's live newline-delimited JSON stream. */
+  const streamTerminal = async (command, onEvent) => {
+    const response = await fetch("/api/terminal", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ command, stream: true }),
+    });
+    const type = response.headers.get("content-type") || "";
+    if (!response.ok || !type.includes("ndjson")) {
+      let payload = null;
+      try { payload = await response.json(); } catch (err) {}
+      throw Object.assign(new Error(payload?.error || "Something went wrong. Try again."), { exitCode: payload?.exitCode || 1 });
     }
-    if (command === "help") return "Loading commands";
-    if (command === "version") return "Checking version";
-    if (command === "banlist") return "Loading banned accounts";
-    if (command === "stafflist") return "Loading staff accounts";
-    if (command === "verifiedlist") return "Loading verified accounts";
-    if (command === "iplist") return "Loading IP addresses";
-    if (command === "logs") return "Reading staff logs";
-    return "Running " + (command || "command");
-  };
-
-  const startLoading = (raw) => {
-    runningText.textContent = loadingLabel(raw) + "\u2026";
-    let frame = 0;
-    spin.textContent = SPIN_FRAMES[frame];
-    clearInterval(spinTimer);
-    spinTimer = setInterval(() => {
-      /* Stop on its own if the terminal screen has been left. */
-      if (!spin.isConnected) {
-        clearInterval(spinTimer);
-        spinTimer = null;
-        return;
+    if (!response.body) throw Object.assign(new Error("The terminal stream is not available."), { exitCode: 1 });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const handle = (raw) => {
+      let event = null;
+      try { event = JSON.parse(raw); } catch (err) { return; }
+      if (event && typeof event === "object") onEvent(event);
+    };
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let cut = buffer.indexOf("\n");
+      while (cut >= 0) {
+        const raw = buffer.slice(0, cut).trim();
+        buffer = buffer.slice(cut + 1);
+        if (raw) handle(raw);
+        cut = buffer.indexOf("\n");
       }
-      frame = (frame + 1) % SPIN_FRAMES.length;
-      spin.textContent = SPIN_FRAMES[frame];
-    }, 90);
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) handle(buffer.trim());
   };
 
-  const stopLoading = () => {
-    clearInterval(spinTimer);
-    spinTimer = null;
-    spin.textContent = "";
-    runningText.textContent = "";
-  };
-
-  /* Errors read like a shell: a short reason, then the exit code. */
+  /* Errors read like a shell: a short reason, then the command's real exit
+     code. HTTP status codes are never shown. */
   const errorLine = (err) => {
     let message = String(err?.message || "The command failed.").trim();
-    let code = Number(err?.status) || 1;
+    let code = Number.isInteger(err?.exitCode) ? err.exitCode : null;
     const missing = message.match(/^No account named @(.+?)\.?$/i);
     const unknown = message.match(/^Command not found: ([^.\s]+)/i);
     if (missing) {
       message = "User not found: @" + missing[1];
-      code = 1;
+      if (code == null) code = 1;
     } else if (unknown) {
       message = "Command not found: " + unknown[1];
-      code = 127;
+      if (code == null) code = 127;
     } else {
       message = message.replace(/\.$/, "");
     }
-    return message + ", exit code " + code;
+    return message + ", exit code " + (code == null ? 1 : code);
   };
 
   const addLine = (content, extraClass) => {
@@ -7691,13 +7733,31 @@ function terminalView(user) {
         form.classList.add("busy");
         form.classList.remove("focused");
         input.disabled = true;
-        startLoading(line);
+        const stepLines = new Map();
         try {
-          const result = await api("/terminal", { method: "POST", body: { command: line } });
-          stopLoading();
-          for (const text of result?.lines || []) addLine(text);
+          await streamTerminal(line, (event) => {
+            if (event.type === "step") {
+              let entry = stepLines.get(event.id);
+              if (event.status === "start") {
+                if (!entry) { entry = createStepLine(); stepLines.set(event.id, entry); }
+                entry.start(event.text || "");
+              } else if (entry) {
+                if (event.status === "ok") entry.done(event.text || "");
+                else entry.fail(event.text || "Failed, exit code " + (event.exitCode || 1));
+              }
+            } else if (event.type === "line") {
+              addLine(event.text || "");
+            } else if (event.type === "error") {
+              if (event.stepId) {
+                if (event.message) addLine(String(event.message).trim(), "error");
+              } else {
+                addLine(errorLine(event), "error");
+              }
+            }
+          });
         } catch (err) {
-          stopLoading();
+          const code = Number.isInteger(err?.exitCode) ? err.exitCode : 1;
+          for (const entry of stepLines.values()) entry.failIfRunning("Failed, exit code " + code);
           addLine(errorLine(err), "error");
         } finally {
           busy = false;
@@ -7711,8 +7771,7 @@ function terminalView(user) {
       },
     },
     el("label", { class: "terminal-prompt", for: "terminal-input", text: prompt }),
-    field,
-    running
+    field
   );
 
   input.addEventListener("keydown", (event) => {
@@ -7738,22 +7797,94 @@ function terminalView(user) {
   input.addEventListener("click", syncCaret);
 
   const body = el("div", { class: "terminal-body" }, output, form);
-  wrap.append(
+  const section = el(
+    "section",
+    { class: "terminal", "aria-label": "Leafrown terminal" },
     el(
-      "section",
-      { class: "terminal", "aria-label": "Leafrown terminal" },
-      el(
-        "div",
-        { class: "terminal-bar" },
-        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
-        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
-        el("span", { class: "terminal-dot", "aria-hidden": "true" }),
-        el("span", { class: "terminal-glyph", "aria-hidden": "true" }, icon("terminal")),
-        el("span", { class: "terminal-title", text: "leafrown terminal" })
-      ),
-      body
-    )
+      "div",
+      { class: "terminal-bar" },
+      el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+      el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+      el("span", { class: "terminal-dot", "aria-hidden": "true" }),
+      el("span", { class: "terminal-glyph", "aria-hidden": "true" }, icon("terminal")),
+      el("span", { class: "terminal-title", text: "leafrown terminal" })
+    ),
+    body
   );
+  const slot = el("div", { class: "terminal-slot" }, section);
+  wrap.append(slot);
+
+  /* Press P (not while typing in a field) to pull the terminal into a
+     floating, always-on-top window with the Document Picture-in-Picture API. */
+  const pipSupport = !!(window.documentPictureInPicture && typeof window.documentPictureInPicture.requestWindow === "function");
+  let pipWindow = null;
+
+  const typingInField = (node) => {
+    if (!node || !node.tagName) return false;
+    const tag = node.tagName.toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select" || node.isContentEditable;
+  };
+
+  const stopPip = () => {
+    if (!pipWindow) return;
+    const pip = pipWindow;
+    pipWindow = null;
+    try { pip.close(); } catch (err) {}
+  };
+
+  const removePipHooks = () => {
+    document.removeEventListener("keydown", onPipKey);
+    window.removeEventListener("hashchange", onRouteChange);
+    stopPip();
+    if (terminalPipCleanup === removePipHooks) terminalPipCleanup = null;
+  };
+
+  const openPip = async () => {
+    if (!pipSupport || pipWindow || !slot.isConnected) return;
+    try {
+      const pip = await window.documentPictureInPicture.requestWindow({ width: 660, height: 440 });
+      pipWindow = pip;
+      const doc = pip.document;
+      doc.title = "Leafrown Terminal";
+      doc.documentElement.lang = document.documentElement.lang || "en";
+      for (const [key, value] of Object.entries(document.documentElement.dataset)) doc.documentElement.dataset[key] = value;
+      for (const node of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
+        const copy = node.cloneNode(true);
+        if (copy.tagName === "LINK" && node.getAttribute("href")) copy.href = new URL(node.getAttribute("href"), location.href).href;
+        doc.head.append(copy);
+      }
+      doc.body.className = "terminal-pip";
+      doc.body.append(section);
+      pip.addEventListener("pagehide", () => {
+        if (pipWindow === pip) pipWindow = null;
+        if (section.parentNode !== slot) slot.append(section);
+        syncCaret();
+        try { input.focus(); } catch (err) {}
+      });
+      syncCaret();
+      try { input.focus(); } catch (err) {}
+    } catch (err) {
+      pipWindow = null;
+    }
+  };
+
+  const onRouteChange = () => {
+    if (!slot.isConnected) removePipHooks();
+  };
+
+  const onPipKey = (event) => {
+    if (!slot.isConnected) { removePipHooks(); return; }
+    if (event.key !== "p" && event.key !== "P") return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (typingInField(event.target)) return;
+    if (!pipSupport || pipWindow) return;
+    event.preventDefault();
+    openPip();
+  };
+
+  document.addEventListener("keydown", onPipKey);
+  window.addEventListener("hashchange", onRouteChange);
+  terminalPipCleanup = removePipHooks;
 
   addLine("Connected to Leafrown Terminal. Type help for commands.", "muted");
   addLine("Signed in as @" + user.username + " (" + (admin ? "admin" : "staff") + ").", "muted");
@@ -8747,6 +8878,7 @@ function bootView() {
 }
 
 function render() {
+  closeTerminalPip();
   app.replaceChildren();
   if (captchaChallenge) {
     app.append(captchaGateView());

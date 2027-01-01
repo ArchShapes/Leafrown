@@ -3970,16 +3970,54 @@ async function terminalAccount(env, username) {
   ).bind(name).first();
 }
 
-/* Runs one command from the staff terminal. IP data stays with @archshapes. */
-async function runTerminal(request, env, user) {
-  if (!isStaff(user)) return fail("The terminal is for Leafrown staff only.", 403);
-  const body = await readJson(request);
-  const raw = String(body?.command || "").trim().slice(0, 200);
-  if (!raw) return json({ lines: [] });
+/* A terminal command error carries the shell-style exit code shown in the UI. */
+function termError(message, exitCode = 1) {
+  const err = new Error(message);
+  err.exitCode = exitCode;
+  return err;
+}
+
+/* Runs one terminal command and sends live events: step, line, error. */
+async function executeTerminal(request, env, user, emit, raw) {
+  if (!isStaff(user)) {
+    emit({ type: "error", message: "The terminal is for Leafrown staff only.", exitCode: 126 });
+    return;
+  }
+  if (!raw) return;
   const parts = raw.split(/\s+/);
   const command = parts[0].toLowerCase();
   const arg = parts.slice(1).join(" ").trim();
   const admin = isArchShapes(user);
+  let nextStepId = 0;
+  let stopped = false;
+
+  const line = (text) => {
+    if (!stopped) emit({ type: "line", text });
+  };
+  /* One live step line. A thrown error turns it into the x line and stops the
+     command, so no later step runs. */
+  const step = async (startText, doneText, fn) => {
+    if (stopped) return null;
+    const id = ++nextStepId;
+    emit({ type: "step", id, status: "start", text: startText });
+    try {
+      const value = await fn();
+      emit({ type: "step", id, status: "ok", text: doneText });
+      return value;
+    } catch (err) {
+      const exitCode = Number.isInteger(err && err.exitCode) ? err.exitCode : 1;
+      const message = String((err && err.message) || "The command failed.");
+      emit({ type: "step", id, status: "fail", text: "Failed, exit code " + exitCode });
+      emit({ type: "error", message, exitCode, stepId: id });
+      stopped = true;
+      return null;
+    }
+  };
+  const failCommand = (message, exitCode = 1) => {
+    if (stopped) return;
+    emit({ type: "error", message, exitCode });
+    stopped = true;
+  };
 
   if (command === "help") {
     const lines = [
@@ -4005,186 +4043,290 @@ async function runTerminal(request, env, user) {
       );
     }
     lines.push("  clear                    Clear the screen");
-    return json({ lines });
+    await step("Loading commands…", "Commands loaded.", async () => {});
+    if (stopped) return;
+    for (const text of lines) line(text);
+    return;
   }
 
-  if (command === "version") return json({ lines: ["Leafrown Terminal v" + TERMINAL_VERSION] });
+  if (command === "version") {
+    await step("Checking version…", "Version found.", async () => {});
+    if (stopped) return;
+    line("Leafrown Terminal v" + TERMINAL_VERSION);
+    return;
+  }
 
   if (command === "ban") {
-    if (!arg) return fail("Type a username: ban <username>.");
-    const target = await terminalAccount(env, arg);
-    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
-    if (target.id === user.id) return fail("You cannot ban yourself.");
-    if (String(target.username || "").toLowerCase() === "leafrown") return fail("You cannot ban @leafrown.", 403);
-    if (isStaff(target)) return fail("You cannot ban a Leafrown staff member.", 403);
-    if (target.bannedAt) return json({ lines: ["@" + target.username + " is already banned."] });
-    await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
-    await wipeBannedUser(env, target.id);
-    await addStaffLog(env, user, "user.ban", "@" + target.username);
-    return json({ lines: ["Banned @" + target.username + " (" + target.name + ")."] });
+    if (!arg) return failCommand("Type a username: ban <username>.", 1);
+    const target = await step("Finding account…", "Account found.", async () => {
+      const found = await terminalAccount(env, arg);
+      if (!found) throw termError("No account named @" + arg.replace(/^@/, "") + ".", 1);
+      return found;
+    });
+    if (stopped) return;
+    if (target.bannedAt) { line("@" + target.username + " is already banned."); return; }
+    await step("Banning account…", "Account banned successfully.", async () => {
+      if (target.id === user.id) throw termError("You cannot ban yourself.", 1);
+      if (String(target.username || "").toLowerCase() === "leafrown") throw termError("You cannot ban @leafrown.", 126);
+      if (isStaff(target)) throw termError("You cannot ban a Leafrown staff member.", 126);
+      await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?").bind(Date.now(), target.id).run();
+      await wipeBannedUser(env, target.id);
+      await addStaffLog(env, user, "user.ban", "@" + target.username);
+    });
+    return;
   }
 
   if (command === "banip") {
-    if (!admin) return fail("Only @archshapes can use banip.", 403);
-    if (!arg) return fail("Type a username: banip <username>.");
-    const target = await terminalAccount(env, arg);
-    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
-    if (!target.lastIp) return fail("No IP is saved for @" + target.username + " yet.");
-    const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
-    if (requesterHash && target.lastIp === requesterHash) return fail("You cannot ban your own IP.", 403);
-    await env.DB.prepare(
-      "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
-    ).bind(target.lastIp, Date.now()).run();
-    await addStaffLog(env, user, "ip.ban", "hashed");
-    return json({
-      lines: ["Banned IP " + target.lastIp + " (@" + target.username + ")."],
+    if (!admin) return failCommand("Only @archshapes can use banip.", 126);
+    if (!arg) return failCommand("Type a username: banip <username>.", 1);
+    const target = await step("Finding account…", "Account found.", async () => {
+      const found = await terminalAccount(env, arg);
+      if (!found) throw termError("No account named @" + arg.replace(/^@/, "") + ".", 1);
+      if (!found.lastIp) throw termError("No IP is saved for @" + found.username + " yet.", 1);
+      return found;
     });
+    if (stopped) return;
+    await step("Banning IP address…", "IP address banned successfully.", async () => {
+      const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
+      if (requesterHash && target.lastIp === requesterHash) throw termError("You cannot ban your own IP.", 126);
+      await env.DB.prepare(
+        "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
+      ).bind(target.lastIp, Date.now()).run();
+      await addStaffLog(env, user, "ip.ban", "hashed");
+    });
+    return;
   }
 
   if (command === "unban") {
-    if (!arg) return fail("Type a username: unban <username>.");
-    const target = await terminalAccount(env, arg);
-    if (!target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
-    if (!target.bannedAt) return json({ lines: ["@" + target.username + " is not banned."] });
-    await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").bind(target.id).run();
-    await addStaffLog(env, user, "user.unban", "@" + target.username);
-    return json({ lines: ["Unbanned @" + target.username + " (" + target.name + ")."] });
+    if (!arg) return failCommand("Type a username: unban <username>.", 1);
+    const target = await step("Finding account…", "Account found.", async () => {
+      const found = await terminalAccount(env, arg);
+      if (!found) throw termError("No account named @" + arg.replace(/^@/, "") + ".", 1);
+      return found;
+    });
+    if (stopped) return;
+    if (!target.bannedAt) { line("@" + target.username + " is not banned."); return; }
+    await step("Unbanning account…", "Account unbanned successfully.", async () => {
+      await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").bind(target.id).run();
+      await addStaffLog(env, user, "user.unban", "@" + target.username);
+    });
+    return;
   }
 
   if (command === "unbanip") {
-    if (!admin) return fail("Only @archshapes can use unbanip.", 403);
-    if (!arg) return fail("Type a username or IP: unbanip <username or IP>.");
+    if (!admin) return failCommand("Only @archshapes can use unbanip.", 126);
+    if (!arg) return failCommand("Type a username or IP: unbanip <username or IP>.", 1);
     const rawIp = /^[0-9a-fA-F:.]+$/.test(arg) && /[:.]/.test(arg);
-    const target = rawIp ? null : await terminalAccount(env, arg);
-    if (!rawIp && !target) return fail("No account named @" + arg.replace(/^@/, "") + ".");
-    const ip = rawIp ? arg : target.lastIp;
-    if (!ip) return fail("No IP is saved for @" + target.username + " yet.");
-    const lookupIp = rawIp ? await sha256ForIp(arg) : ip;
-    const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(lookupIp).first();
-    if (!row) {
-      return json({ lines: ["IP " + (rawIp ? arg : "(hashed)") + " is not banned."] });
-    }
-    await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(lookupIp).run();
-    await addStaffLog(env, user, "ip.unban", "hashed");
-    return json({
-      lines: ["Unbanned IP " + ip + (target ? " (@" + target.username + ")" : "") + "."],
+    const entry = await step("Finding ban entry…", "Ban entry found.", async () => {
+      const target = rawIp ? null : await terminalAccount(env, arg);
+      if (!rawIp && !target) throw termError("No account named @" + arg.replace(/^@/, "") + ".", 1);
+      const ip = rawIp ? arg : target.lastIp;
+      if (!ip) throw termError("No IP is saved for @" + target.username + " yet.", 1);
+      const lookupIp = rawIp ? await sha256ForIp(arg) : ip;
+      const row = await env.DB.prepare("SELECT ip FROM ip_bans WHERE ip = ?").bind(lookupIp).first();
+      if (!row) throw termError("IP " + (rawIp ? arg : "(hashed)") + " is not banned.", 1);
+      return { lookupIp };
     });
+    if (stopped) return;
+    await step("Unbanning IP address…", "IP address unbanned successfully.", async () => {
+      await env.DB.prepare("DELETE FROM ip_bans WHERE ip = ?").bind(entry.lookupIp).run();
+      await addStaffLog(env, user, "ip.unban", "hashed");
+    });
+    return;
   }
 
   if (command === "stafflist") {
-    const rows = (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || [];
+    const rows = await step("Loading staff accounts…", "Staff accounts loaded.", async () =>
+      (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || []
+    );
+    if (stopped) return;
     const staff = rows.filter((row) => isStaff(row));
-    if (!staff.length) return json({ lines: ["No staff accounts."] });
-    const lines = ["Staff accounts (" + staff.length + "):"];
+    if (!staff.length) { line("No staff accounts."); return; }
+    line("Staff accounts (" + staff.length + "):");
     for (const row of staff) {
-      lines.push("  @" + row.username + "  " + row.name + (isArchShapes(row) ? "  (admin)" : ""));
+      line("  @" + row.username + "  " + row.name + (isArchShapes(row) ? "  (admin)" : ""));
     }
-    return json({ lines });
+    return;
   }
 
   if (command === "verifiedlist") {
-    const rows = (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || [];
+    const rows = await step("Loading verified accounts…", "Verified accounts loaded.", async () =>
+      (await env.DB.prepare("SELECT username, name FROM users ORDER BY username LIMIT 5000").all().catch(() => ({ results: [] }))).results || []
+    );
+    if (stopped) return;
     const verified = rows.filter((row) => isVerified(row));
-    if (!verified.length) return json({ lines: ["No verified accounts."] });
-    const lines = ["Verified accounts (" + verified.length + "):"];
-    for (const row of verified) lines.push("  @" + row.username + "  " + row.name);
-    return json({ lines });
+    if (!verified.length) { line("No verified accounts."); return; }
+    line("Verified accounts (" + verified.length + "):");
+    for (const row of verified) line("  @" + row.username + "  " + row.name);
+    return;
   }
 
   if (command === "banlist") {
-    const lines = [];
-    const people = (await env.DB.prepare("SELECT username, name FROM users WHERE banned_at IS NOT NULL ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [];
-    if (!people.length) lines.push("No banned accounts.");
+    const result = await step("Loading banned accounts…", "Banned accounts loaded.", async () => {
+      const people = (await env.DB.prepare("SELECT username, name FROM users WHERE banned_at IS NOT NULL ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [];
+      const ips = admin
+        ? ((await env.DB.prepare("SELECT ip FROM ip_bans ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [])
+        : [];
+      return { people, ips };
+    });
+    if (stopped) return;
+    if (!result.people.length) line("No banned accounts.");
     else {
-      lines.push("Banned accounts (" + people.length + "):");
-      for (const person of people) lines.push("  @" + person.username + "  " + person.name);
+      line("Banned accounts (" + result.people.length + "):");
+      for (const person of result.people) line("  @" + person.username + "  " + person.name);
     }
     if (admin) {
-      const ips = (await env.DB.prepare("SELECT ip FROM ip_bans ORDER BY banned_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [];
-      if (!ips.length) lines.push("No banned IPs.");
+      if (!result.ips.length) line("No banned IPs.");
       else {
-        lines.push("Banned IPs (" + ips.length + "):");
-        for (const row of ips) lines.push("  " + row.ip);
+        line("Banned IPs (" + result.ips.length + "):");
+        for (const row of result.ips) line("  " + row.ip);
       }
     }
-    return json({ lines });
+    return;
   }
 
   /* Admin-only commands. The check sits here and again inside each branch. */
   if (!admin) {
-    if (["banip", "unbanip", "iplist", "staff", "verified", "logs"].includes(command)) return fail("Only @archshapes can use " + command + ".", 403);
-    return fail("Command not found: " + command + ". Type help for commands.");
+    if (["banip", "unbanip", "iplist", "staff", "verified", "logs"].includes(command)) {
+      return failCommand("Only @archshapes can use " + command + ".", 126);
+    }
+    return failCommand("Command not found: " + command + ". Type help for commands.", 127);
   }
 
   if (command === "iplist") {
-    if (!admin) return fail("Only @archshapes can use iplist.", 403);
-    const rows = (await env.DB.prepare("SELECT username, name, last_ip AS lastIp FROM users WHERE last_ip IS NOT NULL AND last_ip != '' ORDER BY username LIMIT 500").all()).results || [];
-    if (!rows.length) return json({ lines: ["No IPs saved yet."] });
-    const lines = ["Accounts with a saved IP (" + rows.length + "):"];
-    for (const row of rows) lines.push("  @" + row.username + "  " + row.lastIp + "  (" + row.name + ")");
-    return json({ lines });
+    const rows = await step("Loading IP addresses…", "IP addresses loaded.", async () =>
+      (await env.DB.prepare("SELECT username, name, last_ip AS lastIp FROM users WHERE last_ip IS NOT NULL AND last_ip != '' ORDER BY username LIMIT 500").all()).results || []
+    );
+    if (stopped) return;
+    if (!rows.length) { line("No IPs saved yet."); return; }
+    line("Accounts with a saved IP (" + rows.length + "):");
+    for (const row of rows) line("  @" + row.username + "  " + row.lastIp + "  (" + row.name + ")");
+    return;
   }
 
   if (command === "staff") {
-    if (!admin) return fail("Only @archshapes can use staff.", 403);
+    if (!admin) return failCommand("Only @archshapes can use staff.", 126);
     const verb = parts[1] ? parts[1].toLowerCase() : "";
     const wanted = parts.slice(2).join(" ").trim();
-    if (verb !== "give" && verb !== "remove") return fail("Use: staff give <username> or staff remove <username>.");
-    if (!wanted) return fail("Type a username: staff " + verb + " <username>.");
-    const target = await terminalAccount(env, wanted);
-    if (!target) return fail("No account named @" + wanted.replace(/^@/, "") + ".");
-    if (verb === "remove" && String(target.username || "").toLowerCase() === "archshapes") {
-      return fail("You cannot remove staff from @archshapes.", 403);
-    }
+    if (verb !== "give" && verb !== "remove") return failCommand("Use: staff give <username> or staff remove <username>.", 1);
+    if (!wanted) return failCommand("Type a username: staff " + verb + " <username>.", 1);
+    const target = await step("Finding account…", "Account found.", async () => {
+      const found = await terminalAccount(env, wanted);
+      if (!found) throw termError("No account named @" + wanted.replace(/^@/, "") + ".", 1);
+      return found;
+    });
+    if (stopped) return;
     const handle = String(target.username).toLowerCase();
     const allowed = verb === "give" ? 1 : 0;
-    await env.DB.prepare(
-      "INSERT INTO staff_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
-    ).bind(handle, allowed, Date.now()).run();
-    await addStaffLog(env, user, verb === "give" ? "staff.give" : "staff.remove", "@" + target.username);
-    if (verb === "give") {
-      STAFF_GRANTS.add(handle);
-      STAFF_REMOVED.delete(handle);
-      return json({ lines: ["@" + target.username + " is staff now."] });
-    }
-    STAFF_REMOVED.add(handle);
-    STAFF_GRANTS.delete(handle);
-    return json({ lines: ["@" + target.username + " is no longer staff."] });
+    await step(verb === "give" ? "Giving staff access…" : "Removing staff access…", verb === "give" ? "Staff access granted." : "Staff access removed.", async () => {
+      if (verb === "remove" && String(target.username || "").toLowerCase() === "archshapes") {
+        throw termError("You cannot remove staff from @archshapes.", 126);
+      }
+      await env.DB.prepare(
+        "INSERT INTO staff_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
+      ).bind(handle, allowed, Date.now()).run();
+      await addStaffLog(env, user, verb === "give" ? "staff.give" : "staff.remove", "@" + target.username);
+      if (verb === "give") {
+        STAFF_GRANTS.add(handle);
+        STAFF_REMOVED.delete(handle);
+      } else {
+        STAFF_REMOVED.add(handle);
+        STAFF_GRANTS.delete(handle);
+      }
+    });
+    return;
   }
 
   if (command === "verified") {
-    if (!admin) return fail("Only @archshapes can use verified.", 403);
+    if (!admin) return failCommand("Only @archshapes can use verified.", 126);
     const verb = parts[1] ? parts[1].toLowerCase() : "";
     const wanted = parts.slice(2).join(" ").trim();
-    if (verb !== "add" && verb !== "remove") return fail("Use: verified add <username> or verified remove <username>.");
-    if (!wanted) return fail("Type a username: verified " + verb + " <username>.");
-    const target = await terminalAccount(env, wanted);
-    if (!target) return fail("No account named @" + wanted.replace(/^@/, "") + ".");
+    if (verb !== "add" && verb !== "remove") return failCommand("Use: verified add <username> or verified remove <username>.", 1);
+    if (!wanted) return failCommand("Type a username: verified " + verb + " <username>.", 1);
+    const target = await step("Finding account…", "Account found.", async () => {
+      const found = await terminalAccount(env, wanted);
+      if (!found) throw termError("No account named @" + wanted.replace(/^@/, "") + ".", 1);
+      return found;
+    });
+    if (stopped) return;
     const handle = String(target.username).toLowerCase();
     const allowed = verb === "add" ? 1 : 0;
-    await env.DB.prepare(
-      "INSERT INTO verified_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
-    ).bind(handle, allowed, Date.now()).run();
-    await addStaffLog(env, user, verb === "add" ? "verified.give" : "verified.remove", "@" + target.username);
-    if (verb === "add") {
-      VERIFIED_GRANTS.add(handle);
-      VERIFIED_REMOVED.delete(handle);
-      return json({ lines: ["@" + target.username + " is verified now."] });
-    }
-    VERIFIED_REMOVED.add(handle);
-    VERIFIED_GRANTS.delete(handle);
-    return json({ lines: ["@" + target.username + " is no longer verified."] });
+    await step(verb === "add" ? "Adding verified badge…" : "Removing verified badge…", verb === "add" ? "Verified badge added." : "Verified badge removed.", async () => {
+      await env.DB.prepare(
+        "INSERT INTO verified_access (username, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at"
+      ).bind(handle, allowed, Date.now()).run();
+      await addStaffLog(env, user, verb === "add" ? "verified.give" : "verified.remove", "@" + target.username);
+      if (verb === "add") {
+        VERIFIED_GRANTS.add(handle);
+        VERIFIED_REMOVED.delete(handle);
+      } else {
+        VERIFIED_REMOVED.add(handle);
+        VERIFIED_GRANTS.delete(handle);
+      }
+    });
+    return;
   }
 
   if (command === "logs") {
-    if (!admin) return fail("Only @archshapes can use logs.", 403);
-    const rows = (await env.DB.prepare("SELECT actor_username AS actor, action, detail, created_at AS createdAt FROM staff_logs ORDER BY created_at DESC LIMIT 60").all().catch(() => ({ results: [] }))).results || [];
-    if (!rows.length) return json({ lines: ["No logs yet."] });
-    const lines = rows.map((row) => terminalTime(row.createdAt) + "  @" + row.actor + "  " + row.action + (row.detail ? "  " + row.detail : ""));
-    return json({ lines });
+    const rows = await step("Reading staff logs…", "Staff logs loaded.", async () =>
+      (await env.DB.prepare("SELECT actor_username AS actor, action, detail, created_at AS createdAt FROM staff_logs ORDER BY created_at DESC LIMIT 60").all().catch(() => ({ results: [] }))).results || []
+    );
+    if (stopped) return;
+    if (!rows.length) { line("No logs yet."); return; }
+    for (const row of rows) line(terminalTime(row.createdAt) + "  @" + row.actor + "  " + row.action + (row.detail ? "  " + row.detail : ""));
+    return;
   }
 
-  return fail("Command not found: " + command + ". Type help for commands.");
+  return failCommand("Command not found: " + command + ". Type help for commands.", 127);
+}
+
+/* Sends terminal events as newline-delimited JSON so steps show live. */
+function terminalStream(run) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      let open = true;
+      const emit = (event) => {
+        if (!open) return;
+        try { controller.enqueue(encoder.encode(JSON.stringify(event) + "\n")); } catch (err) { open = false; }
+      };
+      try {
+        await run(emit);
+      } catch (err) {
+        emit({ type: "error", message: String((err && err.message) || "The command failed."), exitCode: 1 });
+      } finally {
+        open = false;
+        try { controller.close(); } catch (err) {}
+      }
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+    },
+  });
+}
+
+/* Runs one command from the staff terminal. IP data stays with @archshapes. */
+async function runTerminal(request, env, user) {
+  const body = await readJson(request);
+  const raw = String(body?.command || "").trim().slice(0, 200);
+  if (body?.stream) return terminalStream((emit) => executeTerminal(request, env, user, emit, raw));
+  const lines = [];
+  let failure = null;
+  await executeTerminal(request, env, user, (event) => {
+    if (event.type === "line") lines.push(event.text);
+    else if (event.type === "step" && event.status === "ok") lines.push(event.text);
+    else if (event.type === "error" && !failure) failure = event;
+  }, raw);
+  if (!raw) return json({ lines: [] });
+  if (failure) return fail(failure.message, failure.exitCode === 126 ? 403 : 400);
+  return json({ lines });
 }
 
 /* ---------- entry ---------- */
