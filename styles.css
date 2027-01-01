@@ -8142,18 +8142,18 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .social-field { flex-wrap: wrap; }
 }
 
-/* v16.63: wider desktop feed, no empty right column, slightly larger UI. */
+/* v16.72: smaller desktop posts; narrower feed column, normal zoom. */
 @media (min-width: 781px) {
-  html { zoom: 1.15; }
+  html { zoom: 1; }
   .shell { column-gap: 20px; }
   .shell:has(.rail),
   .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
   .shell:has(.rail) .main,
-  .shell:not(:has(.rail)) .main { max-width: none; justify-self: stretch; }
+  .shell:not(:has(.rail)) .main { max-width: 500px; justify-self: center; }
   html[data-nav="right"] .shell:has(.rail),
   html[data-nav="right"] .shell:not(:has(.rail)) { grid-template-columns: minmax(0, 1fr) 240px; }
   html[data-nav="right"] .shell:has(.rail) .main,
-  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: none; justify-self: stretch; }
+  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: 500px; justify-self: center; }
   html[data-nav="top"] .shell,
   html[data-nav="bottom"] .shell { grid-template-columns: 240px minmax(0, 1fr); }
   html[data-nav="top"] .shell:has(.rail),
@@ -8183,16 +8183,9 @@ html[data-theme="dark"] .btn.danger:focus-visible {
     0%, 70% { opacity: 0.9; }
     100% { opacity: 0; }
   }
-  /* Videos sit inside the card on phones, with clear side margins. */
-  .post-video-wrap {
-    margin-left: 0;
-    margin-right: 0;
-    width: auto;
-    max-width: 100%;
-    border-radius: var(--radius-md);
-  }
-  /* Tall videos do not fill the whole screen. */
-  .vp-media { max-height: 65vh; }
+  /* Feed videos on phones: wide, with small side margins. */
+  .post-video-wrap { border-radius: 0; margin-left: -8px; margin-right: -8px; width: calc(100% + 16px); }
+  .vp-media { max-height: 85vh; }
 }
 
 /* Keep long names with badges from spilling out of the post card. */
