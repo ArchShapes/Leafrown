@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.68";
+const APP_VERSION = "16.69";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -528,10 +528,6 @@ function videoPlayer(src) {
   };
 
   const toggle = () => {
-    bigPlay.classList.remove("vp-pulse");
-    void bigPlay.offsetWidth;
-    bigPlay.classList.add("vp-pulse");
-    setTimeout(() => bigPlay.classList.remove("vp-pulse"), 400);
     if (video.paused) video.play().catch(() => {});
     else video.pause();
   };
