@@ -1,18 +1,18 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1714";
+const CACHE = "leafrown-shell-v1715";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=1714",
-  "/app.js?v=1714",
-  "/manifest.webmanifest?v=1714",
-  "/staffbadge-D97757.png?v=1714",
-  "/verifiedbadge-D97757.png?v=1714",
+  "/styles.css?v=1715",
+  "/app.js?v=1715",
+  "/manifest.webmanifest?v=1715",
+  "/staffbadge-D97757.png?v=1715",
+  "/verifiedbadge-D97757.png?v=1715",
   "/icons/favicon.svg",
   "/icons/favicon.ico",
-  "/icons/icon-192.png?v=1714",
-  "/icons/icon-512.png?v=1714",
-  "/icons/icon-maskable-512.png?v=1714",
+  "/icons/icon-192.png?v=1715",
+  "/icons/icon-512.png?v=1715",
+  "/icons/icon-maskable-512.png?v=1715",
   "/favicon.svg",
   "/favicon.ico",
   "/fonts/brass-mono-regular.woff2",

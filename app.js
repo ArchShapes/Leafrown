@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.14";
+const APP_VERSION = "17.15";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5189,8 +5189,12 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
          posts again in a new order. */
       st.more = true;
       if (fresh.length === 0) {
-        const again = shuffleList(uniqueList(st.shown)).slice(0, FEED_PAGE);
-        appendPosts(again);
+        /* Loop only after every post has been shown. Never put the same
+           post right after itself, including the wrap to the first post. */
+        const lastId = st.shown.length ? st.shown[st.shown.length - 1].id : null;
+        const candidates = uniqueList(st.shown).filter((post) => post.id !== lastId);
+        const again = shuffleList(candidates).slice(0, FEED_PAGE);
+        if (again.length) appendPosts(again);
       }
     } catch (err) {
       if (feedState === st) toast(err.message);
@@ -5255,6 +5259,7 @@ function feedPage(user, posts, source) {
     return feed;
   }
   let shown = 0;
+  let lastAppendedId = null;
   /* True when the loading circle is on the screen or close to it. */
   const nearScreen = (node, pad = FEED_PREFETCH_PX) => {
     if (!node || !document.contains(node)) return false;
@@ -5269,13 +5274,17 @@ function feedPage(user, posts, source) {
     for (const post of batch) {
       const card = postCard(post, user, false, source);
       if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
+      lastAppendedId = post.id;
     }
     if (shown >= posts.length) {
-      /* All posts are shown. Start again in a new order, with no end. */
+      /* All posts are shown. Start again in a new order, with no end.
+         Never repeat the last post right after itself. */
       shown = 0;
-      for (const post of shuffleList(uniqueList(posts)).slice(0, FEED_PAGE)) {
+      const candidates = uniqueList(posts).filter((post) => post.id !== lastAppendedId);
+      for (const post of shuffleList(candidates).slice(0, FEED_PAGE)) {
         const card = postCard(post, user, false, source);
         if (sentinel) feed.insertBefore(card, sentinel); else feed.append(card);
+        lastAppendedId = post.id;
       }
     }
     /* The loading circle may still be in view, and then no new event comes. */
@@ -9298,7 +9307,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1714").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1715").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
