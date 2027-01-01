@@ -108,7 +108,7 @@ export async function onRequest(context) {
     return html(
       embedPage({
         title: "Leafrown",
-        description: "Leafrown - a small place to share posts.",
+        description: "a small place to share posts.",
         image: "",
         appUrl: origin + "/",
         imageIsPhoto: false,
@@ -135,7 +135,7 @@ export async function onRequest(context) {
     return html(
       embedPage({
         title: "Leafrown",
-        description: "Leafrown - a small place to share posts.",
+        description: "a small place to share posts.",
         image: "",
         appUrl: origin + "/",
         imageIsPhoto: false,
@@ -149,7 +149,7 @@ export async function onRequest(context) {
   const parts = [];
   if (caption) parts.push(caption.slice(0, 200));
   if (username) parts.push("Post by @" + username);
-  const description = parts.join("\n") || "Leafrown - a small place to share posts.";
+  const description = parts.join("\n") || "a small place to share posts.";
   const hasPhoto = !!row.hasImage;
   let videoMime = "";
   let hasThumb = false;

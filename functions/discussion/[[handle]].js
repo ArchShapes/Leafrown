@@ -57,7 +57,7 @@ export async function onRequest(context) {
     return html(
       embedPage({
         title: "Leafrown",
-        description: "Leafrown - a small place to share posts.",
+        description: "a small place to share posts.",
         appUrl: origin + "/",
       })
     );
@@ -78,7 +78,7 @@ export async function onRequest(context) {
     return html(
       embedPage({
         title: "Leafrown",
-        description: "Leafrown - a small place to share posts.",
+        description: "a small place to share posts.",
         appUrl: origin + "/",
       })
     );
@@ -90,7 +90,7 @@ export async function onRequest(context) {
   const parts = [];
   if (descriptionRaw) parts.push(descriptionRaw.slice(0, 200));
   parts.push("Discussion @" + handleValue);
-  const description = parts.join("\n") || "Leafrown - a small place to share posts.";
+  const description = parts.join("\n") || "a small place to share posts.";
 
   return html(embedPage({ title: name, description, appUrl }));
 }

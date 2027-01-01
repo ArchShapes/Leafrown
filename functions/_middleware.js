@@ -11,9 +11,13 @@ export async function onRequest(context) {
 
   const url = new URL(context.request.url);
   const path = url.pathname;
-  // Let the per-post and per-discussion functions build their own embeds.
+  // Let the per-post and per-discussion functions build their own embeds,
+  // but do not let Cloudflare cache the old tags for bots.
   if (path.startsWith("/post/") || path.startsWith("/discussion/")) {
-    return context.next();
+    const response = await context.next();
+    const headers = new Headers(response.headers);
+    headers.set("cache-control", "no-store");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
   // Leave API and static assets alone.
   if (path.startsWith("/api/") || /\.[a-z0-9]+$/i.test(path)) {
@@ -26,11 +30,10 @@ export async function onRequest(context) {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Leafrown</title>
-<meta property="og:site_name" content="Leafrown" />
-<meta name="description" content="Leafrown - a small place to share posts." />
+<meta name="description" content="a small place to share posts." />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Leafrown" />
-<meta property="og:description" content="Leafrown - a small place to share posts." />
+<meta property="og:description" content="a small place to share posts." />
 <meta property="og:url" content="${url.origin}/" />
 <meta name="theme-color" content="${EMBED_COLOR}" />
 <meta name="twitter:card" content="summary" />
@@ -42,7 +45,7 @@ export async function onRequest(context) {
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=300",
+      "cache-control": "no-store",
     },
   });
 }
