@@ -3166,9 +3166,13 @@ textarea.field {
 /* ---------- Multi-photo posts and even Create spacing ---------- */
 
 .post-img-wrap {
+  position: relative;
   border-radius: var(--radius-md);
   background: var(--image-bg);
 }
+
+.expand-label { position: absolute; right: 12px; bottom: 12px; pointer-events: none; }
+.expand-label[hidden] { display: none; }
 
 .post-img-grid {
   display: grid;
