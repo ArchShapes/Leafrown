@@ -8183,9 +8183,16 @@ html[data-theme="dark"] .btn.danger:focus-visible {
     0%, 70% { opacity: 0.9; }
     100% { opacity: 0; }
   }
-  /* Larger feed videos on phones, with small side margins. */
-  .post-video-wrap { border-radius: 0; margin-left: -8px; margin-right: -8px; width: calc(100% + 16px); }
-  .vp-media { max-height: 85vh; }
+  /* Videos sit inside the card on phones, with clear side margins. */
+  .post-video-wrap {
+    margin-left: 0;
+    margin-right: 0;
+    width: auto;
+    max-width: 100%;
+    border-radius: var(--radius-md);
+  }
+  /* Tall videos do not fill the whole screen. */
+  .vp-media { max-height: 65vh; }
 }
 
 /* Keep long names with badges from spilling out of the post card. */
