@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.08";
+const APP_VERSION = "17.09";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3783,7 +3783,7 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
     };
     if (postImages.length === 1) {
       const photo = img(postImages[0]);
-      const expandLabel = el("span", { class: "btn picture-btn expand-label", text: "EXPANDABLE", hidden: true });
+      const expandLabel = el("span", { class: "btn picture-btn expand-label", text: "Expandable", hidden: true });
       const wrap = el("div", { class: "post-img-wrap" }, photo, expandLabel);
       const fitPhoto = () => {
         if (!photo.naturalWidth || !photo.naturalHeight) return;
@@ -9285,7 +9285,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1708").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1709").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
