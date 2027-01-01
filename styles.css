@@ -8222,3 +8222,11 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .post-head-text { overflow: hidden; }
 .post .name-line { max-width: 100%; flex-wrap: wrap; }
 .post .who { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* v16.80: New discussion is one flat card, with no inner panel. */
+.modal.create-modal .create-choice-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
