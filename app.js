@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.10";
+const APP_VERSION = "17.11";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5057,7 +5057,20 @@ function feedSkeletonView() {
             el("span", { class: "skeleton-bar skeleton-bar-short skeleton-shimmer" })
           )
         ),
-        el("div", { class: "skeleton-media skeleton-shimmer" })
+        el("div", { class: "skeleton-media skeleton-shimmer" }),
+        el(
+          "div",
+          { class: "skeleton-text-lines" },
+          el("span", { class: "skeleton-bar skeleton-bar-long skeleton-shimmer" }),
+          el("span", { class: "skeleton-bar skeleton-bar-mid skeleton-shimmer" })
+        ),
+        el(
+          "div",
+          { class: "skeleton-actions" },
+          el("span", { class: "skeleton-action skeleton-shimmer" }),
+          el("span", { class: "skeleton-action skeleton-shimmer" }),
+          el("span", { class: "skeleton-action skeleton-shimmer" })
+        )
       )
     );
   }
@@ -9285,7 +9298,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1710").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1711").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
