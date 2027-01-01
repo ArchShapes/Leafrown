@@ -71,11 +71,11 @@ html[data-font="public"] { --font-body: "Public Sans", ui-sans-serif, system-ui,
 html[data-theme="dark"] {
   color-scheme: dark;
   /* Neutral grays, so the dark background has no warm color tint. */
-  --bg: #222323;
-  --surface: #2a2b2b;
-  --surface-soft: #323333;
-  --border: #333434;
-  --border-strong: #3d3e3e;
+  --bg: #0F0F0F;
+  --surface: #1b1c1c;
+  --surface-soft: #232424;
+  --border: #2c2d2d;
+  --border-strong: #3a3b3b;
   --border-focus: #9a6652;
   --text: #ececec;
   --muted: #a3a3a3;
@@ -84,11 +84,11 @@ html[data-theme="dark"] {
   --accent-dark: #e08a6c;
   --accent-ink: #ffffff;
   --danger: #f0938a;
-  --hover: #2e2f2f;
-  --active: #353636;
-  --selected: #3e3f3f;
-  --image-bg: #2e2f2f;
-  --nav-bg: rgba(34, 35, 35, 0.94);
+  --hover: #1f2020;
+  --active: #282929;
+  --selected: #303131;
+  --image-bg: #1f2020;
+  --nav-bg: rgba(15, 15, 15, 0.94);
   --toast-bg: #ececec;
   --toast-text: #1b1b1b;
   --gray-btn: #474747;
