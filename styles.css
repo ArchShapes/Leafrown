@@ -8142,18 +8142,18 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .social-field { flex-wrap: wrap; }
 }
 
-/* v16.72: smaller desktop posts; narrower feed column, normal zoom. */
+/* v16.73: desktop feed middle ground; 640px column, 112% zoom. */
 @media (min-width: 781px) {
-  html { zoom: 1; }
+  html { zoom: 1.12; }
   .shell { column-gap: 20px; }
   .shell:has(.rail),
   .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
   .shell:has(.rail) .main,
-  .shell:not(:has(.rail)) .main { max-width: 500px; justify-self: center; }
+  .shell:not(:has(.rail)) .main { max-width: 640px; justify-self: center; }
   html[data-nav="right"] .shell:has(.rail),
   html[data-nav="right"] .shell:not(:has(.rail)) { grid-template-columns: minmax(0, 1fr) 240px; }
   html[data-nav="right"] .shell:has(.rail) .main,
-  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: 500px; justify-self: center; }
+  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: 640px; justify-self: center; }
   html[data-nav="top"] .shell,
   html[data-nav="bottom"] .shell { grid-template-columns: 240px minmax(0, 1fr); }
   html[data-nav="top"] .shell:has(.rail),
