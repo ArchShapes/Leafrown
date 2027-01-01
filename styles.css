@@ -8095,7 +8095,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 .vp-menu-value { color: rgba(255,255,255,0.65); font-size: 12px; margin-left: auto; }
 .vp-menu-back { font-weight: 600; }
 @media (max-width: 520px) {
-  .vp-volume { display: none; }
+  .vp-volume { display: block; width: 56px; margin: 0 4px; opacity: 1; }
   .vp-pip { display: none; }
   .vp-btn { width: 36px; height: 36px; }
   .vp-big { width: 56px; height: 56px; }
@@ -8187,3 +8187,8 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .post-has-video { padding-left: 0; padding-right: 0; }
   .post-video-wrap { border-radius: 0; margin-left: 0; margin-right: 0; }
 }
+
+/* Keep long names with badges from spilling out of the post card. */
+.post-head-text { overflow: hidden; }
+.post .name-line { max-width: 100%; flex-wrap: wrap; }
+.post .who { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
