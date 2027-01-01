@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.95";
+const APP_VERSION = "16.97";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -813,24 +813,10 @@ function videoPlayer(src, meta) {
   });
   // Until the video reports its size, the browser uses a 2:1 default box.
   // Pin the shape to a known ratio or 16:9, then switch to the true ratio.
-  const initialRatio = (meta.videoWidth && meta.videoHeight)
-    ? (meta.videoWidth + " / " + meta.videoHeight)
-    : (VP_RATIOS.get(src) || "16 / 9");
-  wrap.style.setProperty("--vp-ratio", initialRatio);
-  if (meta.videoWidth && meta.videoHeight) wrap.style.setProperty("--vp-ar", (meta.videoWidth / meta.videoHeight).toFixed(6));
-  const applyRatio = () => {
-    if (!video.videoWidth || !video.videoHeight) return;
-    const ratio = video.videoWidth + " / " + video.videoHeight;
-    if (VP_RATIOS.size > 200) VP_RATIOS.clear();
-    VP_RATIOS.set(src, ratio);
-    wrap.style.setProperty("--vp-ratio", ratio);
-    wrap.style.setProperty("--vp-ar", (video.videoWidth / video.videoHeight).toFixed(6));
-    const outer = wrap.parentNode;
-    if (outer && outer.classList && outer.classList.contains("post-video-wrap")) {
-      outer.style.setProperty("--vp-ratio", ratio);
-      outer.style.setProperty("--vp-ar", (video.videoWidth / video.videoHeight).toFixed(6));
-    }
-  };
+  /* Fixed 9:16 frame for every video post. */
+  wrap.style.setProperty("--vp-ratio", "9 / 16");
+  wrap.style.setProperty("--vp-ar", "0.5625");
+  const applyRatio = () => {};
   video.addEventListener("loadedmetadata", () => {
     video.playbackRate = VP_PREFS.rate;
     applyRatio();
@@ -3745,10 +3731,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   if (post.videoUrl) {
     const videoWrap = el("div", { class: "post-img-wrap post-video-wrap" }, videoPlayer(post.videoUrl, post));
-    if (post.videoWidth && post.videoHeight) {
-      videoWrap.style.setProperty("--vp-ratio", post.videoWidth + " / " + post.videoHeight);
-      videoWrap.style.setProperty("--vp-ar", (post.videoWidth / post.videoHeight).toFixed(6));
-    }
+    videoWrap.style.setProperty("--vp-ratio", "9 / 16");
+    videoWrap.style.setProperty("--vp-ar", "0.5625");
     if (post.videoDuration && post.videoDuration > 0) videoWrap.style.setProperty("--vp-duration", String(post.videoDuration));
     card.append(videoWrap);
   }
