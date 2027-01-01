@@ -8223,3 +8223,106 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   color: var(--text);
   font-weight: 600;
 }
+
+/* v16.86: reserve media space before load so posts never jump, resize or
+   flash. Every box uses the same fixed shape on desktop and mobile. */
+.post-img-wrap .post-img,
+html[data-mobile="on"] .post-img-wrap .post-img {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--image-bg);
+  opacity: 1;
+  transition: none;
+}
+.post-gif-wrap {
+  aspect-ratio: 4 / 3;
+  min-height: 0;
+  display: block;
+  overflow: hidden;
+}
+.post-gif-wrap .post-gif,
+html[data-mobile="on"] .post-gif-wrap .post-gif {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: var(--image-bg);
+  opacity: 1;
+  transition: none;
+}
+.post-img-grid .post-img,
+html[data-mobile="on"] .post-img-grid .post-img {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  background: var(--image-bg);
+  opacity: 1;
+  transition: none;
+}
+.post-video-wrap {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+.post-video-wrap .video-player {
+  height: 100%;
+}
+.post-video-wrap .vp-media,
+html[data-mobile="on"] .post-video-wrap .vp-media {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: none;
+}
+
+/* Slim bar at the top of the feed while the first posts load. It fills
+   almost to the end, then finishes and fades once the posts are painted. */
+.feed-progress {
+  position: relative;
+  height: 3px;
+  margin: 2px 0 16px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.feed-progress-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.feed-progress.loading .feed-progress-bar {
+  animation: feed-progress-fill 9s cubic-bezier(0.15, 0.75, 0.15, 1) forwards;
+}
+.feed-progress.done .feed-progress-bar {
+  width: 100%;
+  animation: feed-progress-done 0.25s ease-out forwards;
+}
+.feed-progress.done {
+  animation: feed-progress-fade 0.45s ease 0.3s forwards;
+}
+@keyframes feed-progress-fill {
+  0% { width: 0; }
+  50% { width: 72%; }
+  100% { width: 92%; }
+}
+@keyframes feed-progress-done {
+  0% { width: 86%; }
+  100% { width: 100%; }
+}
+@keyframes feed-progress-fade {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed-progress.loading .feed-progress-bar { width: 90%; animation: none; }
+  .feed-progress.done .feed-progress-bar { animation: none; }
+  .feed-progress.done { animation: none; }
+}

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.85";
+const APP_VERSION = "16.86";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -47,9 +47,34 @@ let loadingData = false; // true while the app loads posts for a signed-in perso
 /* Posts loading state for the home feed: "idle", "loading", "failed", "ok". */
 let postsLoadState = "idle";
 let postsLoadMessage = "";
-let postsLoadStage = 0;
 let postsLoadToken = 0;
 const SIGNED_IN_KEY = "leafrown-signed-in";
+/* "1" signed in, "0" signed out. Saved after the first credential check so
+   later visits can paint the app frame without waiting for the network. */
+const AUTH_STATE_KEY = "leafrown-auth-state";
+
+function saveAuthState(user) {
+  try {
+    if (user) {
+      localStorage.setItem(SIGNED_IN_KEY, "1");
+      localStorage.setItem("leafrown-user", JSON.stringify(user));
+      localStorage.setItem(AUTH_STATE_KEY, "1");
+    } else {
+      localStorage.removeItem(SIGNED_IN_KEY);
+      localStorage.removeItem("leafrown-user");
+      localStorage.setItem(AUTH_STATE_KEY, "0");
+    }
+  } catch (err) {}
+}
+
+function savedAuthState() {
+  try {
+    const value = localStorage.getItem(AUTH_STATE_KEY);
+    return value === "1" || value === "0" ? value : null;
+  } catch (err) {
+    return null;
+  }
+}
 
 
 let captchaKey = ""; // Turnstile site key, from /api/config
@@ -138,19 +163,11 @@ async function refreshInner() {
   try {
     data = (await api("/state", { timeout: 10000 })) || { ...EMPTY_DATA };
     applyFont(fontPref());
-    try {
-      if (data.user) {
-        localStorage.setItem(SIGNED_IN_KEY, "1");
-        localStorage.setItem("leafrown-user", JSON.stringify(data.user));
-      } else {
-        localStorage.removeItem(SIGNED_IN_KEY);
-        localStorage.removeItem("leafrown-user");
-      }
-    } catch (err) {}
+    saveAuthState(data.user);
   } catch (err) {
     if (err.status === 401) {
       data = { ...EMPTY_DATA };
-      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
+      saveAuthState(null);
       return;
     }
     throw err;
@@ -2748,7 +2765,7 @@ async function signOut() {
     toast(err.message);
   }
   data = { ...EMPTY_DATA };
-  try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (err) {}
+  saveAuthState(null);
   authMode = "in";
   authError = "";
   editingProfile = false;
@@ -4873,18 +4890,22 @@ function feedSentinel() {
   return el("div", { class: "feed-sentinel" }, feedLoader());
 }
 
-/* The loading block shown in the feed while the first posts load. */
+/* The slim bar at the top of the feed while the first posts load. It fills
+   almost to the end, then finishes and fades once the posts are painted. */
+function feedProgressView(state = "loading") {
+  return el(
+    "div",
+    { class: "feed-progress " + state, role: "status", "aria-label": state === "done" ? "Posts loaded" : "Loading posts" },
+    el("span", { class: "feed-progress-bar" })
+  );
+}
+
+/* The failure block shown when the first posts cannot load. */
 function postsLoadingView() {
   const wrap = el("div", { class: "posts-loading", role: "status", "aria-label": "Loading posts" });
-  if (postsLoadState === "failed") {
-    wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
-    wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
-    wrap.append(el("button", { class: "btn primary", type: "button", text: "Try again", onclick: () => { postsLoadState = "loading"; postsLoadStage = 0; postsLoadMessage = ""; render(); boot(); } }));
-  } else {
-    wrap.append(spinnerSvg("spinner boot-spinner"));
-    const text = postsLoadStage >= 1 ? "Still loading posts\u2026" : "Loading posts\u2026";
-    wrap.append(el("span", { class: "posts-loading-text", text: text }));
-  }
+  wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
+  wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
+  wrap.append(el("button", { class: "btn primary", type: "button", text: "Try again", onclick: () => { postsLoadState = "loading"; postsLoadMessage = ""; render(); boot(); } }));
   return wrap;
 }
 
@@ -5266,16 +5287,28 @@ function homeView(user, globalOnly = false) {
   let timer = 0;
 
   const paintFeed = () => {
-    if (postsLoadState === "loading" || postsLoadState === "failed") {
+    if (postsLoadState === "loading") {
+      feed.replaceChildren(feedProgressView("loading"));
+      return;
+    }
+    if (postsLoadState === "failed") {
       feed.replaceChildren(postsLoadingView());
       return;
     }
     const posts = filterPostsByChoice(rankPosts(globalOnly ? data.posts.filter((p) => !p.discussionId) : data.posts, user));
     if (!posts.length) {
       feed.replaceChildren(emptyState(globalOnly ? "No posts here." : (homeQuery ? "No post matches \u201c" + homeQuery + "\u201d." : "No posts here.")));
-      return;
+    } else {
+      feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
     }
-    feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
+    if (postsLoadState === "finishing") {
+      const bar = feedProgressView("done");
+      feed.prepend(bar);
+      setTimeout(() => {
+        bar.remove();
+        if (postsLoadState === "finishing") postsLoadState = "ok";
+      }, 500);
+    }
   };
 
   /* Search stays on this page. The feed hides while a query is shown. */
@@ -7434,6 +7467,7 @@ function settingsView() {
         await api("/me/delete", { method: "POST", body: { username: typed } });
       } catch (e) { toast(e.message); return; }
       data = { ...EMPTY_DATA };
+      saveAuthState(null);
       authMode = "in"; authError = ""; editingProfile = false;
       if (activeComments) activeComments.close();
       go("#/"); render();
@@ -7452,7 +7486,7 @@ function settingsView() {
         await api("/me/disable", { method: "POST" });
       } catch (e) { toast(e.message); return; }
       data = { ...EMPTY_DATA };
-      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (err) {}
+      saveAuthState(null);
       authMode = "in"; authError = ""; editingProfile = false;
       if (activeComments) activeComments.close();
       go("#/"); render();
@@ -8835,6 +8869,40 @@ async function waitForFonts() {
   ]);
 }
 
+/* Fetch the public captcha key and warm the fonts. Never blocks the frame. */
+function loadBootConfig() {
+  return fetch("/api/config", { headers: { accept: "application/json" } })
+    .then((answer) => answer.json())
+    .then((config) => {
+      captchaKey = String((config && config.turnstileSiteKey) || "");
+    })
+    .catch(() => {
+      captchaKey = "";
+    });
+}
+
+let notificationPollTimer = 0;
+function startNotificationPolling() {
+  if (notificationPollTimer) return;
+  notificationPollTimer = setInterval(() => {
+    pollNotifications();
+  }, 15030);
+}
+
+function bootErrorCard(message) {
+  return el(
+    "div",
+    { class: "auth" },
+    el(
+      "div",
+      { class: "auth-card" },
+      el("h1", { class: "auth-brand", text: "Leafrown" }),
+      el("p", { class: "auth-sub", text: message }),
+      el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
+    )
+  );
+}
+
 async function boot() {
   applyTheme();
   applyNav();
@@ -8848,98 +8916,66 @@ async function boot() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
-  /* Restore a cached signed-in user so the shell can paint at once. */
+
+  /* Restore the cached signed-in user so the frame can paint right away. */
+  let cachedUser = null;
   try {
     const cached = localStorage.getItem("leafrown-user");
     if (cached) {
       const parsed = JSON.parse(cached);
-      if (parsed && parsed.id) data.user = parsed;
+      if (parsed && parsed.id) cachedUser = parsed;
     }
   } catch (err) {}
-  const signedInHint = !!data.user || localStorage.getItem(SIGNED_IN_KEY) === "1";
-  bootChecked = true;
+
+  const savedState = savedAuthState();
+  const hasSavedState = savedState === "0" || (savedState === "1" && cachedUser);
   loadingData = false;
 
-  /* If there is a signed-in hint but no cached user, check the session first.
-     This keeps the login page from flashing for a user who is already logged in. */
-  if (signedInHint && !data.user) {
-    const loadConfig = fetch("/api/config", { headers: { accept: "application/json" } })
-      .then((answer) => answer.json())
-      .then((config) => {
-        captchaKey = String((config && config.turnstileSiteKey) || "");
-      })
-      .catch(() => {
-        captchaKey = "";
-      });
+  if (!hasSavedState) {
+    /* First visit: show the spinner once while the app checks credentials. */
+    data = { ...EMPTY_DATA };
+    bootChecked = false;
+    postsLoadState = "idle";
+    app.replaceChildren(bootView());
+    loadBootConfig();
     waitForFonts().catch(() => {});
     try {
       await refresh();
-      if (!data.user) {
-        postsLoadState = "idle";
-        try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
-      } else {
-        postsLoadState = "ok";
-        try { localStorage.setItem(SIGNED_IN_KEY, "1"); localStorage.setItem("leafrown-user", JSON.stringify(data.user)); } catch (e) {}
-      }
     } catch (err) {
-      if (data.user) {
-        postsLoadState = "failed";
-        postsLoadMessage = (err && err.message) ? err.message : "Request timed out, check your connection.";
-      } else {
-        app.replaceChildren(
-          el(
-            "div",
-            { class: "auth" },
-            el(
-              "div",
-              { class: "auth-card" },
-              el("h1", { class: "auth-brand", text: "Leafrown" }),
-              el("p", { class: "auth-sub", text: err.message }),
-              el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
-            )
-          )
-        );
+      if (err.status !== 401) {
+        app.replaceChildren(bootErrorCard(err.message));
         return;
       }
+      data = { ...EMPTY_DATA };
     }
+    saveAuthState(data.user);
+    bootChecked = true;
+    postsLoadState = "ok";
     render();
     if (data.user) {
       rememberNotifications();
-      setInterval(() => {
-        pollNotifications();
-      }, 15030);
+      startNotificationPolling();
     }
     return;
   }
 
-  if (signedInHint) {
+  /* Later visits: paint the frame from the saved state, then refresh quietly. */
+  if (savedState === "1" && cachedUser) data.user = cachedUser;
+  bootChecked = true;
+  if (data.user) {
     postsLoadState = "loading";
-    postsLoadStage = 0;
     postsLoadMessage = "";
   } else {
     postsLoadState = "idle";
   }
   render();
 
-  /* The captcha key is public. A failed load only means no captcha box. */
-  const loadConfig = fetch("/api/config", { headers: { accept: "application/json" } })
-    .then((answer) => answer.json())
-    .then((config) => {
-      captchaKey = String((config && config.turnstileSiteKey) || "");
-    })
-    .catch(() => {
-      captchaKey = "";
-    });
+  loadBootConfig();
   waitForFonts().catch(() => {});
 
-  /* Stage the loading text and the timeout, like the feed spinner. */
-  if (signedInHint) {
+  /* The first feed load gets a timeout and an error block. */
+  if (data.user) {
     const token = ++postsLoadToken;
-    setTimeout(() => {
-      if (postsLoadToken !== token || postsLoadState !== "loading") return;
-      postsLoadStage = 1;
-      render();
-    }, 4000);
     setTimeout(() => {
       if (postsLoadToken !== token || postsLoadState !== "loading") return;
       postsLoadState = "failed";
@@ -8948,44 +8984,34 @@ async function boot() {
     }, 10000);
   }
 
+  const wasSignedIn = !!data.user;
   try {
     await refresh();
-    if (!data.user) {
-      postsLoadState = "idle";
-      try { localStorage.removeItem(SIGNED_IN_KEY); localStorage.removeItem("leafrown-user"); } catch (e) {}
-    } else {
-      postsLoadState = "ok";
-      try { localStorage.setItem(SIGNED_IN_KEY, "1"); localStorage.setItem("leafrown-user", JSON.stringify(data.user)); } catch (e) {}
-    }
-    render();
-    if (data.user) rememberNotifications();
   } catch (err) {
-    if (signedInHint && data.user) {
+    if (wasSignedIn && data.user) {
       postsLoadState = "failed";
       postsLoadMessage = (err && err.message) ? err.message : "Request timed out, check your connection.";
       render();
-    } else {
-      app.replaceChildren(
-        el(
-          "div",
-          { class: "auth" },
-          el(
-            "div",
-            { class: "auth-card" },
-            el("h1", { class: "auth-brand", text: "Leafrown" }),
-            el("p", { class: "auth-sub", text: err.message }),
-            el("button", { class: "btn primary block", type: "button", text: "Try again", style: "min-height: 48px", onclick: boot })
-          )
-        )
-      );
-      return;
     }
+    return;
   }
-  if (data.user) {
-    setInterval(() => {
-      pollNotifications();
-    }, 15030);
+
+  if (!wasSignedIn && !data.user) {
+    /* Still logged out: the frame already matches the saved state. */
+    postsLoadState = "idle";
+    return;
   }
+  if (!data.user) {
+    postsLoadState = "idle";
+    saveAuthState(null);
+    render();
+    return;
+  }
+  postsLoadState = "finishing";
+  saveAuthState(data.user);
+  render();
+  rememberNotifications();
+  startNotificationPolling();
 }
 
 document.addEventListener("keydown", (event) => {
