@@ -8243,51 +8243,6 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
   max-height: none;
 }
 
-/* Slim bar at the top of the feed while the first posts load. It fills
-   almost to the end, then finishes and fades once the posts are painted. */
-.feed-progress {
-  position: relative;
-  height: 3px;
-  margin: 2px 0 16px;
-  border-radius: 999px;
-  background: var(--border);
-  overflow: hidden;
-}
-.feed-progress-bar {
-  display: block;
-  width: 0;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-.feed-progress.loading .feed-progress-bar {
-  animation: feed-progress-fill 9s cubic-bezier(0.15, 0.75, 0.15, 1) forwards;
-}
-.feed-progress.done .feed-progress-bar {
-  width: 100%;
-  animation: feed-progress-done 0.25s ease-out forwards;
-}
-.feed-progress.done {
-  animation: feed-progress-fade 0.45s ease 0.3s forwards;
-}
-@keyframes feed-progress-fill {
-  0% { width: 0; }
-  50% { width: 72%; }
-  100% { width: 92%; }
-}
-@keyframes feed-progress-done {
-  0% { width: 86%; }
-  100% { width: 100%; }
-}
-@keyframes feed-progress-fade {
-  to { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .feed-progress.loading .feed-progress-bar { width: 90%; animation: none; }
-  .feed-progress.done .feed-progress-bar { animation: none; }
-  .feed-progress.done { animation: none; }
-}
-
 /* v16.89: Cascadia Code in the terminal, live step status lines, and the
    floating terminal window opened with the P key. */
 .terminal {
@@ -8329,4 +8284,66 @@ body.terminal-pip .terminal-body {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
+}
+
+/* v16.90: YouTube-style skeleton cards replace the slim top bar while the
+   first page of posts loads. Same card sizes as real posts. */
+.feed-skeleton {
+  --skeleton-base: #e9e8e5;
+  --skeleton-hi: #f6f5f2;
+}
+html[data-theme="dark"] .feed-skeleton {
+  --skeleton-base: #2b2c2c;
+  --skeleton-hi: #3c3d3d;
+}
+.skeleton-card {
+  overflow: hidden;
+}
+.skeleton-card:hover { border-color: var(--border); }
+.skeleton-media {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  margin: 0 0 14px;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 8px;
+}
+.skeleton-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.skeleton-lines {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+}
+.skeleton-bar-long { width: 46%; }
+.skeleton-bar-short { width: 28%; height: 10px; }
+.skeleton-shimmer {
+  background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-hi) 37%, var(--skeleton-base) 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background: var(--skeleton-base);
+  }
 }

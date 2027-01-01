@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.89";
+const APP_VERSION = "16.90";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -288,8 +288,34 @@ function icon(name) {
   return el("span", { class: "icon ph ph-" + (ICON_NAMES[name] || "circle"), "aria-hidden": "true" });
 }
 
-/* Playback preferences shared by every player on the page. */
+/* Playback preferences shared by every player on the page. Volume and mute
+   are saved, so every video (now and later) uses the same state. */
 const VP_PREFS = { volume: 1, muted: false, rate: 1 };
+const VP_VOLUME_KEY = "leafrown-video-volume";
+const VP_VOLUME_SYNC = new Set();
+let applyingVpVolume = false;
+function loadVpVolume() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VP_VOLUME_KEY) || "null");
+    if (!saved || typeof saved !== "object") return;
+    const volume = Number(saved.volume);
+    if (Number.isFinite(volume)) VP_PREFS.volume = Math.min(1, Math.max(0, volume));
+    if (typeof saved.muted === "boolean") VP_PREFS.muted = saved.muted;
+  } catch (err) {}
+}
+function saveVpVolume() {
+  try { localStorage.setItem(VP_VOLUME_KEY, JSON.stringify({ volume: VP_PREFS.volume, muted: VP_PREFS.muted })); } catch (err) {}
+}
+/* Copies the shared volume and mute state into every player on the page. */
+function broadcastVpVolume() {
+  applyingVpVolume = true;
+  try {
+    for (const sync of [...VP_VOLUME_SYNC]) sync();
+  } finally {
+    applyingVpVolume = false;
+  }
+}
+loadVpVolume();
 const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
 // The uploaded clip must be 20 MB or less. A larger source file can still
 // be picked, because the browser compresses it before upload.
@@ -570,9 +596,9 @@ function videoPlayer(src) {
     if (window.matchMedia && window.matchMedia("(max-width: 520px)").matches) {
       wrap.classList.add("vp-idle");
     }
-    // Restore the saved volume state after playback has started.
+    // Restore the shared volume and mute state after playback has started.
     if (!VP_PREFS.muted) {
-      setTimeout(() => { if (wrap.isConnected) { video.muted = false; } }, 300);
+      setTimeout(() => { if (wrap.isConnected) syncVolume(); }, 300);
     }
   };
   video.addEventListener("loadedmetadata", tryAutoplay, { once: true });
@@ -614,6 +640,14 @@ function videoPlayer(src) {
     volume.value = String(video.muted ? 0 : video.volume);
     wrap.style.setProperty("--v", (video.muted ? 0 : video.volume).toFixed(2));
   };
+  /* Every player follows the one shared volume and mute state. */
+  const syncVolume = () => {
+    if (!wrap.isConnected) { VP_VOLUME_SYNC.delete(syncVolume); return; }
+    if (video.volume !== VP_PREFS.volume) video.volume = VP_PREFS.volume;
+    if (video.muted !== VP_PREFS.muted) video.muted = VP_PREFS.muted;
+    refreshMuteUi();
+  };
+  VP_VOLUME_SYNC.add(syncVolume);
 
   const update = () => {
     const d = video.duration;
@@ -730,8 +764,12 @@ function videoPlayer(src) {
     video.addEventListener(name, update);
   }
   video.addEventListener("volumechange", () => {
-    if (video.volume > 0) VP_PREFS.volume = video.volume;
-    VP_PREFS.muted = video.muted;
+    if (!applyingVpVolume) {
+      if (video.volume > 0) VP_PREFS.volume = video.volume;
+      VP_PREFS.muted = video.muted;
+      saveVpVolume();
+      broadcastVpVolume();
+    }
     refreshMuteUi();
   });
 
@@ -4892,14 +4930,31 @@ function feedSentinel() {
   return el("div", { class: "feed-sentinel" }, feedLoader());
 }
 
-/* The slim bar at the top of the feed while the first posts load. It fills
-   almost to the end, then finishes and fades once the posts are painted. */
-function feedProgressView(state = "loading") {
-  return el(
-    "div",
-    { class: "feed-progress " + state, role: "status", "aria-label": state === "done" ? "Posts loaded" : "Loading posts" },
-    el("span", { class: "feed-progress-bar" })
-  );
+/* YouTube-style placeholder cards while the first page of posts loads.
+   Each card has a media block, an avatar circle and two text bars. */
+function feedSkeletonView() {
+  const feed = el("div", { class: "feed feed-skeleton", role: "status", "aria-label": "Loading posts" });
+  for (let i = 0; i < 5; i++) {
+    feed.append(
+      el(
+        "div",
+        { class: "post skeleton-card", "aria-hidden": "true" },
+        el("div", { class: "skeleton-media skeleton-shimmer" }),
+        el(
+          "div",
+          { class: "skeleton-row" },
+          el("span", { class: "skeleton-avatar skeleton-shimmer" }),
+          el(
+            "div",
+            { class: "skeleton-lines" },
+            el("span", { class: "skeleton-bar skeleton-bar-long skeleton-shimmer" }),
+            el("span", { class: "skeleton-bar skeleton-bar-short skeleton-shimmer" })
+          )
+        )
+      )
+    );
+  }
+  return feed;
 }
 
 /* The failure block shown when the first posts cannot load. */
@@ -5290,7 +5345,7 @@ function homeView(user, globalOnly = false) {
 
   const paintFeed = () => {
     if (postsLoadState === "loading") {
-      feed.replaceChildren(feedProgressView("loading"));
+      feed.replaceChildren(feedSkeletonView());
       return;
     }
     if (postsLoadState === "failed") {
@@ -5302,14 +5357,6 @@ function homeView(user, globalOnly = false) {
       feed.replaceChildren(emptyState(globalOnly ? "No posts here." : (homeQuery ? "No post matches \u201c" + homeQuery + "\u201d." : "No posts here.")));
     } else {
       feed.replaceChildren(sentinelFeed(user, posts, "", globalOnly ? "global" : "home", globalOnly));
-    }
-    if (postsLoadState === "finishing") {
-      const bar = feedProgressView("done");
-      feed.prepend(bar);
-      setTimeout(() => {
-        bar.remove();
-        if (postsLoadState === "finishing") postsLoadState = "ok";
-      }, 500);
     }
   };
 
@@ -9142,7 +9189,7 @@ async function boot() {
     render();
     return;
   }
-  postsLoadState = "finishing";
+  postsLoadState = "ok";
   saveAuthState(data.user);
   render();
   rememberNotifications();
