@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.00";
+const APP_VERSION = "17.01";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -3263,8 +3263,6 @@ async function loadDraftForEdit(post) {
     video: null,
     videoThumb: null,
     keepVideo,
-    videoName: null,
-    videoSize: null,
     caption: post.caption || "",
     tags: (post.tags || []).join(", "),
     allowComments: post.allowComments !== false,
@@ -3784,7 +3782,18 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
       return node;
     };
     if (postImages.length === 1) {
-      card.append(el("div", { class: "post-img-wrap" }, img(postImages[0])));
+      const photo = img(postImages[0]);
+      const expandLabel = el("span", { class: "btn picture-btn expand-label", text: "EXPANDABLE", hidden: true });
+      const wrap = el("div", { class: "post-img-wrap" }, photo, expandLabel);
+      const fitPhoto = () => {
+        if (!photo.naturalWidth || !photo.naturalHeight) return;
+        const ratio = photo.naturalWidth / photo.naturalHeight;
+        const fits = Math.abs(ratio - 4 / 3) < 0.03;
+        expandLabel.hidden = fits;
+      };
+      photo.addEventListener("load", fitPhoto);
+      if (photo.complete && photo.naturalWidth) fitPhoto();
+      card.append(wrap);
     } else {
       card.append(
         el(
@@ -6778,8 +6787,6 @@ function createView(user, forDiscussion = null, options = {}) {
       draft.videoPreviewUrl = URL.createObjectURL(file);
       draft.video = null;
       draft.videoThumb = null;
-      draft.videoName = file.name;
-      draft.videoSize = file.size;
       draft.keepVideo = false;
       render();
       const preview = draft.videoPreviewUrl;
@@ -6903,11 +6910,10 @@ function createView(user, forDiscussion = null, options = {}) {
           text: "\u00d7",
           onclick: () => {
             if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
-            draft.video = null; draft.videoFile = null; draft.videoPreviewUrl = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; render();
+            draft.video = null; draft.videoFile = null; draft.videoPreviewUrl = null; draft.videoThumb = null; draft.keepVideo = false; render();
           },
         })
-      ),
-      el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be compressed in your browser before it is posted." })
+      )
     );
   } else if (draft.keepVideo) {
     card.append(
@@ -7065,7 +7071,6 @@ function createView(user, forDiscussion = null, options = {}) {
         return;
       }
       draft.video = videoDataUrl;
-      draft.videoSize = compressed.size;
     }
 
     /* Never post an empty post if the video step failed. */
@@ -9218,7 +9223,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1700").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1701").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
