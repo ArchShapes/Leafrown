@@ -8159,3 +8159,31 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   html[data-nav="top"] .shell:has(.rail),
   html[data-nav="bottom"] .shell:has(.rail) { grid-template-columns: 240px minmax(0, 1fr); }
 }
+
+/* Small VIDEO tag on phone videos only. */
+.vp-video-label { display: none; }
+@media (max-width: 780px) {
+  .vp-video-label {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    pointer-events: none;
+    opacity: 0.9;
+    animation: vp-video-label-fade 4s ease forwards;
+  }
+  @keyframes vp-video-label-fade {
+    0%, 70% { opacity: 0.9; }
+    100% { opacity: 0; }
+  }
+  /* Larger feed videos on phones. */
+  .post-has-video { padding-left: 0; padding-right: 0; }
+  .post-video-wrap { border-radius: 0; margin-left: 0; margin-right: 0; }
+}
