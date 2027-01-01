@@ -6603,10 +6603,10 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
   border-radius: 16px;
   background: var(--surface-soft);
 }
-.create-modal .create-form { gap: 10px; padding: 0 0 36px; border: 0; background: transparent; }
+.create-modal .create-form { gap: 10px; padding: 0; border: 0; background: transparent; }
 .create-modal .create-form .create-card {
   margin: 0;
-  padding: 0 0 16px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -6687,14 +6687,11 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 .create-modal .preview-grid .preview-wrap img { max-height: 190px; }
 .create-modal .preview-grid.n1 .preview-wrap img { max-height: 220px; }
 .create-modal .create-form .create-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   min-height: 68px;
-  margin: 2px -20px -20px;
+  margin: 2px -20px 0;
   padding: 16px 20px 18px;
   border-top: 1px solid var(--border);
   background: var(--surface);
@@ -6707,7 +6704,6 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
   .create-modal .create-toolbar { flex-wrap: wrap; }
   .create-modal .create-toolbar-label { flex: 1 1 100%; }
   .create-modal .create-toolbar .field { max-width: none; }
-  .create-modal .create-form .create-foot { margin: 2px -20px -20px; }
 }
 .create-modal-back .empty-art { padding: 22px 0; }
 .create-modal .boot-loading { padding: 40px 0; }
@@ -7443,19 +7439,6 @@ html[data-mobile="on"] .modal-back.create-modal-back {
 html[data-mobile="on"] .modal.create-modal {
   max-width: none;
   border-radius: 22px 22px 0 0;
-}
-
-/* On phones the Create sheet scrolls its own body. Cancel and Post stay under
-   the card and scroll with it, instead of sticking to the bottom of the screen. */
-@media (max-width: 640px) {
-  .create-modal .create-form .create-foot {
-    position: static;
-    z-index: auto;
-  }
-}
-html[data-mobile="on"] .create-modal .create-form .create-foot {
-  position: static;
-  z-index: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
