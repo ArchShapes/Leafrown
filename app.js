@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.87";
+const APP_VERSION = "16.88";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -1996,8 +1996,10 @@ function applyTheme() {
   const pref = themePref();
   const next = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
   document.documentElement.dataset.theme = next;
+  /* Discord reads the theme-color meta for the link embed. Keep the static
+     gray so the embed and the manifest theme_color always agree. */
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", next === "dark" ? "#1b1b1b" : "#faf9f5");
+  if (meta) meta.setAttribute("content", "#6E7377");
   return next;
 }
 
