@@ -171,6 +171,10 @@ function discussionLogoUrlFor(id, updatedAt) {
   const stamp = updatedAt ? "?v=" + encodeURIComponent(updatedAt) : "";
   return "/api/discussions/" + encodeURIComponent(id) + "/logo" + stamp;
 }
+function discussionBannerUrlFor(id, updatedAt) {
+  const stamp = updatedAt ? "?v=" + encodeURIComponent(updatedAt) : "";
+  return "/api/discussions/" + encodeURIComponent(id) + "/banner" + stamp;
+}
 
 async function discussionLogoGet(env, id) {
   if (env.MEDIA) {
@@ -179,6 +183,21 @@ async function discussionLogoGet(env, id) {
   }
   const row = await env.DB.prepare("SELECT image FROM discussion_logos WHERE discussion_id = ?").bind(id).first();
   return row && row.image ? row.image : null;
+}
+
+async function discussionBannerGet(env, id) {
+  const fromMedia = await mediaGet(env, "discussion-banner", id);
+  if (fromMedia) return fromMedia;
+  const row = await env.DB.prepare("SELECT image FROM discussion_banners WHERE discussion_id = ?").bind(id).first();
+  if (!row || !row.image) return null;
+  if (env.MEDIA) await mediaPut(env, "discussion-banner", id, row.image).catch(() => {});
+  return row.image;
+}
+
+async function discussionBanner(env, id) {
+  const image = await discussionBannerGet(env, id);
+  if (!image) return new Response("Not found", { status: 404 });
+  return dataUrlResponse(image, "short");
 }
 
 async function discussionLogoPut(env, id, image) {
@@ -194,21 +213,37 @@ async function discussionLogoPut(env, id, image) {
   }
 }
 
+async function discussionBannerPut(env, id, image) {
+  await env.DB.prepare(
+    `INSERT INTO discussion_banners (discussion_id, image, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(discussion_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+  ).bind(id, image, Date.now()).run();
+  if (env.MEDIA) {
+    await env.MEDIA.prepare(
+      `INSERT INTO discussion_banners (discussion_id, image, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(discussion_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+    ).bind(id, image, Date.now()).run().catch(() => {});
+  }
+}
+
 function discussionRowToJson(d) {
   return {
     id: d.id, handle: d.handle, name: d.name, description: d.description,
     tags: d.tags ? String(d.tags).split(",").map((t) => t.trim()).filter(Boolean) : [],
     ownerId: d.ownerId, createdAt: d.createdAt, postCount: d.postCount || 0,
     logoUrl: d.hasLogo ? discussionLogoUrlFor(d.id, d.logoUpdatedAt) : null,
+    bannerUrl: d.hasBanner ? discussionBannerUrlFor(d.id, d.bannerUpdatedAt) : null,
   };
 }
 
 const DISCUSSION_SELECT = `SELECT d.id, d.handle, d.name, d.description, d.tags, d.owner_id AS ownerId,
             d.created_at AS createdAt,
             (l.discussion_id IS NOT NULL) AS hasLogo, l.updated_at AS logoUpdatedAt,
+            (b.discussion_id IS NOT NULL) AS hasBanner, b.updated_at AS bannerUpdatedAt,
             (SELECT COUNT(*) FROM posts p WHERE p.discussion_id = d.id) AS postCount
        FROM discussions d
-       LEFT JOIN discussion_logos l ON l.discussion_id = d.id`;
+       LEFT JOIN discussion_logos l ON l.discussion_id = d.id
+       LEFT JOIN discussion_banners b ON b.discussion_id = d.id`;
 
 async function discussionJoinPosts(env) {
   const rows = await env.DB.prepare(DISCUSSION_SELECT + " ORDER BY d.created_at").all();
@@ -324,6 +359,21 @@ async function updateDiscussion(request, env, user, key) {
     }
   }
 
+  let bannerAction = "keep";
+  let banner = null;
+  if (body.banner !== undefined) {
+    if (body.banner === null || body.banner === "") {
+      bannerAction = "remove";
+    } else {
+      bannerAction = "set";
+      banner = String(body.banner);
+      if (banner.length > MAX_AVATAR_CHARS * 3) return fail("That banner is too large. Use a smaller one.", 413);
+      const imgProblem = imageDataProblem(banner);
+      if (imgProblem === "svg") return await svgReject(env, user);
+      if (imgProblem) return fail("Use a JPG, PNG or GIF banner.", 400);
+    }
+  }
+
   try {
     await env.DB.prepare(
       "UPDATE discussions SET handle = ?, name = ?, description = ?, tags = ? WHERE id = ?"
@@ -332,6 +382,11 @@ async function updateDiscussion(request, env, user, key) {
     if (logoAction === "remove") {
       await env.DB.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
       if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM discussion_logos WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+    }
+    if (bannerAction === "set") await discussionBannerPut(env, disc.id, banner);
+    if (bannerAction === "remove") {
+      await env.DB.prepare("DELETE FROM discussion_banners WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
+      if (env.MEDIA) await env.MEDIA.prepare("DELETE FROM discussion_banners WHERE discussion_id = ?").bind(disc.id).run().catch(() => {});
     }
   } catch (err) {
     if (/UNIQUE/i.test(String((err && err.message) || ""))) return fail("That link is taken. Pick a different one.", 409);
@@ -1181,6 +1236,13 @@ async function ensureSchema(env) {
        user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
        image      TEXT NOT NULL,
        updated_at INTEGER NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS discussion_banners (
+       discussion_id TEXT PRIMARY KEY REFERENCES discussions(id) ON DELETE CASCADE,
+       image         TEXT NOT NULL,
+       updated_at    INTEGER NOT NULL
      )`
   ).run();
 
@@ -2947,6 +3009,8 @@ async function ensureMedia(env) {
        user_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
     env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS banners (
        user_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
+    env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS discussion_banners (
+       discussion_id TEXT PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
     env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS feedback_images (
        feedback_id TEXT PRIMARY KEY, image TEXT NOT NULL)`),
     env.MEDIA.prepare(`CREATE TABLE IF NOT EXISTS discussion_logos (
@@ -2972,6 +3036,10 @@ async function mediaGet(env, kind, key, idx = 0) {
     const r = await env.MEDIA.prepare("SELECT image FROM banners WHERE user_id = ?").bind(key).first();
     return r ? r.image : null;
   }
+  if (kind === "discussion-banner") {
+    const r = await env.MEDIA.prepare("SELECT image FROM discussion_banners WHERE discussion_id = ?").bind(key).first();
+    return r ? r.image : null;
+  }
   const r = await env.MEDIA.prepare("SELECT image FROM feedback_images WHERE feedback_id = ?").bind(key).first();
   return r ? r.image : null;
 }
@@ -2992,6 +3060,11 @@ async function mediaPut(env, kind, key, image, idx = 0) {
     await env.MEDIA.prepare(
       `INSERT INTO banners (user_id, image, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
+    ).bind(key, image, Date.now()).run();
+  } else if (kind === "discussion-banner") {
+    await env.MEDIA.prepare(
+      `INSERT INTO discussion_banners (discussion_id, image, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(discussion_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`
     ).bind(key, image, Date.now()).run();
   } else {
     await env.MEDIA.prepare(
@@ -4568,6 +4641,10 @@ export async function onRequest(context) {
     if (discLogoMatch && (method === "GET" || method === "HEAD")) {
       if (!user) return fail("Sign in first.", 401);
       return await discussionLogo(request, env, decodeURIComponent(discLogoMatch[1]), method);
+    }
+    const discBannerMatch = /^\/discussions\/([^/]+)\/banner$/.exec(path);
+    if (discBannerMatch && (method === "GET" || method === "HEAD")) {
+      return await discussionBanner(env, decodeURIComponent(discBannerMatch[1]));
     }
 
     const discHandMatch = /^\/discussions\/([^/]+)$/.exec(path);

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.06";
+const APP_VERSION = "17.07";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5591,12 +5591,27 @@ function discussionView(user, handle) {
 
   const mayEdit = canEditDiscussion(disc, user);
 
+  const cover = disc.bannerUrl
+    ? el(
+        "div",
+        { class: "profile-cover" },
+        el("img", { class: "profile-cover-img", src: disc.bannerUrl, alt: (disc.name || disc.handle) + "\u2019s cover photo" }),
+        mayEdit ? discussionPictureButton(disc, "banner", "cover-edit", "Edit cover photo") : null
+      )
+    : null;
+
   const wrap = el("div");
   wrap.append(
     el(
       "div",
-      { class: "profile-head discussion-head" },
-      discussionLogo(disc, "xl"),
+      { class: "profile-card" + (cover ? "" : " no-cover") },
+      el(
+        "div",
+        { class: "profile-media" },
+        cover,
+        mayEdit && !disc.bannerUrl ? discussionPictureButton(disc, "banner", "cover-add", "Add cover photo") : null,
+        el("div", { class: "profile-face" }, discussionLogo(disc, "xl"))
+      ),
       el(
         "div",
         { class: "profile-meta" },
@@ -6077,6 +6092,52 @@ async function savePicture(kind, value) {
   }
   toast(label + (value ? " saved." : " removed."));
   await reload();
+}
+
+/* Save or remove a discussion cover photo ("banner"). */
+async function saveDiscussionPicture(disc, kind, value) {
+  const label = kind === "banner" ? "Cover photo" : "Picture";
+  try {
+    const result = await api("/discussions/" + encodeURIComponent(disc.handle), { method: "PATCH", body: { [kind]: value } });
+    if (result?.discussion) {
+      const idx = (data.discussions || []).findIndex((d) => d.id === disc.id);
+      if (idx >= 0) data.discussions[idx] = result.discussion;
+    }
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  toast(label + (value ? " saved." : " removed."));
+  await reload();
+}
+
+/* A button that opens the file picker and uploads a discussion picture. */
+function discussionPictureButton(disc, kind, className, label, iconOnly = false) {
+  const input = el("input", {
+    type: "file",
+    accept: ".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif",
+    class: "hidden-input",
+    "aria-label": label,
+    onchange: async (event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!file) return;
+      button.disabled = true;
+      try {
+        await saveDiscussionPicture(disc, kind, await imageToDataUrl(file, kind === "banner" ? 1600 : 320));
+      } catch (err) {
+        toast(err.message);
+      }
+      button.disabled = false;
+    },
+  });
+  const button = el(
+    "button",
+    { class: "btn picture-btn", type: "button", title: label, "aria-label": label, onclick: () => input.click() },
+    icon("camera"),
+    iconOnly ? null : el("span", { text: label })
+  );
+  return el("div", { class: className }, button, input);
 }
 
 /* A button that opens the file picker and uploads the chosen picture. */
@@ -9223,7 +9284,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1706").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1707").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
