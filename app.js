@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.64";
+const APP_VERSION = "16.65";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -177,6 +177,20 @@ function el(tag, props = {}, ...children) {
     node.append(child.nodeType ? child : document.createTextNode(String(child)));
   }
   return node;
+}
+
+function spinnerSvg(cls) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", cls);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circle.setAttribute("cx", "12");
+  circle.setAttribute("cy", "12");
+  circle.setAttribute("r", "10");
+  circle.setAttribute("pathLength", "100");
+  svg.append(circle);
+  return svg;
 }
 
 /* Icon names used in the app, mapped to Phosphor icon font names. */
@@ -1843,7 +1857,7 @@ function spin(button, on) {
     button.disabled = true;
     button.classList.add("busy");
     button.setAttribute("aria-busy", "true");
-    button.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }));
+    button.replaceChildren(spinnerSvg("spinner"));
     return;
   }
   button.disabled = false;
@@ -3296,7 +3310,7 @@ function gifPicker(owner) {
     status.textContent = "";
     grid.querySelectorAll(".gif-loading").forEach((n) => n.remove());
     const loader = el("div", { class: "gif-loading", role: "status", "aria-label": "Loading GIFs" },
-      el("span", { class: "spinner", "aria-hidden": "true" })
+      spinnerSvg("spinner")
     );
     grid.append(loader);
     try {
@@ -4419,7 +4433,7 @@ function makeSearch(user, box) {
     }
     box.replaceChildren(
       el("div", { class: "search-loading", role: "status", "aria-label": "Searching" },
-        el("span", { class: "spinner", "aria-hidden": "true" })
+        spinnerSvg("spinner")
       )
     );
     let result;
@@ -4792,7 +4806,7 @@ function feedLoader() {
   return el(
     "div",
     { class: "feed-loading" },
-    el("span", { class: "spinner", "aria-hidden": "true" }),
+    spinnerSvg("spinner"),
     el("span", { class: "feed-loading-text", text: "Loading posts\u2026" })
   );
 }
@@ -4809,7 +4823,7 @@ function postsLoadingView() {
     wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
     wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
   } else {
-    wrap.append(el("span", { class: "spinner boot-spinner", "aria-hidden": "true" }));
+    wrap.append(spinnerSvg("spinner boot-spinner"));
     const text = postsLoadStage >= 1 ? "Still loading posts\u2026" : "Loading posts\u2026";
     wrap.append(el("span", { class: "posts-loading-text", text: text }));
   }
@@ -7637,7 +7651,7 @@ function dmLoading(label) {
   return el(
     "div",
     { class: "empty dm-loading", role: "status", "aria-label": label, title: label },
-    el("span", { class: "spinner", "aria-hidden": "true" })
+    spinnerSvg("spinner")
   );
 }
 
@@ -8546,7 +8560,7 @@ function bootView() {
   return el(
     "div",
     { class: "boot-loading", role: "status", "aria-label": "Loading Leafrown" },
-    el("span", { class: "spinner boot-spinner", "aria-hidden": "true" })
+    spinnerSvg("spinner boot-spinner")
   );
 }
 

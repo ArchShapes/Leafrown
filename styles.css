@@ -1171,33 +1171,31 @@ img.avatar {
   font-size: 12.5px;
 }
 
-/* Loading circle for a button that is working. The gap in the ring grows and shrinks. */
-@property --spinner-arc {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 270deg;
-}
+/* Loading circle for a button that is working. Material-style arc. */
 .spinner {
   display: inline-block;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
-  --spinner-arc: 270deg;
-  background: conic-gradient(currentColor var(--spinner-arc), transparent var(--spinner-arc));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
-  animation: spin 1.4s linear infinite, arc 1.4s ease-in-out infinite;
+  color: currentColor;
+  animation: spin 1.4s linear infinite;
+  transform-origin: 50% 50%;
 }
-
+.spinner circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1 99;
+  stroke-dashoffset: 0;
+  animation: dash 1.4s ease-in-out infinite;
+}
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
-
-/* The gap in the ring expands and shrinks smoothly as the spinner turns. */
-@keyframes arc {
-  0% { --spinner-arc: 270deg; }
-  50% { --spinner-arc: 60deg; }
-  100% { --spinner-arc: 270deg; }
+@keyframes dash {
+  0% { stroke-dasharray: 1 99; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 75 25; stroke-dashoffset: -12; }
+  100% { stroke-dasharray: 1 99; stroke-dashoffset: -100; }
 }
 
 .alerts {
@@ -3087,17 +3085,18 @@ textarea.field {
 .boot-spinner {
   width: 24px;
   height: 24px;
-  border-width: 2px;
   color: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .spinner,
   .boot-spinner {
-    animation: boot-spin 1.4s linear infinite;
+    animation: none;
   }
-
-  .spinner {
-    animation: spin 1.4s linear infinite;
+  .spinner circle,
+  .boot-spinner circle {
+    animation: none;
+    stroke-dasharray: 75 25;
   }
 
   .landing-loader {
