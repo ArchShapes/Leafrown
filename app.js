@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.07";
+const APP_VERSION = "17.08";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7213,7 +7213,8 @@ let settingsSaveSeq = 0;
 function settingsView() {
   const pref = themePref();
   const wrap = el("div");
-  wrap.append(el("div", { class: "page-head" }, el("h1", { text: "Settings" })));
+  const staffPage = settingsCategory === "staff";
+  wrap.append(el("div", { class: "page-head" }, el("h1", { text: staffPage ? "Staff" : "Settings" })));
   /* Cards go into one bucket each. The text sidebar shows one bucket at a time. */
   const sections = {
     appearance: [],
@@ -7762,7 +7763,7 @@ function settingsView() {
       settingsCategory = "";
       render();
     },
-  }, icon("arrowLeft"), " Back");
+  }, icon("arrowLeft"), staffPage ? " Settings" : " Back");
   const content = el("div", { class: "settings-content" }, ...(sections[active] || []));
   wrap.append(el("div", { class: "settings-detail" }, back, content));
   return wrap;
@@ -7785,7 +7786,7 @@ function terminalView(user) {
       "div",
       { class: "page-head" },
       el("h1", { text: "Terminal" }),
-      el("a", { class: "link-btn terminal-back", href: "#/settings" }, icon("arrowLeft"), "Settings")
+      el("a", { class: "link-btn terminal-back", href: "#/settings", onclick: (event) => { event.preventDefault(); settingsCategory = "staff"; go("#/settings"); } }, icon("arrowLeft"), " Staff")
     )
   );
 
@@ -9284,7 +9285,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1707").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1708").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
