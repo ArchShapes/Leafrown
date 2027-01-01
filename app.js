@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.81";
+const APP_VERSION = "16.82";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -4795,8 +4795,8 @@ function postFeed(user, posts, query, source = "") {
    the last post, so it never asks for the same page twice. */
 const FEED_PAGE = 15;
 /* Start loading the next page this far before it reaches the screen.
-   Then the loading circle stays hidden unless the person scrolls very fast. */
-const FEED_PREFETCH_PX = 1600;
+   Then the next posts are ready before the person reaches the end. */
+const FEED_PREFETCH_PX = 1000;
 let feedState = null;
 
 /* Shuffle a list, so the next loop of the feed has a new pattern. */
@@ -4868,26 +4868,54 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
   };
   feedState = st;
 
-  const paintFirst = () => {
-    const first = posts.slice(0, FEED_PAGE);
-    st.shown = [...first];
-    st.cursor = first.length ? first[first.length - 1].createdAt : null;
-    st.more = posts.length > FEED_PAGE;
-    feed.replaceChildren(...first.map((post) => postCard(post, user, false, source)));
-    /* The feed never ends, so the loading circle is always at the end. */
-    feed.append(feedSentinel());
+  /* The feed's own scroll area on desktop is .main. On mobile the page
+     itself scrolls. Use the right one so the prefetch margin works. */
+  let scrollRoot = null;
+  const getScrollRoot = () => {
+    if (scrollRoot) return scrollRoot;
+    const main = feed.closest(".main");
+    if (main) {
+      const oy = getComputedStyle(main).overflowY;
+      if (oy === "auto" || oy === "scroll") { scrollRoot = main; return scrollRoot; }
+    }
+    return null;
+  };
+  const getScrollPos = () => {
+    const root = getScrollRoot();
+    return root ? root.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+  };
+  const setScrollPos = (pos) => {
+    const root = getScrollRoot();
+    if (root) root.scrollTop = pos;
+    else window.scrollTo(0, pos);
+  };
+
+  /* Add cards through one path for the first page and every later page. */
+  const appendPosts = (list) => {
+    if (!list.length) return;
+    const sentinel = feed.querySelector(".feed-sentinel");
+    const before = getScrollPos();
+    for (const post of list) {
+      st.shown.push(post);
+      const card = postCard(post, user, false, source);
+      if (sentinel) feed.insertBefore(card, sentinel);
+      else feed.append(card);
+    }
+    /* Adding posts below must not move the reader's scroll position. */
+    if (getScrollPos() !== before) setScrollPos(before);
   };
 
   /* True when the loading circle is on the screen or close to it. */
   const nearScreen = (node, pad = FEED_PREFETCH_PX) => {
     if (!node || !document.contains(node)) return false;
     const rect = node.getBoundingClientRect();
-    const height = window.innerHeight || document.documentElement.clientHeight || 0;
-    return rect.top <= height + pad;
+    const root = getScrollRoot();
+    const bottom = root ? root.getBoundingClientRect().bottom : (window.innerHeight || document.documentElement.clientHeight || 0);
+    return rect.top <= bottom + pad;
   };
 
   const loadMore = async () => {
-    if (st.busy || !st.more) return;
+    if (st.busy) return;
     st.busy = true;
     const loadingNode = feed.querySelector(".feed-sentinel");
     if (loadingNode) loadingNode.classList.add("busy");
@@ -4895,7 +4923,6 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
       const qs = "before=" + encodeURIComponent(st.cursor || "") + (st.globalOnly ? "&global=1" : "");
       const page = await api("/posts/page?" + qs);
       if (feedState !== st) return;
-      const cursorBefore = st.cursor;
       const fresh = (page.posts || []).filter((post) => !feedHas(st.shown, post.id));
       if (page.comments) {
         for (const [postId, list] of Object.entries(page.comments)) {
@@ -4906,34 +4933,26 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
       if (page.dislikes) for (const [id, list] of Object.entries(page.dislikes)) data.dislikes[id] = list;
       if (page.commentLikes) { data.commentLikes = data.commentLikes || {}; for (const [id, list] of Object.entries(page.commentLikes)) data.commentLikes[id] = list; }
       if (page.commentDislikes) { data.commentDislikes = data.commentDislikes || {}; for (const [id, list] of Object.entries(page.commentDislikes)) data.commentDislikes[id] = list; }
-      const sentinel = feed.querySelector(".feed-sentinel");
       data.posts = data.posts || [];
       for (const post of fresh) {
-        st.shown.push(post);
         if (!feedHas(data.posts, post.id)) data.posts.push(post);
-        feed.insertBefore(postCard(post, user, false, source), sentinel);
       }
+      appendPosts(fresh);
       if (page.nextCursor !== null && page.nextCursor !== undefined) st.cursor = page.nextCursor;
       /* The feed never ends. When the server has no more posts, show the
          posts again in a new order. */
       st.more = true;
       if (fresh.length === 0) {
         const again = shuffleList(uniqueList(st.shown)).slice(0, FEED_PAGE);
-        for (const post of again) {
-          st.shown.push(post);
-          feed.insertBefore(postCard(post, user, false, source), sentinel);
-        }
+        appendPosts(again);
       }
-      if (sentinel && !document.contains(sentinel)) feed.append(feedSentinel());
     } catch (err) {
       if (feedState === st) toast(err.message);
     } finally {
       st.busy = false;
       const now = feed.querySelector(".feed-sentinel");
       if (now) now.classList.remove("busy");
-      /* The new posts may still not fill the screen. Then the loading circle
-         never leaves the view, and the observer does not fire again. So ask
-         for the next page right away. */
+      /* If the end is still close after new posts, ask for the next page now. */
       if (now && nearScreen(now)) {
         setTimeout(() => {
           if (feedState === st) loadMore();
@@ -4942,16 +4961,42 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
     }
   };
 
-  paintFirst();
+  /* The first page starts from the data we already have. */
+  const first = posts.slice(0, FEED_PAGE);
+  st.cursor = first.length ? first[first.length - 1].createdAt : null;
+  feed.append(feedSentinel());
+  appendPosts(first);
 
-  const io = ("IntersectionObserver" in window)
-    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: FEED_PREFETCH_PX + "px 0px" })
-    : null;
-  const sentinel = feed.querySelector(".feed-sentinel");
-  const stop = () => { if (io) io.disconnect(); document.removeEventListener("scroll", onGone); };
+  let io = null;
+  let scrollTarget = null;
+  const onScroll = () => {
+    if (feedState !== st || !document.contains(feed)) { stop(); return; }
+    const node = feed.querySelector(".feed-sentinel");
+    if (node && nearScreen(node)) loadMore();
+  };
+  const stop = () => {
+    if (io) { io.disconnect(); io = null; }
+    if (scrollTarget) scrollTarget.removeEventListener("scroll", onScroll);
+    scrollTarget = null;
+    document.removeEventListener("scroll", onGone);
+  };
   const onGone = () => { if (!document.contains(feed)) stop(); };
-  if (io && sentinel) io.observe(sentinel);
-  document.addEventListener("scroll", onGone, { passive: true });
+
+  /* Attach after the view is in the document, so .main can be found. */
+  setTimeout(() => {
+    if (feedState !== st || !document.contains(feed)) return;
+    const root = getScrollRoot();
+    const sentinel = feed.querySelector(".feed-sentinel");
+    if (io) io.disconnect();
+    io = ("IntersectionObserver" in window && sentinel)
+      ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { root: root || null, rootMargin: FEED_PREFETCH_PX + "px 0px" })
+      : null;
+    if (io && sentinel) io.observe(sentinel);
+    scrollTarget = root || window;
+    scrollTarget.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("scroll", onGone, { passive: true });
+    onScroll();
+  }, 0);
 
   return feed;
 }
