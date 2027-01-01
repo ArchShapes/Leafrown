@@ -8335,9 +8335,10 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.terminal-step.running { font-weight: 400; }
 .terminal-step.running .terminal-step-icon { color: var(--accent); }
 .terminal-step.running .terminal-step-text { color: var(--text); opacity: 1; visibility: visible; }
-.terminal-step.ok .terminal-step-icon { color: #8fd19e; }
+.terminal-step.ok .terminal-step-icon { color: var(--accent); }
 .terminal-step.fail .terminal-step-icon,
 .terminal-step.fail .terminal-step-text { color: #ffab91; }
 body.terminal-pip {
