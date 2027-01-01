@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.86";
+const APP_VERSION = "16.87";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6635,7 +6635,6 @@ function createView(user, forDiscussion = null, options = {}) {
       draft.videoName = file.name;
       draft.videoSize = file.size;
       draft.keepVideo = false;
-      draft.videoCompressing = false;
       render();
       const preview = draft.videoPreviewUrl;
       const thumb = await videoThumbFromSrc(preview);
@@ -6737,10 +6736,8 @@ function createView(user, forDiscussion = null, options = {}) {
       el("p", { class: "notice", text: "This GIF file will be saved in the GIF database when you post." })
     );
   }
-  let videoStatusNode = null;
   if (draft.video || draft.videoPreviewUrl) {
     const previewSrc = draft.videoPreviewUrl || draft.video;
-    videoStatusNode = el("p", { class: "notice video-compress-status", hidden: true, text: "" });
     card.append(
       el(
         "div",
@@ -6754,11 +6751,10 @@ function createView(user, forDiscussion = null, options = {}) {
           text: "\u00d7",
           onclick: () => {
             if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
-            draft.video = null; draft.videoFile = null; draft.videoPreviewUrl = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; draft.videoCompressing = false; render();
+            draft.video = null; draft.videoFile = null; draft.videoPreviewUrl = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; render();
           },
         })
       ),
-      videoStatusNode,
       el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be compressed in your browser before it is posted." })
     );
   } else if (draft.keepVideo) {
@@ -6883,41 +6879,46 @@ function createView(user, forDiscussion = null, options = {}) {
       return;
     }
 
+    /* One state for the whole post: the button shows "Posting..." while the
+       video is compressed, converted, and uploaded. */
+    const setPosting = () => {
+      if (isEditing) { spin(submit, true); return; }
+      submit.textContent = "Posting...";
+      submit.disabled = true;
+    };
+    const clearPosting = () => {
+      if (isEditing) { spin(submit, false); return; }
+      submit.textContent = "Post";
+      syncButton();
+    };
+    setPosting();
+
     /* Compress the picked video in the browser BEFORE the upload starts.
        If compression fails or makes a file we cannot load, use the original. */
     let videoDataUrl = draft.video || null;
     if (draft.videoFile) {
-      draft.videoCompressing = true;
-      if (videoStatusNode) { videoStatusNode.textContent = "Compressing video\u2026"; videoStatusNode.hidden = false; }
-      showPublishToast("Compressing video\u2026", 0);
       let compressed = draft.videoFile;
       try { compressed = await compressVideo(draft.videoFile); } catch (err) { compressed = draft.videoFile; }
       const outMime = videoMimeFor(compressed) || videoMimeFor(draft.videoFile) || "video/mp4";
       if (!compressed || compressed.size > VIDEO_MAX_BYTES) {
-        draft.videoCompressing = false;
-        if (videoStatusNode) videoStatusNode.hidden = true;
-        clearPublishToast();
+        clearPosting();
         toast("That video is " + formatBytes((compressed && compressed.size) || 0) + " after compression. The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim it and try again.");
         return;
       }
       try {
         videoDataUrl = await videoFileToDataUrl(compressed, outMime);
       } catch (err) {
-        draft.videoCompressing = false;
-        if (videoStatusNode) videoStatusNode.hidden = true;
-        clearPublishToast();
+        clearPosting();
         toast(err.message || "Could not read that video. Try again.");
         return;
       }
       draft.video = videoDataUrl;
       draft.videoSize = compressed.size;
-      draft.videoCompressing = false;
-      if (videoStatusNode) { videoStatusNode.hidden = true; videoStatusNode.textContent = ""; }
-      clearPublishToast();
     }
 
     /* Never post an empty post if the video step failed. */
     if (!images.length && !caption && !draft.gif && !videoDataUrl && !draft.keepVideo) {
+      clearPosting();
       toast("Add a photo, a GIF, a video, or some text.");
       return;
     }
