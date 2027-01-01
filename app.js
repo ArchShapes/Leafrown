@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.97";
+const APP_VERSION = "16.98";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -813,9 +813,9 @@ function videoPlayer(src, meta) {
   });
   // Until the video reports its size, the browser uses a 2:1 default box.
   // Pin the shape to a known ratio or 16:9, then switch to the true ratio.
-  /* Fixed 9:16 frame for every video post. */
-  wrap.style.setProperty("--vp-ratio", "9 / 16");
-  wrap.style.setProperty("--vp-ar", "0.5625");
+  /* Fixed 16:9 frame for every video post; the clip fits inside it. */
+  wrap.style.setProperty("--vp-ratio", "16 / 9");
+  wrap.style.setProperty("--vp-ar", "1.7777778");
   const applyRatio = () => {};
   video.addEventListener("loadedmetadata", () => {
     video.playbackRate = VP_PREFS.rate;
@@ -3731,8 +3731,8 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   if (post.videoUrl) {
     const videoWrap = el("div", { class: "post-img-wrap post-video-wrap" }, videoPlayer(post.videoUrl, post));
-    videoWrap.style.setProperty("--vp-ratio", "9 / 16");
-    videoWrap.style.setProperty("--vp-ar", "0.5625");
+    videoWrap.style.setProperty("--vp-ratio", "16 / 9");
+    videoWrap.style.setProperty("--vp-ar", "1.7777778");
     if (post.videoDuration && post.videoDuration > 0) videoWrap.style.setProperty("--vp-duration", String(post.videoDuration));
     card.append(videoWrap);
   }
