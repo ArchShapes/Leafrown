@@ -28,7 +28,7 @@ async function neonVideoInfo(env, postId) {
     if (!row) return null;
     const m = /^data:(video\/[a-z0-9.+-]+);/i.exec(String(row.header || "").slice(0, 80));
     return {
-      mime: m && /^video\/(mp4|webm|quicktime)$/i.test(m[1]) ? m[1].toLowerCase() : "",
+      mime: m && /^video\/(mp4|x-m4v|m4v|webm|quicktime|mov)$/i.test(m[1]) ? m[1].toLowerCase() : "",
       hasThumb: /^data:image\/(jpeg|png);base64,/.test(String(row.thumb || "")),
     };
   } catch (err) {
@@ -220,14 +220,14 @@ export async function onRequest(context) {
       try {
         const vrow = await db.prepare("SELECT video, thumb FROM post_videos WHERE post_id = ?").bind(postId).first();
         const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
-        if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+        if (m && /^video\/(mp4|x-m4v|m4v|webm|quicktime|mov)$/i.test(m[1])) videoMime = m[1].toLowerCase();
         if (vrow) hasThumb = /^data:image\/(jpeg|png);base64,/.test(String(vrow.thumb || ""));
       } catch (err) {
         // Before the thumb column exists, fall back to the older query.
         try {
           const vrow = await db.prepare("SELECT video FROM post_videos WHERE post_id = ?").bind(postId).first();
           const m = vrow && /^data:(video\/[a-z0-9.+-]+);/i.exec(String(vrow.video || "").slice(0, 80));
-          if (m && /^video\/(mp4|webm|quicktime)$/i.test(m[1])) videoMime = m[1].toLowerCase();
+          if (m && /^video\/(mp4|x-m4v|m4v|webm|quicktime|mov)$/i.test(m[1])) videoMime = m[1].toLowerCase();
         } catch (err2) {
           videoMime = videoMime || "";
         }

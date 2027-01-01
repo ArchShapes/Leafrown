@@ -8230,3 +8230,10 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   border-radius: 0;
   box-shadow: none;
 }
+
+/* v16.83: clear compressing state while a selected video shrinks in the browser. */
+.video-compress-status {
+  margin: 10px 0 4px;
+  color: var(--text);
+  font-weight: 600;
+}

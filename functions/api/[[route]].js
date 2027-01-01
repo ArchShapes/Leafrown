@@ -2593,8 +2593,11 @@ function dataUrlResponseVideo(image, request) {
   const comma = row.image.indexOf(",");
   if (comma < 0) return new Response("Not found", { status: 404 });
   const type = /^data:([^;,]+)/.exec(row.image.slice(0, comma));
-  const mime = type ? type[1].toLowerCase() : "";
-  if (!/^video\/(mp4|webm|quicktime)$/.test(mime)) return new Response("Not found", { status: 404 });
+  const rawMime = type ? type[1].toLowerCase() : "";
+  const mime = rawMime === "video/webm" ? "video/webm"
+    : rawMime === "video/quicktime" || rawMime === "video/mov" ? "video/quicktime"
+    : /^video\/(mp4|x-m4v|m4v)$/.test(rawMime) ? "video/mp4" : "";
+  if (!mime) return new Response("Not found", { status: 404 });
   let base64 = row.image.slice(comma + 1).replace(/[\s]+/g, "");
   if (base64.length % 4) base64 += "=".repeat(4 - (base64.length % 4));
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -2733,7 +2736,7 @@ async function ensureVideosDb(env) {
 
 /* New videos go to Neon Postgres. Older ones stay in the D1 video databases.
    Clips are split into 4 MB text pieces so one HTTP query stays small. */
-const NEON_VIDEO_CHUNK_CHARS = 4000000;
+const NEON_VIDEO_CHUNK_CHARS = 1000000;
 let neonVideosReady = false;
 
 async function ensureNeonVideos(env) {
@@ -2804,7 +2807,7 @@ async function neonVideosDelete(env, postId) {
   }
 }
 
-const VIDEO_DATA_URL_RE = /^data:video\/(mp4|webm|quicktime);base64,/;
+const VIDEO_DATA_URL_RE = /^data:video\/(mp4|x-m4v|m4v|webm|quicktime|mov);base64,/i;
 // 20 MB of bytes becomes about 28 MB of text after base64 encoding.
 const VIDEO_MAX_CHARS = 28000000;
 
@@ -2852,7 +2855,13 @@ async function videosGetThumb(env, postId) {
 }
 
 async function videosPutPost(env, postId, video, thumb) {
-  if (env.NEON_DATABASE_URL) return await neonVideosPut(env, postId, video, thumb);
+  if (env.NEON_DATABASE_URL) {
+    try { return await neonVideosPut(env, postId, video, thumb); }
+    catch (err) {
+      // If Neon fails, keep the upload working with the D1 video databases.
+      if (!videoDbs(env).length) throw err;
+    }
+  }
   const list = videoDbs(env);
   if (!list.length) return false;
   await ensureVideosDb(env);

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.82";
+const APP_VERSION = "16.83";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -274,8 +274,10 @@ function icon(name) {
 /* Playback preferences shared by every player on the page. */
 const VP_PREFS = { volume: 1, muted: false, rate: 1 };
 const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
-// A video can be up to 20 MB. The server splits larger clips into chunks across the video databases.
+// The uploaded clip must be 20 MB or less. A larger source file can still
+// be picked, because the browser compresses it before upload.
 const VIDEO_MAX_BYTES = 20 * 1024 * 1024;
+const VIDEO_SELECT_MAX_BYTES = 150 * 1024 * 1024;
 
 const VP_ICONS = {
   play: { d: "M8 5v14l11-7z", fill: true },
@@ -315,18 +317,60 @@ function formatBytes(bytes) {
   return (bytes / 1048576).toFixed(1) + " MB";
 }
 
-// Phones often report an empty or wrong MIME type for .mov and .m4v, so fall back to the file name.
+// Phones often report an empty or wrong MIME type for .mov and .m4v, so normalize it.
+function normalizeVideoMime(raw) {
+  const m = String(raw || "").toLowerCase().split(";")[0].trim();
+  if (m === "video/mp4" || m === "video/x-m4v" || m === "video/m4v") return "video/mp4";
+  if (m === "video/webm") return "video/webm";
+  if (m === "video/quicktime" || m === "video/mov") return "video/quicktime";
+  return "";
+}
+
 function videoMimeFor(file) {
-  const name = String(file.name || "").toLowerCase();
-  if (file.type === "video/mp4" || file.type === "video/x-m4v" || /\.(mp4|m4v)$/.test(name)) return "video/mp4";
-  if (file.type === "video/webm" || name.endsWith(".webm")) return "video/webm";
-  if (file.type === "video/quicktime" || name.endsWith(".mov")) return "video/quicktime";
+  const type = normalizeVideoMime(file && file.type);
+  if (type) return type;
+  const name = String((file && file.name) || "").toLowerCase();
+  if (/\.(mp4|m4v)$/.test(name)) return "video/mp4";
+  if (name.endsWith(".webm")) return "video/webm";
+  if (name.endsWith(".mov")) return "video/quicktime";
   return null;
+}
+
+function videoFileToDataUrl(file, mime) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^;,]*/, "data:" + mime));
+    reader.onerror = () => reject(new Error("Could not read that video. Try again."));
+    reader.readAsDataURL(file);
+  });
+}
+
+/* Check that a video blob can actually load before we use it. */
+function videoCanPlay(src, timeout = 8000) {
+  return new Promise((resolve) => {
+    const probe = document.createElement("video");
+    probe.preload = "metadata";
+    probe.muted = true;
+    probe.playsInline = true;
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      probe.removeAttribute("src");
+      probe.load?.();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeout);
+    probe.addEventListener("loadedmetadata", () => finish(true), { once: true });
+    probe.addEventListener("error", () => finish(false), { once: true });
+    probe.src = src;
+  });
 }
 
 /* Shrink a video in the browser before it is uploaded, so the server never
    sees the full-size file. Returns the original file if compression is not
-   supported or does not help. */
+   supported, does not help, or produces an unplayable file. */
 async function compressVideo(file) {
   if (typeof MediaRecorder === "undefined") return file;
   let url = null;
@@ -399,7 +443,12 @@ async function compressVideo(file) {
     await stopped;
     const blob = new Blob(chunks, { type: recorder.mimeType || mime });
     if (!blob.size || blob.size >= file.size) return file;
-    return new File([blob], file.name, { type: blob.type || file.type });
+    const checkUrl = URL.createObjectURL(blob);
+    const playable = await videoCanPlay(checkUrl);
+    URL.revokeObjectURL(checkUrl);
+    if (!playable) return file;
+    const outMime = videoMimeFor({ name: file.name, type: blob.type }) || videoMimeFor(file) || "video/mp4";
+    return new File([blob], file.name, { type: outMime });
   } catch (e) {
     return file;
   } finally {
@@ -6539,26 +6588,25 @@ function createView(user, forDiscussion = null, options = {}) {
         toast("That file is not a video we can play. Try MP4, WebM, or MOV.");
         return;
       }
-      toast("Compressing video\u2026");
-      const compressed = await compressVideo(file);
-      if (compressed.size > VIDEO_MAX_BYTES) {
-        toast("That video is " + formatBytes(compressed.size) + " after compression. The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim it and try again.");
+      if (file.size > VIDEO_SELECT_MAX_BYTES) {
+        toast("That video is too large. Use a clip under " + formatBytes(VIDEO_SELECT_MAX_BYTES) + ".");
         return;
       }
-      const reader = new FileReader();
-      reader.onload = async () => {
-        // Write the detected type into the data URL so the server stores and serves the right format.
-        const outMime = (compressed && compressed.type) ? compressed.type.split(";")[0] : mime;
-        draft.video = String(reader.result).replace(/^data:[^;,]*/, "data:" + outMime);
-        draft.videoName = file.name;
-        draft.videoSize = compressed.size;
-        draft.videoThumb = null;
-        render();
-        const thumb = await videoThumbFromSrc(draft.video);
-        if (draft.video) draft.videoThumb = thumb;
-      };
-      reader.onerror = () => toast("Could not read that video. Try again.");
-      reader.readAsDataURL(compressed);
+      /* Show the picked file at once with a local preview. It is compressed
+         on the client when the person posts, before any upload starts. */
+      if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
+      draft.videoFile = file;
+      draft.videoPreviewUrl = URL.createObjectURL(file);
+      draft.video = null;
+      draft.videoThumb = null;
+      draft.videoName = file.name;
+      draft.videoSize = file.size;
+      draft.keepVideo = false;
+      draft.videoCompressing = false;
+      render();
+      const preview = draft.videoPreviewUrl;
+      const thumb = await videoThumbFromSrc(preview);
+      if (draft.videoPreviewUrl === preview) draft.videoThumb = thumb;
     },
   });
 
@@ -6656,22 +6704,29 @@ function createView(user, forDiscussion = null, options = {}) {
       el("p", { class: "notice", text: "This GIF file will be saved in the GIF database when you post." })
     );
   }
-  if (draft.video) {
+  let videoStatusNode = null;
+  if (draft.video || draft.videoPreviewUrl) {
+    const previewSrc = draft.videoPreviewUrl || draft.video;
+    videoStatusNode = el("p", { class: "notice video-compress-status", hidden: true, text: "" });
     card.append(
       el(
         "div",
         { class: "preview-wrap video-preview" },
-        videoPlayer(draft.video),
+        videoPlayer(previewSrc),
         el("button", {
           class: "preview-x",
           type: "button",
           "aria-label": "Remove video",
           title: "Remove video",
           text: "\u00d7",
-          onclick: () => { draft.video = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; render(); },
+          onclick: () => {
+            if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
+            draft.video = null; draft.videoFile = null; draft.videoPreviewUrl = null; draft.videoThumb = null; draft.keepVideo = false; draft.videoName = null; draft.videoSize = null; draft.videoCompressing = false; render();
+          },
         })
       ),
-      el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be saved when you post." })
+      videoStatusNode,
+      el("p", { class: "notice", text: (draft.videoName ? draft.videoName + " (" + formatBytes(draft.videoSize || 0) + "). " : "") + "This video will be compressed in your browser before it is posted." })
     );
   } else if (draft.keepVideo) {
     card.append(
@@ -6747,7 +6802,7 @@ function createView(user, forDiscussion = null, options = {}) {
   const isEditing = !!editingPostId;
   const submit = el("button", { class: "btn primary", type: "submit", text: isEditing ? "Edit" : "Post" });
   const syncButton = () => {
-    submit.disabled = !(draft.images?.length || draft.image || draft.gif || draft.video || draft.keepVideo) && !draft.caption.trim();
+    submit.disabled = !(draft.images?.length || draft.image || draft.gif || draft.video || draft.videoFile || draft.keepVideo) && !draft.caption.trim();
   };
 
   syncButton();
@@ -6773,7 +6828,7 @@ function createView(user, forDiscussion = null, options = {}) {
     event.preventDefault();
     const caption = draft.caption.trim();
     const images = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
-    if (!images.length && !caption && !draft.gif && !draft.video && !draft.keepVideo) {
+    if (!images.length && !caption && !draft.gif && !draft.video && !draft.videoFile && !draft.keepVideo) {
       toast("Add a photo, a GIF, a video, or some text.");
       return;
     }
@@ -6794,6 +6849,46 @@ function createView(user, forDiscussion = null, options = {}) {
       toast("That GIF is too large. Pick a smaller one.");
       return;
     }
+
+    /* Compress the picked video in the browser BEFORE the upload starts.
+       If compression fails or makes a file we cannot load, use the original. */
+    let videoDataUrl = draft.video || null;
+    if (draft.videoFile) {
+      draft.videoCompressing = true;
+      if (videoStatusNode) { videoStatusNode.textContent = "Compressing video\u2026"; videoStatusNode.hidden = false; }
+      showPublishToast("Compressing video\u2026", 0);
+      let compressed = draft.videoFile;
+      try { compressed = await compressVideo(draft.videoFile); } catch (err) { compressed = draft.videoFile; }
+      const outMime = videoMimeFor(compressed) || videoMimeFor(draft.videoFile) || "video/mp4";
+      if (!compressed || compressed.size > VIDEO_MAX_BYTES) {
+        draft.videoCompressing = false;
+        if (videoStatusNode) videoStatusNode.hidden = true;
+        clearPublishToast();
+        toast("That video is " + formatBytes((compressed && compressed.size) || 0) + " after compression. The limit is " + formatBytes(VIDEO_MAX_BYTES) + ". Trim it and try again.");
+        return;
+      }
+      try {
+        videoDataUrl = await videoFileToDataUrl(compressed, outMime);
+      } catch (err) {
+        draft.videoCompressing = false;
+        if (videoStatusNode) videoStatusNode.hidden = true;
+        clearPublishToast();
+        toast(err.message || "Could not read that video. Try again.");
+        return;
+      }
+      draft.video = videoDataUrl;
+      draft.videoSize = compressed.size;
+      draft.videoCompressing = false;
+      if (videoStatusNode) { videoStatusNode.hidden = true; videoStatusNode.textContent = ""; }
+      clearPublishToast();
+    }
+
+    /* Never post an empty post if the video step failed. */
+    if (!images.length && !caption && !draft.gif && !videoDataUrl && !draft.keepVideo) {
+      toast("Add a photo, a GIF, a video, or some text.");
+      return;
+    }
+
     const body = {
       caption,
       discussionId: draftDiscussionId && draftDiscussionId !== "global" ? draftDiscussionId : null,
@@ -6801,8 +6896,8 @@ function createView(user, forDiscussion = null, options = {}) {
       images: gifDataUrl ? [] : images,
       gifDataUrl,
       gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
-      videoDataUrl: draft.video || null,
-      videoThumb: draft.video ? (draft.videoThumb || null) : null,
+      videoDataUrl: videoDataUrl || null,
+      videoThumb: videoDataUrl ? (draft.videoThumb || null) : null,
       removeVideo: draft.keepVideo === false && editingPostId ? true : false,
       tags: draft.tags || "",
       allowComments: draft.allowComments,
@@ -6821,6 +6916,7 @@ function createView(user, forDiscussion = null, options = {}) {
           editLoadError = "";
           createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
+          if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
           draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
@@ -6831,6 +6927,7 @@ function createView(user, forDiscussion = null, options = {}) {
       });
       return;
     }
+    if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
     draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     createView._choice = null;
     keepAlivePublish(body);
