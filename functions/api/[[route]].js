@@ -1004,6 +1004,7 @@ async function postsPage(env, user, before, globalOnly) {
             COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
             gif_url AS gifUrl,
             video,
+            video_width AS videoWidth, video_height AS videoHeight, video_duration AS videoDuration,
             COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
             created_at AS createdAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
        FROM posts ${clause}${before && !globalOnly ? " WHERE created_at < ?" : ""}${before && globalOnly ? " AND created_at < ?" : ""}
@@ -1066,6 +1067,9 @@ async function postsPage(env, user, before, globalOnly) {
     gifUrl: r.gifUrl || null,
     isGif: !!r.gifUrl,
     videoUrl: r.video ? "/api/posts/" + encodeURIComponent(r.id) + "/video" : null,
+    videoWidth: r.videoWidth || null,
+    videoHeight: r.videoHeight || null,
+    videoDuration: r.videoDuration || null,
     asBrand: !!r.asBrand,
     discussionId: r.discussionId || null,
   });
@@ -1292,6 +1296,15 @@ async function ensureSchema(env) {
   }
   if (!postColumns.includes("video")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN video TEXT").run();
+  }
+  if (!postColumns.includes("video_width")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN video_width INTEGER").run();
+  }
+  if (!postColumns.includes("video_height")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN video_height INTEGER").run();
+  }
+  if (!postColumns.includes("video_duration")) {
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN video_duration INTEGER").run();
   }
   if (!postColumns.includes("discussion_id")) {
     await env.DB.prepare("ALTER TABLE posts ADD COLUMN discussion_id TEXT").run();
@@ -1575,6 +1588,7 @@ async function buildState(env, user) {
               COALESCE(friends_only, 0) AS friendsOnly, COALESCE(friends_comment, 0) AS friendsComment,
               gif_url AS gifUrl,
               video,
+              video_width AS videoWidth, video_height AS videoHeight, video_duration AS videoDuration,
               COALESCE(as_brand, 0) AS asBrand, discussion_id AS discussionId,
               created_at AS createdAt, edited_at AS editedAt, (image IS NOT NULL) AS hasImage, images AS imagesJson
          FROM posts ORDER BY created_at DESC LIMIT 200`
@@ -1687,6 +1701,9 @@ async function buildState(env, user) {
       gifUrl: p.gifUrl || null,
       isGif: !!p.gifUrl,
       videoUrl: p.video ? "/api/posts/" + encodeURIComponent(p.id) + "/video" : null,
+      videoWidth: p.videoWidth || null,
+      videoHeight: p.videoHeight || null,
+      videoDuration: p.videoDuration || null,
       asBrand: !!p.asBrand,
       discussionId: p.discussionId || null,
     })),
@@ -2209,6 +2226,9 @@ async function createPost(request, env, user) {
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > VIDEO_MAX_CHARS) return fail("That video is over 20 MB. Trim or compress it and try again.", 413);
   const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
+  const videoWidth = videoDataUrl && Number.isFinite(Number(body.videoWidth)) && Number(body.videoWidth) > 0 ? Math.round(Number(body.videoWidth)) : null;
+  const videoHeight = videoDataUrl && Number.isFinite(Number(body.videoHeight)) && Number(body.videoHeight) > 0 ? Math.round(Number(body.videoHeight)) : null;
+  const videoDuration = videoDataUrl && Number.isFinite(Number(body.videoDuration)) && Number(body.videoDuration) > 0 ? Math.round(Number(body.videoDuration)) : null;
   if (gifDataUrl === "svg") return await svgReject(env, user);
   if (gifDataUrl && gifDataUrl.length > 11000000) return fail("That GIF is too large. Pick a smaller one.", 413);
   if (gifDataUrl) {
@@ -2313,13 +2333,14 @@ async function createPost(request, env, user) {
   }
   const postAuthorId = asBrand ? brandAuthor.id : user.id;
   await env.DB.prepare(
-    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, friends_only, friends_comment, image, images, gif_url, video, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO posts (id, user_id, caption, tags, allow_comments, allow_gifs, followers_only, friends_only, friends_comment, image, images, gif_url, video, video_width, video_height, video_duration, created_at, as_brand, discussion_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(id, postAuthorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
       videoDataUrl ? "video" : null,
+      videoWidth, videoHeight, videoDuration,
       Date.now(), asBrand ? 1 : 0, discussionId)
     .run();
 
@@ -2340,7 +2361,7 @@ async function createPost(request, env, user) {
 
 async function updatePost(request, env, user, id) {
   const post = await env.DB.prepare(
-    "SELECT id, user_id AS userId, caption, tags, discussion_id AS discussionId, as_brand AS asBrand, video FROM posts WHERE id = ?"
+    "SELECT id, user_id AS userId, caption, tags, discussion_id AS discussionId, as_brand AS asBrand, video, video_width AS videoWidth, video_height AS videoHeight, video_duration AS videoDuration FROM posts WHERE id = ?"
   ).bind(id).first();
   if (!post) return fail("This post is not here anymore.", 404);
   const brandEdit = !!post.asBrand && String(user.username || "").toLowerCase() === "archshapes";
@@ -2358,6 +2379,9 @@ async function updatePost(request, env, user, id) {
     ? body.videoDataUrl : null;
   if (videoDataUrl && videoDataUrl.length > VIDEO_MAX_CHARS) return fail("That video is over 20 MB. Trim or compress it and try again.", 413);
   const videoThumb = videoDataUrl ? cleanVideoThumb(body.videoThumb) : null;
+  const videoWidth = videoDataUrl && Number.isFinite(Number(body.videoWidth)) && Number(body.videoWidth) > 0 ? Math.round(Number(body.videoWidth)) : null;
+  const videoHeight = videoDataUrl && Number.isFinite(Number(body.videoHeight)) && Number(body.videoHeight) > 0 ? Math.round(Number(body.videoHeight)) : null;
+  const videoDuration = videoDataUrl && Number.isFinite(Number(body.videoDuration)) && Number(body.videoDuration) > 0 ? Math.round(Number(body.videoDuration)) : null;
   const removeVideo = body.removeVideo === true;
   if (gifDataUrl) {
     const gifProblem = imageDataProblem(gifDataUrl);
@@ -2452,13 +2476,16 @@ async function updatePost(request, env, user, id) {
   const discussionId = post.discussionId || null;
 
   await env.DB.prepare(
-    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, video = ?, as_brand = ?, discussion_id = ?, edited_at = ? WHERE id = ?"
+    "UPDATE posts SET user_id = ?, caption = ?, tags = ?, allow_comments = ?, allow_gifs = ?, followers_only = ?, friends_only = ?, friends_comment = ?, image = ?, images = ?, gif_url = ?, video = ?, video_width = ?, video_height = ?, video_duration = ?, as_brand = ?, discussion_id = ?, edited_at = ? WHERE id = ?"
   )
     .bind(authorId, caption, tags.join(","), allowComments ? 1 : 0, allowGifs ? 1 : 0, followersOnly ? 1 : 0, friendsOnly ? 1 : 0, friendsComment ? 1 : 0,
       gifUrl || gifDataUrl ? "gif" : (useMedia && image ? "media" : image),
       gifUrl || gifDataUrl ? null : (useMedia ? (images.length > 1 ? "media:" + images.length : "media") : (images.length > 1 ? JSON.stringify(images) : null)),
       gifUrl || (gifDataUrl ? "upload" : null),
       (removeVideo ? null : (videoDataUrl ? "video" : (post.video || null))),
+      (removeVideo ? null : (videoDataUrl ? videoWidth : (post.video ? (post.videoWidth || null) : null))),
+      (removeVideo ? null : (videoDataUrl ? videoHeight : (post.video ? (post.videoHeight || null) : null))),
+      (removeVideo ? null : (videoDataUrl ? videoDuration : (post.video ? (post.videoDuration || null) : null))),
       asBrandFinal ? 1 : 0, discussionId, Date.now(), id)
     .run();
 

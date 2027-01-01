@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.92";
+const APP_VERSION = "16.93";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -31,7 +31,7 @@ let editingProfile = false;
 let profileDraft = null;
 let editingDiscussion = null;
 let settingsCategory = ""; // the chosen tab in Settings; empty shows the category list
-let draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+let draft = { image: null, images: [], gif: null, video: null, videoThumb: null, videoWidth: null, videoHeight: null, videoDuration: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
 let editingPostId = null; // the post open in the create form for editing, if any
 let editLoadKey = ""; // "id|done" while #/create?edit=<id> loads its post
 let editLoadError = ""; // why that edit link could not open
@@ -546,6 +546,47 @@ function videoThumbFromSrc(src) {
   });
 }
 
+/* Read a video's width, height and duration from its URL. Used to store the
+   real shape so the feed can paint the right box before metadata loads. */
+function videoMetaFromSrc(src) {
+  return new Promise((resolve) => {
+    const probe = document.createElement("video");
+    probe.preload = "metadata";
+    probe.muted = true;
+    probe.playsInline = true;
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      probe.removeAttribute("src");
+      probe.load?.();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish({ w: 0, h: 0, duration: 0 }), 8000);
+    probe.addEventListener("loadedmetadata", () => {
+      let duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 0;
+      if (!duration) {
+        // MediaRecorder WebM files report Infinity/0 until we seek to the end.
+        try { probe.currentTime = 1e101; } catch (e) {}
+        const onDur = () => {
+          if (Number.isFinite(probe.duration) && probe.duration > 0) {
+            duration = probe.duration;
+            probe.removeEventListener("durationchange", onDur);
+            finish({ w: probe.videoWidth || 0, h: probe.videoHeight || 0, duration });
+          }
+        };
+        probe.addEventListener("durationchange", onDur);
+        setTimeout(() => finish({ w: probe.videoWidth || 0, h: probe.videoHeight || 0, duration }), 1500);
+        return;
+      }
+      finish({ w: probe.videoWidth || 0, h: probe.videoHeight || 0, duration });
+    }, { once: true });
+    probe.addEventListener("error", () => finish({ w: 0, h: 0, duration: 0 }));
+    probe.src = src;
+  });
+}
+
 /* Last known width/height ratio per video URL, so a re-rendered player starts
    at the real shape instead of jumping. */
 const VP_RATIOS = new Map();
@@ -558,7 +599,8 @@ function pauseOtherVideos(current) {
   }
 }
 
-function videoPlayer(src) {
+function videoPlayer(src, meta) {
+  meta = meta || {};
   const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
   const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
@@ -672,7 +714,8 @@ function videoPlayer(src) {
   VP_VOLUME_SYNC.add(syncVolume);
 
   const update = () => {
-    const d = video.duration;
+    let d = video.duration;
+    if (!isFinite(d) || d <= 0) d = (meta && meta.videoDuration && meta.videoDuration > 0) ? meta.videoDuration : 0;
     const played = d ? video.currentTime / d : 0;
     let buffered = 0;
     if (d && video.buffered.length) buffered = video.buffered.end(video.buffered.length - 1) / d;
@@ -770,19 +813,44 @@ function videoPlayer(src) {
   });
   // Until the video reports its size, the browser uses a 2:1 default box.
   // Pin the shape to a known ratio or 16:9, then switch to the true ratio.
+  const initialRatio = (meta.videoWidth && meta.videoHeight)
+    ? (meta.videoWidth + " / " + meta.videoHeight)
+    : (VP_RATIOS.get(src) || "16 / 9");
+  wrap.style.setProperty("--vp-ratio", initialRatio);
+  if (meta.videoWidth && meta.videoHeight) wrap.style.setProperty("--vp-ar", (meta.videoWidth / meta.videoHeight).toFixed(6));
   const applyRatio = () => {
     if (!video.videoWidth || !video.videoHeight) return;
     const ratio = video.videoWidth + " / " + video.videoHeight;
     if (VP_RATIOS.size > 200) VP_RATIOS.clear();
     VP_RATIOS.set(src, ratio);
     wrap.style.setProperty("--vp-ratio", ratio);
+    wrap.style.setProperty("--vp-ar", (video.videoWidth / video.videoHeight).toFixed(6));
+    const outer = wrap.parentNode;
+    if (outer && outer.classList && outer.classList.contains("post-video-wrap")) {
+      outer.style.setProperty("--vp-ratio", ratio);
+      outer.style.setProperty("--vp-ar", (video.videoWidth / video.videoHeight).toFixed(6));
+    }
   };
-  wrap.style.setProperty("--vp-ratio", VP_RATIOS.get(src) || "16 / 9");
   video.addEventListener("loadedmetadata", () => {
     video.playbackRate = VP_PREFS.rate;
     applyRatio();
+    resolveDuration();
   });
-  if (video.readyState >= 1) applyRatio();
+  const resolveDuration = () => {
+    if (isFinite(video.duration) && video.duration > 0) return;
+    if (video._seekTried) return;
+    video._seekTried = true;
+    const onDur = () => {
+      video.removeEventListener("durationchange", onDur);
+      if (isFinite(video.duration) && video.duration > 0) {
+        try { video.currentTime = 0; } catch (e) {}
+      }
+      update();
+    };
+    video.addEventListener("durationchange", onDur);
+    try { video.currentTime = 1e101; } catch (e) {}
+  };
+  if (video.readyState >= 1) { applyRatio(); resolveDuration(); }
   for (const name of ["loadedmetadata", "durationchange", "timeupdate", "progress", "seeking"]) {
     video.addEventListener(name, update);
   }
@@ -3677,7 +3745,13 @@ function postCard(post, viewer, alwaysOpen = false, source = "") {
 
   const postImages = post.imageUrls?.length ? post.imageUrls : post.imageUrl ? [post.imageUrl] : [];
   if (post.videoUrl) {
-    card.append(el("div", { class: "post-img-wrap post-video-wrap" }, videoPlayer(post.videoUrl)));
+    const videoWrap = el("div", { class: "post-img-wrap post-video-wrap" }, videoPlayer(post.videoUrl, post));
+    if (post.videoWidth && post.videoHeight) {
+      videoWrap.style.setProperty("--vp-ratio", post.videoWidth + " / " + post.videoHeight);
+      videoWrap.style.setProperty("--vp-ar", (post.videoWidth / post.videoHeight).toFixed(6));
+    }
+    if (post.videoDuration && post.videoDuration > 0) videoWrap.style.setProperty("--vp-duration", String(post.videoDuration));
+    card.append(videoWrap);
   }
   if (!(post.imageUrls?.length || post.gifUrl || post.videoUrl)) card.classList.add("post-text-only");
   if (post.isGif && postImages.length) {
@@ -6711,7 +6785,13 @@ function createView(user, forDiscussion = null, options = {}) {
       render();
       const preview = draft.videoPreviewUrl;
       const thumb = await videoThumbFromSrc(preview);
-      if (draft.videoPreviewUrl === preview) draft.videoThumb = thumb;
+      const meta = await videoMetaFromSrc(preview);
+      if (draft.videoPreviewUrl === preview) {
+        draft.videoThumb = thumb;
+        draft.videoWidth = meta.w || null;
+        draft.videoHeight = meta.h || null;
+        draft.videoDuration = meta.duration || null;
+      }
     },
   });
 
@@ -7005,6 +7085,9 @@ function createView(user, forDiscussion = null, options = {}) {
       gifUrl: draft.gif && !gifDataUrl ? (draft.gif.gifUrl || draft.gif.imageUrl || null) : null,
       videoDataUrl: videoDataUrl || null,
       videoThumb: videoDataUrl ? (draft.videoThumb || null) : null,
+      videoWidth: videoDataUrl ? (draft.videoWidth || null) : null,
+      videoHeight: videoDataUrl ? (draft.videoHeight || null) : null,
+      videoDuration: videoDataUrl ? (draft.videoDuration || null) : null,
       removeVideo: draft.keepVideo === false && editingPostId ? true : false,
       tags: draft.tags || "",
       allowComments: draft.allowComments,
@@ -7024,7 +7107,7 @@ function createView(user, forDiscussion = null, options = {}) {
           createView._choice = null;
           if ((location.hash || "").includes("edit=")) history.replaceState(null, "", location.pathname + "#/create");
           if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
-          draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+          draft = { image: null, images: [], gif: null, video: null, videoThumb: null, videoWidth: null, videoHeight: null, videoDuration: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
           toast("Post updated.");
           await reload();
           go("#/");
@@ -7035,7 +7118,7 @@ function createView(user, forDiscussion = null, options = {}) {
       return;
     }
     if (draft.videoPreviewUrl) URL.revokeObjectURL(draft.videoPreviewUrl);
-    draft = { image: null, images: [], gif: null, video: null, videoThumb: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
+    draft = { image: null, images: [], gif: null, video: null, videoThumb: null, videoWidth: null, videoHeight: null, videoDuration: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     createView._choice = null;
     keepAlivePublish(body);
     startPublishProgress();

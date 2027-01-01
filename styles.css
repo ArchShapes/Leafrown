@@ -8231,37 +8231,52 @@ html[data-mobile="on"] .post-img-grid .post-img {
   opacity: 1;
   transition: none;
 }
-/* v16.92: the 16:9 box is the only thing that gives the video post its size.
-   The player and video sit strictly inside it, so no video shape can stretch
-   the box or leave an empty block under it. */
+/* Keep media boxes from being stretched by flex min-height:auto. */
+.post,
+.post-img-wrap,
+.post-video-wrap,
+.post-video-wrap .video-player {
+  min-height: 0;
+}
+
+/* v16.93: the video post wraps the clip at its real shape. The player is
+   sized from the clip's ratio, capped to the viewport height, and centered;
+   tall clips show tall, wide clips show wide, and no empty block is left. */
 .post-video-wrap {
   position: relative;
-  aspect-ratio: 16 / 9;
-  height: auto;
+  width: 100%;
   min-height: 0;
   max-height: none;
   overflow: hidden;
-  background: var(--video-bg);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --vp-max-h: 70vh;
 }
 .post-video-wrap .video-player {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  position: relative;
+  width: min(100%, calc(var(--vp-max-h, 70vh) * var(--vp-ar, 1.7777778)));
+  max-width: 100%;
+  aspect-ratio: var(--vp-ratio, 16 / 9);
+  height: auto;
+  min-height: 0;
   background: var(--video-bg);
+  overflow: hidden;
+  flex: none;
 }
 .post-video-wrap .video-player:fullscreen {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
   background: #000;
 }
-/* Keep the 16:9 feed box fixed and fit any video shape inside it. Very wide or
-   very tall videos letterbox on the dark surface and never stretch, crop or
-   change the box size. */
 .post-video-wrap .vp-media,
 html[data-mobile="on"] .post-video-wrap .vp-media {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
@@ -8270,6 +8285,9 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
   object-fit: contain;
   object-position: center;
   background: var(--video-bg);
+}
+@media (max-width: 780px) {
+  .post-video-wrap { --vp-max-h: 85vh; }
 }
 
 /* v16.89: terminal font, live step status lines, and the floating terminal
