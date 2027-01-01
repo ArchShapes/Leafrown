@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.98";
+const APP_VERSION = "16.99";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -601,6 +601,9 @@ function pauseOtherVideos(current) {
 
 function videoPlayer(src, meta) {
   meta = meta || {};
+  /* Real duration resolved from the clip after metadata loads. Falls back to
+     the stored value only when that value is a sensible number. */
+  let resolvedDuration = 0;
   const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
   const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
@@ -715,7 +718,12 @@ function videoPlayer(src, meta) {
 
   const update = () => {
     let d = video.duration;
-    if (!isFinite(d) || d <= 0) d = (meta && meta.videoDuration && meta.videoDuration > 0) ? meta.videoDuration : 0;
+    if (!isFinite(d) || d <= 0) d = resolvedDuration || 0;
+    if (!isFinite(d) || d <= 0) {
+      const stored = meta && meta.videoDuration;
+      if (Number.isFinite(stored) && stored > 0 && stored < 100000) d = stored;
+      else d = 0;
+    }
     const played = d ? video.currentTime / d : 0;
     let buffered = 0;
     if (d && video.buffered.length) buffered = video.buffered.end(video.buffered.length - 1) / d;
@@ -820,15 +828,24 @@ function videoPlayer(src, meta) {
   video.addEventListener("loadedmetadata", () => {
     video.playbackRate = VP_PREFS.rate;
     applyRatio();
+    if (isFinite(video.duration) && video.duration > 0) resolvedDuration = video.duration;
     resolveDuration();
   });
+  video.addEventListener("durationchange", () => {
+    if (isFinite(video.duration) && video.duration > 0) resolvedDuration = video.duration;
+  });
   const resolveDuration = () => {
-    if (isFinite(video.duration) && video.duration > 0) return;
+    if (isFinite(video.duration) && video.duration > 0) {
+      resolvedDuration = video.duration;
+      update();
+      return;
+    }
     if (video._seekTried) return;
     video._seekTried = true;
     const onDur = () => {
       video.removeEventListener("durationchange", onDur);
       if (isFinite(video.duration) && video.duration > 0) {
+        resolvedDuration = video.duration;
         try { video.currentTime = 0; } catch (e) {}
       }
       update();
@@ -9201,7 +9218,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1699").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
