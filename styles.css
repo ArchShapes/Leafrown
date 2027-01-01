@@ -8378,7 +8378,7 @@ html[data-theme="dark"] .feed-skeleton {
 }
 .skeleton-card:hover { border-color: var(--border); }
 .skeleton-media {
-  width: 100%;
+  width: auto;
   aspect-ratio: 16 / 9;
   border-radius: 0;
   margin: 0 calc(-1 * var(--post-pad-x));
