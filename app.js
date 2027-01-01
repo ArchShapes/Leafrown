@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.91";
+const APP_VERSION = "16.92";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -550,9 +550,17 @@ function videoThumbFromSrc(src) {
    at the real shape instead of jumping. */
 const VP_RATIOS = new Map();
 
+/* Only one video plays at a time. Ask the live page every time, so new,
+   re-rendered or filtered posts also pause each other correctly. */
+function pauseOtherVideos(current) {
+  for (const other of document.querySelectorAll("video.vp-media")) {
+    if (other !== current && !other.paused) other.pause();
+  }
+}
+
 function videoPlayer(src) {
   const posterSrc = typeof src === "string" ? src.replace(/\/video(\.[a-z0-9]+)?$/, "/thumb") : null;
-  const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", autoplay: true, muted: true, playsinline: true, "webkit-playsinline": true });
+  const video = el("video", { class: "vp-media", src, poster: posterSrc && posterSrc !== src ? posterSrc : undefined, preload: "auto", muted: true, playsinline: true, "webkit-playsinline": true });
   const bigPlay = el("button", { class: "vp-big", type: "button", "aria-label": "Play video" }, vpIcon(VP_ICONS.play));
   const failRetry = el("button", { class: "vp-fail-retry", type: "button", text: "Try again" });
   const failClose = el("button", { class: "vp-fail-close", type: "button", "aria-label": "Close", text: "\u00d7" });
@@ -562,6 +570,7 @@ function videoPlayer(src) {
     failNote.hidden = true;
     bigPlay.hidden = true;
     video.load();
+    pauseOtherVideos(video);
     video.play().catch(() => {});
   });
   const playBtn = el("button", { class: "vp-btn", type: "button", "aria-label": "Play" }, vpIcon(VP_ICONS.play));
@@ -589,8 +598,17 @@ function videoPlayer(src) {
   video.volume = VP_PREFS.volume;
   // Start muted so browsers allow autoplay, like a social feed.
   video.muted = true;
+  const inViewport = () => {
+    const r = wrap.getBoundingClientRect();
+    const h = window.innerHeight || document.documentElement.clientHeight || 0;
+    return r.bottom > 0 && r.top < h;
+  };
   const tryAutoplay = () => {
     if (!wrap.isConnected) return;
+    /* Do not start a video that is off screen. It would steal playback from
+       the video the reader is looking at. */
+    if (!inViewport()) return;
+    pauseOtherVideos(video);
     video.play().catch(() => {});
     // On phones, hide the bottom bar right away; it returns on pause or tap.
     if (window.matchMedia && window.matchMedia("(max-width: 520px)").matches) {
@@ -629,8 +647,12 @@ function videoPlayer(src) {
   };
 
   const toggle = () => {
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
+    if (video.paused) {
+      pauseOtherVideos(video);
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
   };
 
   const refreshMuteUi = () => {
@@ -710,6 +732,7 @@ function videoPlayer(src) {
 
   let firstMobilePlay = true;
   video.addEventListener("play", () => {
+    pauseOtherVideos(video);
     playBtn.replaceChildren(vpIcon(VP_ICONS.pause));
     playBtn.setAttribute("aria-label", "Pause");
     bigPlay.hidden = true;
@@ -7684,6 +7707,7 @@ function terminalView(user) {
       done(label) { paint("ok", "\u2713", label); },
       fail(label) { paint("fail", "\u2717", label); },
       failIfRunning(label) { if (isRunning) paint("fail", "\u2717", label); },
+      remove() { stopTimer(); if (node.parentNode) node.remove(); },
     };
   };
 
@@ -7786,12 +7810,22 @@ function terminalView(user) {
         form.classList.remove("focused");
         input.disabled = true;
         const stepLines = new Map();
+        /* Show a running line right away, before the first server byte. If
+           the network or a proxy buffers the stream, the reader still sees
+           that the command is running until the answer arrives. */
+        const pendingStep = createStepLine();
+        pendingStep.start("Running " + line.split(/\s+/)[0] + "\u2026");
+        let pendingUsed = false;
         try {
           await streamTerminal(line, (event) => {
             if (event.type === "step") {
               let entry = stepLines.get(event.id);
               if (event.status === "start") {
-                if (!entry) { entry = createStepLine(); stepLines.set(event.id, entry); }
+                if (!entry) {
+                  if (!pendingUsed) { entry = pendingStep; pendingUsed = true; }
+                  else entry = createStepLine();
+                  stepLines.set(event.id, entry);
+                }
                 entry.start(event.text || "");
               } else if (entry) {
                 if (event.status === "ok") entry.done(event.text || "");
@@ -7812,6 +7846,7 @@ function terminalView(user) {
           for (const entry of stepLines.values()) entry.failIfRunning("Failed, exit code " + code);
           addLine(errorLine(err), "error");
         } finally {
+          if (!pendingUsed) pendingStep.remove();
           busy = false;
           input.disabled = false;
           form.classList.remove("busy");

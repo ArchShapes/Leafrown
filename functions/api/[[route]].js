@@ -4304,7 +4304,10 @@ function terminalStream(run) {
     status: 200,
     headers: {
       "content-type": "application/x-ndjson; charset=utf-8",
-      "cache-control": "no-store",
+      /* no-transform and x-accel-buffering keep proxies from holding the
+         stream until the command ends, so steps show live. */
+      "cache-control": "no-store, no-transform",
+      "x-accel-buffering": "no",
       "x-frame-options": "DENY",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",

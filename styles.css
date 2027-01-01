@@ -5184,7 +5184,7 @@ textarea.field {
   border-radius: var(--radius);
   background: var(--surface);
   overflow: hidden;
-  font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 .terminal-bar {
   display: flex;
@@ -8231,14 +8231,31 @@ html[data-mobile="on"] .post-img-grid .post-img {
   opacity: 1;
   transition: none;
 }
+/* v16.92: the 16:9 box is the only thing that gives the video post its size.
+   The player and video sit strictly inside it, so no video shape can stretch
+   the box or leave an empty block under it. */
 .post-video-wrap {
+  position: relative;
   aspect-ratio: 16 / 9;
+  height: auto;
+  min-height: 0;
+  max-height: none;
   overflow: hidden;
   background: var(--video-bg);
 }
 .post-video-wrap .video-player {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
   background: var(--video-bg);
+}
+.post-video-wrap .video-player:fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
 }
 /* Keep the 16:9 feed box fixed and fit any video shape inside it. Very wide or
    very tall videos letterbox on the dark surface and never stretch, crop or
@@ -8249,15 +8266,16 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
   height: 100%;
   aspect-ratio: auto;
   max-height: none;
+  min-height: 0;
   object-fit: contain;
   object-position: center;
   background: var(--video-bg);
 }
 
-/* v16.89: Cascadia Code in the terminal, live step status lines, and the
-   floating terminal window opened with the P key. */
+/* v16.89: terminal font, live step status lines, and the floating terminal
+   window opened with the P key. v16.92: SF Mono and a stable running line. */
 .terminal {
-  font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 .terminal-step {
   display: flex;
@@ -8283,7 +8301,7 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
   overflow-wrap: anywhere;
 }
 .terminal-step.running .terminal-step-icon { color: var(--accent); }
-.terminal-step.running .terminal-step-text { color: var(--text); }
+.terminal-step.running .terminal-step-text { color: var(--text); opacity: 1; visibility: visible; }
 .terminal-step.ok .terminal-step-icon { color: #8fd19e; }
 .terminal-step.fail .terminal-step-icon,
 .terminal-step.fail .terminal-step-text { color: #ffab91; }
@@ -8295,7 +8313,7 @@ body.terminal-pip {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 body.terminal-pip .terminal {
   display: flex;
