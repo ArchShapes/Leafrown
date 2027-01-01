@@ -10,10 +10,10 @@
     <meta property="og:title" content="Leafrown" />
     <meta property="og:description" content="Leafrown - a small place to share posts." />
     <meta name="twitter:card" content="summary" />
-    <link rel="icon" href="/favicon.ico?v=1663" sizes="any" />
-    <link rel="icon" href="/favicon.svg?v=1663" type="image/svg+xml" />
-    <link rel="icon" href="/icon-192.png?v=1663" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1663" />
+    <link rel="icon" href="/favicon.ico?v=1664" sizes="any" />
+    <link rel="icon" href="/favicon.svg?v=1664" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png?v=1664" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1664" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Leafrown" />
@@ -58,24 +58,24 @@
         background: conic-gradient(var(--accent, #c96442) var(--spinner-arc), transparent var(--spinner-arc));
         -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
         mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
-        animation: boot-spin 1.4s linear infinite, boot-arc 5.6s ease-in-out infinite;
+        animation: boot-spin 1.4s linear infinite, boot-arc 1.4s ease-in-out infinite;
       }
       @keyframes boot-spin {
         to { transform: rotate(360deg); }
       }
       @keyframes boot-arc {
-        0%, 78% { --spinner-arc: 270deg; }
-        86% { --spinner-arc: 60deg; }
-        94%, 100% { --spinner-arc: 270deg; }
+        0% { --spinner-arc: 270deg; }
+        50% { --spinner-arc: 60deg; }
+        100% { --spinner-arc: 270deg; }
       }
       @media (prefers-reduced-motion: reduce) {
         .boot-spinner { animation: boot-spin 1.4s linear infinite; }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=1663" />
+    <link rel="stylesheet" href="/styles.css?v=1664" />
   </head>
   <body>
     <div id="app"></div>
-    <script src="/app.js?v=1663"></script>
+    <script src="/app.js?v=1664"></script>
   </body>
 </html>

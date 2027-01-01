@@ -1186,18 +1186,18 @@ img.avatar {
   background: conic-gradient(currentColor var(--spinner-arc), transparent var(--spinner-arc));
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
-  animation: spin 1.4s linear infinite, arc 5.6s ease-in-out infinite;
+  animation: spin 1.4s linear infinite, arc 1.4s ease-in-out infinite;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-/* The gap in the ring grows and shrinks only sometimes, with a pause between. */
+/* The gap in the ring expands and shrinks smoothly as the spinner turns. */
 @keyframes arc {
-  0%, 78% { --spinner-arc: 270deg; }
-  86% { --spinner-arc: 60deg; }
-  94%, 100% { --spinner-arc: 270deg; }
+  0% { --spinner-arc: 270deg; }
+  50% { --spinner-arc: 60deg; }
+  100% { --spinner-arc: 270deg; }
 }
 
 .alerts {
@@ -8053,7 +8053,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 /* The video loader is the app spinner: a thin accent ring with a gap. */
 .vp-spinner { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; color: #fff; display: none; animation: spin 1s ease-in-out infinite; pointer-events: none; }
 .video-player.vp-loading .vp-spinner { display: block; }
-.vp-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
+.vp-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: #fff; font-size: 14px; background: rgba(0,0,0,0.85); }
 .vp-error[hidden] { display: none; }
 .vp-fail-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.15); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
 .vp-fail-retry { padding: 8px 16px; border: 0; border-radius: 999px; background: #fff; color: #000; font-size: 13px; font-weight: 600; cursor: pointer; }
