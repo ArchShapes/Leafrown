@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.76";
+const APP_VERSION = "16.77";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -42,8 +42,6 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let userMenuOpen = false;
-let deferredInstallPrompt = null; // saved PWA install prompt, when the browser offers one
-let installAvailable = false; // true while an install prompt can be shown
 let bootChecked = false; // false until the first login check ends
 let loadingData = false; // true while the app loads posts for a signed-in person
 /* Posts loading state for the home feed: "idle", "loading", "failed", "ok". */
@@ -53,29 +51,7 @@ let postsLoadStage = 0;
 let postsLoadToken = 0;
 const SIGNED_IN_KEY = "leafrown-signed-in";
 
-/* PWA install prompt: remember the browser's offer so a button can trigger it. */
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  installAvailable = true;
-  if (bootChecked) render();
-});
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  installAvailable = false;
-  if (bootChecked) render();
-});
 
-/* Close the top bar search when clicking outside it. */
-document.addEventListener("click", (event) => {
-  if (!topbarSearchOpen) return;
-  if (event.target && event.target.closest && event.target.closest(".topbar-search-toggle")) return;
-  const wrap = document.querySelector(".topbar-search");
-  if (!wrap || !wrap.contains(event.target)) {
-    topbarSearchOpen = false;
-    if (bootChecked) render();
-  }
-});
 let captchaKey = ""; // Turnstile site key, from /api/config
 let captchaChallenge = false; // full-screen captcha gate for spam/weird activity
 let captchaToken = ""; // the answer the captcha widget gives
@@ -8230,73 +8206,7 @@ function topbar(user) {
     el(
       "div",
       { class: "topbar-right" },
-      topbarSearchOpen
-        ? el(
-            "form",
-            {
-              class: "topbar-search",
-              onsubmit: (event) => {
-                event.preventDefault();
-                homeQuery = topbarSearchValue.trim();
-                topbarSearchOpen = false;
-                go("#/");
-              },
-            },
-            el("span", { class: "search-icon", "aria-hidden": "true" }, icon("search")),
-            el("input", {
-              class: "field topbar-search-input",
-              type: "search",
-              placeholder: "Search",
-              "aria-label": "Search posts, people and comments",
-              value: topbarSearchValue || null,
-              oninput: (event) => { topbarSearchValue = event.currentTarget.value; },
-              onkeydown: (event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  topbarSearchOpen = false;
-                  render();
-                }
-              },
-            })
-          )
-        : el(
-            "button",
-            {
-              class: "btn topbar-search-toggle icon-only",
-              type: "button",
-              "aria-label": "Search",
-              title: "Search",
-              onclick: () => {
-                topbarSearchOpen = true;
-                topbarSearchValue = homeQuery || "";
-                render();
-                setTimeout(() => {
-                  const input = document.querySelector(".topbar-search-input");
-                  if (input) input.focus();
-                }, 0);
-              },
-            },
-            icon("search")
-          ),
       el("a", { class: "btn topbar-create", href: "#/create" }, icon("plus"), el("span", { class: "topbar-create-label", text: "Create" })),
-      installAvailable
-        ? el(
-            "button",
-            {
-              class: "btn topbar-install",
-              type: "button",
-              text: "Install",
-              onclick: async () => {
-                if (!deferredInstallPrompt) return;
-                deferredInstallPrompt.prompt();
-                try { await deferredInstallPrompt.userChoice; } catch (err) {}
-                deferredInstallPrompt = null;
-                installAvailable = false;
-                render();
-              },
-            }
-          )
-        : null,
       el(
         "div",
         { class: "user-menu" + (userMenuOpen ? " open" : "") },

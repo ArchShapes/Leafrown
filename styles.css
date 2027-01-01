@@ -8165,31 +8165,30 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .social-field { flex-wrap: wrap; }
 }
 
-/* v16.74: larger desktop feed; 760px column, 120% zoom; sidebar divider back, top bar line gone. */
+/* v16.77: larger desktop feed; fixed non-scrolling sidebar; only feed scrolls. */
 @media (min-width: 781px) {
+  html, body { height: 100%; overflow: hidden; }
   html { zoom: 1.20; }
-  .shell { column-gap: 20px; }
+  .shell { column-gap: 20px; height: 100vh; }
   .shell:has(.rail),
   .shell:not(:has(.rail)) { grid-template-columns: 240px minmax(0, 1fr); }
   .shell:has(.rail) .main,
-  .shell:not(:has(.rail)) .main { max-width: 760px; justify-self: center; }
+  .shell:not(:has(.rail)) .main { max-width: 760px; justify-self: center; overflow-y: auto; height: 100%; }
   html[data-nav="right"] .shell:has(.rail),
   html[data-nav="right"] .shell:not(:has(.rail)) { grid-template-columns: minmax(0, 1fr) 240px; }
   html[data-nav="right"] .shell:has(.rail) .main,
-  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: 760px; justify-self: center; }
+  html[data-nav="right"] .shell:not(:has(.rail)) .main { max-width: 760px; justify-self: center; overflow-y: auto; height: 100%; }
   html[data-nav="top"] .shell,
   html[data-nav="bottom"] .shell { grid-template-columns: 240px minmax(0, 1fr); }
   html[data-nav="top"] .shell:has(.rail),
   html[data-nav="bottom"] .shell:has(.rail) { grid-template-columns: 240px minmax(0, 1fr); }
   .side {
-    position: sticky;
-    top: var(--topbar-h);
-    align-self: start;
-    height: calc(100vh - var(--topbar-h));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    position: static;
+    height: 100%;
+    overflow: hidden;
     border-right: 1px solid var(--border);
   }
+  .topbar { position: static; }
 }
 
 /* Small VIDEO tag on phone videos only. */
