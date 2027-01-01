@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.94";
+const APP_VERSION = "16.95";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5057,8 +5057,7 @@ function feedSkeletonView() {
 /* The failure block shown when the first posts cannot load. */
 function postsLoadingView() {
   const wrap = el("div", { class: "posts-loading", role: "status", "aria-label": "Loading posts" });
-  wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
-  wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
+  wrap.append(el("span", { class: "posts-loading-text", text: "The server had a problem." }));
   wrap.append(el("button", { class: "btn primary", type: "button", text: "Try again", onclick: () => { postsLoadState = "loading"; postsLoadMessage = ""; render(); boot(); } }));
   return wrap;
 }
@@ -8600,7 +8599,7 @@ function friendsView(user) {
     list.append(el("h2", { class: "section-title", text: query ? "Search results" : "People" }));
     const shown = query ? people : people.slice(0, 12);
     if (!shown.length) {
-      list.append(el("p", { text: "Nobody found." }));
+      list.append(el("p", { class: "people-empty", text: "Nobody found." }));
     }
     for (const person of shown) list.append(personRow(person, friendButtons(person, user)));
   };

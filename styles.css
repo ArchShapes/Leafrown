@@ -6257,6 +6257,13 @@ html[data-mobile="on"] .post {
   text-align: center;
   color: var(--muted);
 }
+.main .people > p.people-empty {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  color: var(--text);
+}
 
 /* Popups fit what is inside them: no empty space under the last button. */
 .modal.edit-profile-modal {

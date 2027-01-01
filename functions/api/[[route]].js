@@ -4702,6 +4702,6 @@ export async function onRequest(context) {
     return fail("Not found.", 404);
   } catch (err) {
     console.error("api error", err);
-    return fail("The server had a problem. Try again.", 500);
+    return fail("The server had a problem.", 500);
   }
 }
