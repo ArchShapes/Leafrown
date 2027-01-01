@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.69";
+const APP_VERSION = "16.70";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -60,18 +60,25 @@ let captchaPending = null; // while Cloudflare checks, the Sign in click waits h
 /* ---------- API ---------- */
 
 async function api(path, options = {}) {
-  const { body, ...rest } = options;
+  const { body, timeout, ...rest } = options;
+  const controller = timeout ? new AbortController() : null;
+  let timer = null;
+  if (controller) timer = setTimeout(() => controller.abort(), timeout);
   let response;
   try {
     response = await fetch("/api" + path, {
       credentials: "same-origin",
+      signal: controller ? controller.signal : rest.signal,
       ...rest,
-      headers: body ? { "content-type": "application/json" } : undefined,
+      headers: body ? { "content-type": "application/json" } : rest.headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
+    if (timer) clearTimeout(timer);
+    if (controller && controller.signal.aborted) throw new Error("Request timed out, check your connection.");
     throw new Error("Cannot reach the server. Check your connection.");
   }
+  if (timer) clearTimeout(timer);
 
   let payload = null;
   try {
@@ -127,7 +134,7 @@ async function refresh() {
 
 async function refreshInner() {
   try {
-    data = (await api("/state")) || { ...EMPTY_DATA };
+    data = (await api("/state", { timeout: 10000 })) || { ...EMPTY_DATA };
     applyFont(fontPref());
     try {
       if (data.user) {
@@ -4820,6 +4827,7 @@ function postsLoadingView() {
   if (postsLoadState === "failed") {
     wrap.append(el("span", { class: "posts-loading-x", "aria-hidden": "true" }, icon("x")));
     wrap.append(el("span", { class: "posts-loading-text", text: postsLoadMessage || "Request timed out, check your connection." }));
+    wrap.append(el("button", { class: "btn primary", type: "button", text: "Try again", onclick: () => { postsLoadState = "loading"; postsLoadStage = 0; postsLoadMessage = ""; render(); boot(); } }));
   } else {
     wrap.append(spinnerSvg("spinner boot-spinner"));
     const text = postsLoadStage >= 1 ? "Still loading posts\u2026" : "Loading posts\u2026";
