@@ -5184,7 +5184,7 @@ textarea.field {
   border-radius: var(--radius);
   background: var(--surface);
   overflow: hidden;
-  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: "Brass Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 .terminal-bar {
   display: flex;
@@ -5241,6 +5241,10 @@ textarea.field {
   color: var(--accent);
   white-space: nowrap;
   cursor: default;
+}
+/* Hide the prompt while a command is still running. */
+.terminal-form.busy .terminal-prompt {
+  visibility: hidden;
 }
 .terminal-field {
   position: relative;
@@ -8293,7 +8297,7 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
 /* v16.89: terminal font, live step status lines, and the floating terminal
    window opened with the P key. v16.92: SF Mono and a stable running line. */
 .terminal {
-  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: "Brass Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 .terminal-step {
   display: flex;
@@ -8331,7 +8335,7 @@ body.terminal-pip {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: "Brass Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 body.terminal-pip .terminal {
   display: flex;
