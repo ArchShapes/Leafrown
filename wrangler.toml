@@ -7,3 +7,43 @@ compatibility_date = "2024-09-23"
 binding = "DB"
 database_name = "leafrown"
 database_id = "cdcc30d4-f116-48ac-a2da-52f76f482cdf"
+
+[[d1_databases]]
+binding = "MEDIA"
+database_name = "leafrown-media"
+database_id = "8677c514-d9ad-4f90-9196-22bc7179e0cf"
+
+[[d1_databases]]
+binding = "GIFS"
+database_name = "leafrown-gifs"
+database_id = "4773e72d-3386-4e96-9de6-06893b72d7de"
+
+[[d1_databases]]
+binding = "DMS"
+database_name = "leafrown-dms"
+database_id = "2fb5da84-9f72-495b-8e98-80d0795a6387"
+
+[[d1_databases]]
+binding = "VIDEOS"
+database_name = "leafrown-video-posts"
+database_id = "f8a3d0b3-c77f-4817-8cae-91fa23c6aaa9"
+
+[[d1_databases]]
+binding = "VIDEOS2"
+database_name = "leafrown-video-posts-2"
+database_id = "0b385505-2973-4d80-81e6-1af9dcf44b91"
+
+[[d1_databases]]
+binding = "VIDEOS3"
+database_name = "leafrown-video-posts-3"
+database_id = "07bdfa44-2c51-4319-8742-4e368849476c"
+
+[[d1_databases]]
+binding = "VIDEOS4"
+database_name = "leafrown-video-posts-4"
+database_id = "1905a509-5166-48e3-aa16-d54c3473c8d6"
+
+[[d1_databases]]
+binding = "VIDEOS5"
+database_name = "leafrown-video-posts-5"
+database_id = "a93aa62a-41d7-45b7-9ca5-108d51d39abe"
