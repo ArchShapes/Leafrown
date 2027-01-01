@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.90";
+const APP_VERSION = "16.91";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -4931,7 +4931,8 @@ function feedSentinel() {
 }
 
 /* YouTube-style placeholder cards while the first page of posts loads.
-   Each card has a media block, an avatar circle and two text bars. */
+   Each card has an avatar circle and two text bars on top, then a media block,
+   like a real post. */
 function feedSkeletonView() {
   const feed = el("div", { class: "feed feed-skeleton", role: "status", "aria-label": "Loading posts" });
   for (let i = 0; i < 5; i++) {
@@ -4939,7 +4940,6 @@ function feedSkeletonView() {
       el(
         "div",
         { class: "post skeleton-card", "aria-hidden": "true" },
-        el("div", { class: "skeleton-media skeleton-shimmer" }),
         el(
           "div",
           { class: "skeleton-row" },
@@ -4950,7 +4950,8 @@ function feedSkeletonView() {
             el("span", { class: "skeleton-bar skeleton-bar-long skeleton-shimmer" }),
             el("span", { class: "skeleton-bar skeleton-bar-short skeleton-shimmer" })
           )
-        )
+        ),
+        el("div", { class: "skeleton-media skeleton-shimmer" })
       )
     );
   }
@@ -7641,6 +7642,10 @@ function terminalView(user) {
   const SPIN_FRAMES = ["|", "/", "-", "\\"];
   const reduceMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
+  /* A running step always shows a readable label, even if the server sends
+     an empty one, so the spinner is never the only thing on the line. */
+  const stepLabel = (label) => String(label == null ? "" : label).trim() || "Running\u2026";
+
   const createStepLine = () => {
     const stepIcon = el("span", { class: "terminal-step-icon", "aria-hidden": "true" });
     const stepText = el("span", { class: "terminal-step-text" });
@@ -7654,7 +7659,7 @@ function terminalView(user) {
       node.className = "terminal-line terminal-step " + status;
       stepIcon.className = "terminal-step-icon " + status;
       stepIcon.textContent = mark;
-      stepText.textContent = label;
+      stepText.textContent = stepLabel(label);
     };
     output.append(node);
     body.scrollTop = body.scrollHeight;
@@ -7663,7 +7668,7 @@ function terminalView(user) {
         isRunning = true;
         node.className = "terminal-line terminal-step running";
         stepIcon.className = "terminal-step-icon running";
-        stepText.textContent = label;
+        stepText.textContent = stepLabel(label);
         output.append(node);
         body.scrollTop = body.scrollHeight;
         if (reduceMotion()) { stepIcon.textContent = "|"; return; }
