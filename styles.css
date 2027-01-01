@@ -6603,10 +6603,10 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
   border-radius: 16px;
   background: var(--surface-soft);
 }
-.create-modal .create-form { gap: 10px; padding: 0; border: 0; background: transparent; }
+.create-modal .create-form { gap: 10px; padding: 0 0 36px; border: 0; background: transparent; }
 .create-modal .create-form .create-card {
   margin: 0;
-  padding: 0;
+  padding: 0 0 16px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -6690,9 +6690,12 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
   position: sticky;
   bottom: 0;
   z-index: 2;
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
+  min-height: 68px;
   margin: 2px -20px -20px;
-  padding: 12px 20px 16px;
+  padding: 16px 20px 18px;
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
