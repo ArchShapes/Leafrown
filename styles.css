@@ -8259,6 +8259,7 @@ html[data-mobile="on"] .post-img-grid .post-img {
   max-height: none;
   overflow: hidden;
   background: var(--video-bg);
+  contain: layout paint;
 }
 .post-video-wrap .video-player {
   position: relative;
@@ -8269,6 +8270,7 @@ html[data-mobile="on"] .post-img-grid .post-img {
   min-height: 0;
   background: var(--video-bg);
   overflow: hidden;
+  contain: layout paint;
 }
 .post-video-wrap .video-player:fullscreen {
   position: fixed;
