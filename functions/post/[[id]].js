@@ -2,8 +2,7 @@
 // Discord reads the meta tags on this address. Browser visitors go to the app.
 /* global Response */
 import { censorText, escHtml } from "../_lib/censor.js";
-
-const EMBED_COLOR = "#6E7377";
+import { EMBED_COLOR } from "../_lib/embed.js";
 
 /* New videos live in Neon Postgres. Old ones stay in the D1 video databases. */
 async function neonVideoInfo(env, postId) {

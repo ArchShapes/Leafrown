@@ -3,7 +3,7 @@
 // page color from the static HTML/JS, so only Discordbot gets the gray.
 /* global Response */
 
-const EMBED_COLOR = "#6E7377";
+import { EMBED_COLOR } from "./_lib/embed.js";
 
 export async function onRequest(context) {
   const ua = context.request.headers.get("user-agent") || "";
@@ -19,9 +19,25 @@ export async function onRequest(context) {
     headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
-  // Leave API and static assets alone.
-  if (path.startsWith("/api/") || /\.[a-z0-9]+$/i.test(path)) {
+  // Leave API and non-HTML assets alone.
+  if (path.startsWith("/api/") || (/\.[a-z0-9]+$/i.test(path) && !/\.html?$/i.test(path))) {
     return context.next();
+  }
+
+  // For HTML pages fetched directly (200.html, 404.html, index.html, ...),
+  // rewrite the theme-color meta to the embed color for Discord bots.
+  if (/\.html?$/i.test(path)) {
+    const response = await context.next();
+    const contentType = response.headers.get("content-type") || "";
+    if (!/text\/html/i.test(contentType)) return response;
+    const text = await response.text();
+    const rewritten = text
+      .replace(/<meta\s+name=["']theme-color["']\s+content=["'][^"']*["']/gi, `<meta name="theme-color" content="${EMBED_COLOR}"`)
+      .replace(/<meta\s+content=["'][^"']*["']\s+name=["']theme-color["']/gi, `<meta content="${EMBED_COLOR}" name="theme-color"`);
+    const headers = new Headers(response.headers);
+    headers.set("content-type", "text/html; charset=utf-8");
+    headers.set("cache-control", "no-store");
+    return new Response(rewritten, { status: response.status, statusText: response.statusText, headers });
   }
 
   const html = `<!doctype html>
