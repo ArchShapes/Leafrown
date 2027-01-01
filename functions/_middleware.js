@@ -24,22 +24,6 @@ export async function onRequest(context) {
     return context.next();
   }
 
-  // For HTML pages fetched directly (200.html, 404.html, index.html, ...),
-  // rewrite the theme-color meta to the embed color for Discord bots.
-  if (/\.html?$/i.test(path)) {
-    const response = await context.next();
-    const contentType = response.headers.get("content-type") || "";
-    if (!/text\/html/i.test(contentType)) return response;
-    const text = await response.text();
-    const rewritten = text
-      .replace(/<meta\s+name=["']theme-color["']\s+content=["'][^"']*["']/gi, `<meta name="theme-color" content="${EMBED_COLOR}"`)
-      .replace(/<meta\s+content=["'][^"']*["']\s+name=["']theme-color["']/gi, `<meta content="${EMBED_COLOR}" name="theme-color"`);
-    const headers = new Headers(response.headers);
-    headers.set("content-type", "text/html; charset=utf-8");
-    headers.set("cache-control", "no-store");
-    return new Response(rewritten, { status: response.status, statusText: response.statusText, headers });
-  }
-
   const html = `<!doctype html>
 <html lang="en">
 <head>
