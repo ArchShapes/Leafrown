@@ -4896,31 +4896,32 @@ textarea.field {
   color: #fff;
 }
 
-/* v1348: doomscrolling. The sentinel is invisible and 1px tall. The
-   end note is quiet, at the end of the feed. */
+/* v1348: doomscrolling. The sentinel shows the loading circle at the end
+   of the feed while more posts load. */
 .feed-sentinel {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
-  padding: 14px 0;
+  min-height: 64px;
+  padding: 20px 0;
 }
-/* The loading circle stays in place, and spins only while posts load. */
+/* The loading circle and text stay visible and readable in dark mode. */
 .feed-sentinel .feed-loading {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--muted);
-  font-size: 14px;
+  color: var(--text);
+  font-size: 15px;
+  margin: 8px 0;
 }
 .feed-sentinel .feed-loading .spinner {
-  width: 18px;
-  height: 18px;
-  border-width: 2px;
-  opacity: 0;
-  transition: opacity 120ms;
+  width: 20px;
+  height: 20px;
+  opacity: 1;
 }
-.feed-sentinel.busy .feed-loading .spinner { opacity: 1; }
+.feed-sentinel .feed-loading .feed-loading-text {
+  visibility: visible;
+}
 
 /* Loading block shown in the feed while the first posts load. */
 .posts-loading {
@@ -4946,8 +4947,6 @@ textarea.field {
 .posts-loading-text {
   color: var(--muted);
 }
-.feed-sentinel.busy .feed-loading .feed-loading-text { visibility: visible; }
-.feed-sentinel .feed-loading .feed-loading-text { visibility: hidden; }
 .end-note {
   margin: 28px 0 8px;
   text-align: center;
