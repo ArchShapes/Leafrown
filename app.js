@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "16.74";
+const APP_VERSION = "16.75";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -42,6 +42,8 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let userMenuOpen = false;
+let deferredInstallPrompt = null; // saved PWA install prompt, when the browser offers one
+let installAvailable = false; // true while an install prompt can be shown
 let bootChecked = false; // false until the first login check ends
 let loadingData = false; // true while the app loads posts for a signed-in person
 /* Posts loading state for the home feed: "idle", "loading", "failed", "ok". */
@@ -50,6 +52,19 @@ let postsLoadMessage = "";
 let postsLoadStage = 0;
 let postsLoadToken = 0;
 const SIGNED_IN_KEY = "leafrown-signed-in";
+
+/* PWA install prompt: remember the browser's offer so a button can trigger it. */
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  installAvailable = true;
+  if (bootChecked) render();
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  installAvailable = false;
+  if (bootChecked) render();
+});
 let captchaKey = ""; // Turnstile site key, from /api/config
 let captchaChallenge = false; // full-screen captcha gate for spam/weird activity
 let captchaToken = ""; // the answer the captcha widget gives
@@ -8203,6 +8218,24 @@ function topbar(user) {
       "div",
       { class: "topbar-right" },
       el("a", { class: "btn topbar-create", href: "#/create" }, icon("plus"), el("span", { class: "topbar-create-label", text: "Create" })),
+      installAvailable
+        ? el(
+            "button",
+            {
+              class: "btn topbar-install",
+              type: "button",
+              text: "Install",
+              onclick: async () => {
+                if (!deferredInstallPrompt) return;
+                deferredInstallPrompt.prompt();
+                try { await deferredInstallPrompt.userChoice; } catch (err) {}
+                deferredInstallPrompt = null;
+                installAvailable = false;
+                render();
+              },
+            }
+          )
+        : null,
       el(
         "div",
         { class: "user-menu" + (userMenuOpen ? " open" : "") },

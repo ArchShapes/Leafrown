@@ -1,12 +1,18 @@
 /* Leafrown service worker: keeps the app shell offline. API calls always go to the network. */
-const CACHE = "leafrown-shell-v1674";
+const CACHE = "leafrown-shell-v1675";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=1674",
-  "/app.js?v=1674",
-  "/staffbadge-D97757.png?v=1674",
-  "/verifiedbadge-D97757.png?v=1674",
+  "/styles.css?v=1675",
+  "/app.js?v=1675",
+  "/manifest.webmanifest?v=1675",
+  "/staffbadge-D97757.png?v=1675",
+  "/verifiedbadge-D97757.png?v=1675",
+  "/icons/favicon.svg",
+  "/icons/favicon.ico",
+  "/icons/icon-192.png?v=1675",
+  "/icons/icon-512.png?v=1675",
+  "/icons/icon-maskable-512.png?v=1675",
   "/favicon.svg",
   "/favicon.ico",
   "/fonts/brass-mono-regular.woff2",
@@ -82,6 +88,27 @@ self.addEventListener("fetch", (event) => {
           if (res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  /* Media (images, video, audio): network first, so posts and videos are never stale. */
+  const isMedia =
+    request.destination === "image" ||
+    request.destination === "video" ||
+    request.destination === "audio" ||
+    /\.(png|jpe?g|gif|webp|svg|ico|mp4|webm|ogg|mp3|wav)$/i.test(url.pathname);
+  if (isMedia) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res && (res.ok || res.type === "opaque")) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return res;
         })
