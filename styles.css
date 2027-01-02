@@ -2097,7 +2097,8 @@ textarea.field {
 }
 .social-add-row { margin-top: 12px; margin-left: 26px; }
 .social-fields:empty + .social-add-row { margin-top: 2px; }
-.social-add-row .btn {
+.social-add-row .btn,
+.social-add-row .btn.small {
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
