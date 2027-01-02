@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.28";
+const APP_VERSION = "17.29";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2630,6 +2630,28 @@ function markLandingSeen() {
   }
 }
 
+/* Light reveal for the landing sections below the hero. */
+function initLandingReveal(root) {
+  if (!root || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const section = root.querySelector(".lp-points");
+  if (!section) return;
+  section.classList.add("lp-reveal");
+  const show = () => section.classList.add("lp-in");
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      show();
+      observer.disconnect();
+    }
+  }, { threshold: 0.12 });
+  observer.observe(section);
+  requestAnimationFrame(() => {
+    const box = section.getBoundingClientRect();
+    const height = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (box.top < height && box.bottom > 0) show();
+  });
+}
+
 function landingView(user) {
   const signedIn = !!user;
   const leaveLanding = () => {
@@ -2667,7 +2689,7 @@ function landingView(user) {
   const photo = (file, cls, alt) =>
     el("img", { class: cls, src: "/sample-posts/" + file + ".jpg?v=1333", alt });
   const point = (title, text) => el("div", {}, el("h2", { text: title }), el("p", { text }));
-  return el(
+  const view = el(
     "div",
     { class: "lp" },
     el(
@@ -2718,6 +2740,8 @@ function landingView(user) {
       )
     )
   );
+  initLandingReveal(view);
+  return view;
 }
 
 function authView() {
@@ -9322,7 +9346,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1728").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1729").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */

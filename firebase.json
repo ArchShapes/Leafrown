@@ -61,10 +61,6 @@
       {
         "source": "/discussion/**",
         "destination": "/post.html"
-      },
-      {
-        "source": "**",
-        "destination": "/post.html"
       }
     ],
     "headers": [
