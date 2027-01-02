@@ -8565,3 +8565,30 @@ html[data-theme="dark"] .feed-skeleton {
     transform: none;
   }
 }
+
+/* v17.27: orange text selection in both themes. Lighter tint in light mode
+   keeps dark text readable; stronger tint in dark mode keeps light text readable. */
+::selection,
+input::selection,
+textarea::selection {
+  background: rgba(201, 100, 66, 0.3);
+  color: var(--text);
+}
+::-moz-selection,
+input::-moz-selection,
+textarea::-moz-selection {
+  background: rgba(201, 100, 66, 0.3);
+  color: var(--text);
+}
+html[data-theme="dark"] ::selection,
+html[data-theme="dark"] input::selection,
+html[data-theme="dark"] textarea::selection {
+  background: rgba(201, 100, 66, 0.45);
+  color: var(--text);
+}
+html[data-theme="dark"] ::-moz-selection,
+html[data-theme="dark"] input::-moz-selection,
+html[data-theme="dark"] textarea::-moz-selection {
+  background: rgba(201, 100, 66, 0.45);
+  color: var(--text);
+}
