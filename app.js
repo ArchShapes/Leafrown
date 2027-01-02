@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.40";
+const APP_VERSION = "17.41";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -7345,7 +7345,7 @@ function settingsView() {
   const rerender = () => {
     const scroller = document.querySelector(".main");
     const pos = scroller ? scroller.scrollTop : window.scrollY;
-    rerender();
+    render();
     const next = document.querySelector(".main");
     if (next) next.scrollTop = pos;
     else window.scrollTo(0, pos);
@@ -9482,7 +9482,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1740").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1741").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
