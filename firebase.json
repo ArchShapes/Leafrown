@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "leafrown",
     "public": ".",
     "ignore": [
       "firebase.json",
@@ -8,7 +9,6 @@
       "**/node_modules/**",
       "AGENTS.md",
       "functions/**",
-      "firebase-functions/**",
       "migrations/**",
       "scripts/**",
       "freebuff-sites-build/**",
@@ -19,10 +19,6 @@
       "schema.sql",
       "_headers",
       "_redirects",
-      "index.html",
-      "200.html",
-      "landing.html",
-      "404.html",
       "test-mobile.html",
       "test-video.html",
       "shot-*.png",
@@ -34,20 +30,24 @@
     "trailingSlash": false,
     "rewrites": [
       {
-        "source": "/api{,/**}",
-        "function": "pagesProxy"
+        "source": "/post",
+        "destination": "/post.html"
       },
       {
-        "source": "/post{,/**}",
-        "function": "pagesProxy"
+        "source": "/post/**",
+        "destination": "/post.html"
       },
       {
-        "source": "/discussion{,/**}",
-        "function": "pagesProxy"
+        "source": "/discussion",
+        "destination": "/post.html"
+      },
+      {
+        "source": "/discussion/**",
+        "destination": "/post.html"
       },
       {
         "source": "**",
-        "function": "pagesProxy"
+        "destination": "/index.html"
       }
     ],
     "headers": [
@@ -66,18 +66,5 @@
         ]
       }
     ]
-  },
-  "functions": [
-    {
-      "source": "firebase-functions",
-      "codebase": "default",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "*.local"
-      ]
-    }
-  ]
+  }
 }

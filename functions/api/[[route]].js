@@ -912,6 +912,42 @@ function readCookie(request, name) {
   return null;
 }
 
+function bearerToken(request) {
+  const raw = request.headers.get("Authorization") || "";
+  const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(raw.trim());
+  return match ? match[1] : null;
+}
+
+/* web.app uses a token from localStorage when cross-site cookies are blocked.
+   The discussion logo is loaded by an <img> tag, which cannot send a header,
+   so that media URL can carry the same session token in its query string. */
+function sessionTokenFromRequest(request) {
+  const bearer = bearerToken(request);
+  if (bearer) return bearer;
+  if (["GET", "HEAD"].includes(request.method.toUpperCase())) {
+    const url = new URL(request.url);
+    if (/^\/api\/discussions\/[^/]+\/logo$/.test(url.pathname)) {
+      const query = url.searchParams.get("lf_token") || "";
+      if (/^[a-f0-9]{64}$/i.test(query)) return query;
+    }
+  }
+  return readCookie(request, SESSION_COOKIE);
+}
+
+/* Only a direct cross-origin request from the other public host gets the
+   token in the JSON body. Same-origin pages.dev keeps the HttpOnly cookie. */
+function sessionTokenForBody(request, session) {
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin") || "";
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    if (PUBLIC_HOSTS.includes(originHost) && originHost !== url.host.toLowerCase()) {
+      return { token: session.token };
+    }
+  } catch (err) {}
+  return {};
+}
+
 function sessionCookie(request, token, maxAgeSeconds) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin") || "";
@@ -1170,11 +1206,10 @@ async function startSession(request, env, userId) {
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
     .bind(await sha256Hex(token), userId, now, now + SESSION_MS)
     .run();
-  return sessionCookie(request, token, Math.floor(SESSION_MS / 1000));
+  return { token, cookie: sessionCookie(request, token, Math.floor(SESSION_MS / 1000)) };
 }
 
-async function currentUser(request, env) {
-  const token = readCookie(request, SESSION_COOKIE);
+async function userForSessionToken(env, token) {
   if (!token) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.bio, u.pronouns, u.socials, u.created_at AS createdAt,
@@ -1220,6 +1255,19 @@ async function currentUser(request, env) {
     timedOutUntil: row.timedOutUntil || null,
     termsVersion: row.termsVersion || 0,
   };
+}
+
+async function currentUser(request, env) {
+  const bearer = bearerToken(request);
+  if (bearer) {
+    const fromBearer = await userForSessionToken(env, bearer);
+    if (fromBearer) return fromBearer;
+  }
+  const cookie = readCookie(request, SESSION_COOKIE);
+  if (cookie && cookie !== bearer) return await userForSessionToken(env, cookie);
+  const mediaToken = sessionTokenFromRequest(request);
+  if (mediaToken && mediaToken !== bearer && mediaToken !== cookie) return await userForSessionToken(env, mediaToken);
+  return null;
 }
 
 function avatarUrlFor(userId, updatedAt) {
@@ -1910,7 +1958,7 @@ async function signup(request, env) {
     return fail("Could not create the account. Try again.", 500);
   }
 
-  const cookie = await startSession(request, env, id);
+  const session = await startSession(request, env, id);
   const user = {
     id,
     username,
@@ -1925,7 +1973,7 @@ async function signup(request, env) {
     termsVersion: TERMS_VERSION,
   };
   await addStaffLog(env, user, "account.create", "@" + username);
-  return json({ user }, 200, { "set-cookie": cookie });
+  return json({ user, ...sessionTokenForBody(request, session) }, 200, { "set-cookie": session.cookie });
 }
 
 async function signin(request, env) {
@@ -1966,7 +2014,7 @@ async function signin(request, env) {
     const signinIpHash = await sha256ForIp(signinIp);
     await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIpHash, row.id).run().catch(() => {});
   }
-  const cookie = await startSession(request, env, row.id);
+  const session = await startSession(request, env, row.id);
   const user = {
     id: row.id,
     username: row.username,
@@ -1982,7 +2030,7 @@ async function signin(request, env) {
     termsVersion: row.termsVersion || 0,
   };
   await addStaffLog(env, user, "auth.signin", "@" + row.username);
-  return json({ user }, 200, { "set-cookie": cookie });
+  return json({ user, ...sessionTokenForBody(request, session) }, 200, { "set-cookie": session.cookie });
 }
 
 async function forgotPassword(request, env) {
@@ -2027,8 +2075,8 @@ async function resetPassword(request, env) {
   await env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(password), u.id).run();
   await env.DB.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(Date.now(), u.id).run();
   await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run();
-  const cookie = await startSession(request, env, u.id);
-  return json({ ok: true }, 200, { "set-cookie": cookie });
+  const session = await startSession(request, env, u.id);
+  return json({ ok: true, ...sessionTokenForBody(request, session) }, 200, { "set-cookie": session.cookie });
 }
 
 async function changePassword(request, env, user) {
@@ -2097,7 +2145,7 @@ async function disableAccount(request, env, user) {
 }
 
 async function signout(request, env) {
-  const token = readCookie(request, SESSION_COOKIE);
+  const token = bearerToken(request) || readCookie(request, SESSION_COOKIE);
   if (token) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
   }
@@ -4493,10 +4541,10 @@ async function handleApi(context) {
         // No Origin and no Referer (some tools): still need a session cookie check below.
         // A normal browser write always sends Origin, so block cross-site here.
         if (origin || referer) return fail("That request was blocked.", 403);
-        if (!readCookie(request, SESSION_COOKIE) && path.startsWith("/signup") === false && path !== "/signin" && !path.startsWith("/password/")) {
+        if (!sessionTokenFromRequest(request) && path.startsWith("/signup") === false && path !== "/signin" && !path.startsWith("/password/")) {
           return fail("That request was blocked.", 403);
         }
-        if (path !== "/signup" && path !== "/signin" && path !== "/signout" && !path.startsWith("/password/") && !readCookie(request, SESSION_COOKIE)) {
+        if (path !== "/signup" && path !== "/signin" && path !== "/signout" && !path.startsWith("/password/") && !sessionTokenFromRequest(request)) {
           return fail("That request was blocked.", 403);
         }
       }

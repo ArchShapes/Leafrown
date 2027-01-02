@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.21";
+const APP_VERSION = "17.22";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -52,6 +52,22 @@ const SIGNED_IN_KEY = "leafrown-signed-in";
 /* "1" signed in, "0" signed out. Saved after the first credential check so
    later visits can paint the app frame without waiting for the network. */
 const AUTH_STATE_KEY = "leafrown-auth-state";
+const AUTH_TOKEN_KEY = "leafrown-session-token";
+
+function authToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (err) {}
+}
 
 function saveAuthState(user) {
   try {
@@ -63,6 +79,7 @@ function saveAuthState(user) {
       localStorage.removeItem(SIGNED_IN_KEY);
       localStorage.removeItem("leafrown-user");
       localStorage.setItem(AUTH_STATE_KEY, "0");
+      setAuthToken("");
     }
   } catch (err) {}
 }
@@ -86,18 +103,80 @@ let captchaPending = null; // while Cloudflare checks, the Sign in click waits h
 
 /* ---------- API ---------- */
 
+/* pages.dev uses relative /api. Firebase Hosting calls the Cloudflare API
+   directly. A token in localStorage is the fallback when web.app cannot
+   keep the cross-site session cookie. */
+const API_HOST = "leafrown.pages.dev";
+const API_ORIGIN = "https://" + API_HOST;
+
+function apiBase() {
+  return location.hostname.toLowerCase() === API_HOST ? "" : API_ORIGIN;
+}
+
+function apiEndpoint(path) {
+  return apiBase() + "/api" + path;
+}
+
+function apiCredentials() {
+  return apiBase() ? "include" : "same-origin";
+}
+
+function withAuthHeaders(headers) {
+  const out = { ...(headers || {}) };
+  if (apiBase()) {
+    const token = authToken();
+    if (token) out.Authorization = "Bearer " + token;
+  }
+  return out;
+}
+
+/* Server media URLs are relative /api paths. On web.app they must point at
+   pages.dev. The private discussion logo also carries the session token,
+   because an <img> tag cannot send the Authorization header. */
+function normalizeApiPayload(value) {
+  if (typeof value === "string") {
+    if (!apiBase() || !value.startsWith("/api/")) return value;
+    let out = apiBase() + value;
+    const token = authToken();
+    if (token && /^\/api\/discussions\/[^/]+\/logo(?:\?|$)/.test(value)) {
+      out += (out.includes("?") ? "&" : "?") + "lf_token=" + encodeURIComponent(token);
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = normalizeApiPayload(value[i]);
+    return value;
+  }
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) value[key] = normalizeApiPayload(value[key]);
+  }
+  return value;
+}
+
+function prepareApiPayload(payload) {
+  if (payload && typeof payload === "object") {
+    if (apiBase() && typeof payload.token === "string") {
+      setAuthToken(payload.token);
+      delete payload.token;
+    }
+    normalizeApiPayload(payload);
+  }
+  return payload;
+}
+
 async function api(path, options = {}) {
   const { body, timeout, ...rest } = options;
   const controller = timeout ? new AbortController() : null;
   let timer = null;
   if (controller) timer = setTimeout(() => controller.abort(), timeout);
+  const headers = withAuthHeaders(body ? { "content-type": "application/json", ...(rest.headers || {}) } : rest.headers);
   let response;
   try {
-    response = await fetch("/api" + path, {
-      credentials: "same-origin",
+    response = await fetch(apiEndpoint(path), {
+      credentials: apiCredentials(),
       signal: controller ? controller.signal : rest.signal,
       ...rest,
-      headers: body ? { "content-type": "application/json" } : rest.headers,
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
@@ -113,6 +192,7 @@ async function api(path, options = {}) {
   } catch (err) {
     payload = null;
   }
+  payload = prepareApiPayload(payload);
   if (!response.ok) {
     const error = new Error(payload?.error || "Something went wrong. Try again.");
     error.status = response.status;
@@ -1966,9 +2046,10 @@ function showPublishToast(text, pct) {
 function publishWithProgress(body) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/posts");
+    xhr.open("POST", apiEndpoint("/posts"));
     xhr.withCredentials = true;
     xhr.setRequestHeader("content-type", "application/json");
+    if (apiBase() && authToken()) xhr.setRequestHeader("Authorization", "Bearer " + authToken());
     let lastPct = -1;
     const tick = () => {
       try {
@@ -1983,7 +2064,7 @@ function publishWithProgress(body) {
     xhr.onerror = () => reject(new Error("Cannot reach the server. Check your connection."));
     xhr.onload = () => {
       let payload = null;
-      try { payload = JSON.parse(xhr.responseText || "null"); } catch (err) {}
+      try { payload = prepareApiPayload(JSON.parse(xhr.responseText || "null")); } catch (err) {}
       if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
       else reject(new Error((payload && payload.error) || "Something went wrong. Try again."));
     };
@@ -2338,7 +2419,7 @@ function route(hash) {
      reads the path, like /landing. */
   if (!raw && where.length < 2) {
     const clean = location.pathname.replace(/^\//, "");
-    if (clean && !["index.html", "200.html", "landing.html"].includes(clean)) raw = clean + location.search;
+    if (clean && !["index.html", "200.html", "post.html", "landing.html"].includes(clean)) raw = clean + location.search;
   }
   const [namePart, restPart] = raw.split("?");
   const [name, rest] = namePart.split("/");
@@ -2552,17 +2633,20 @@ function markLandingSeen() {
 
 function landingView(user) {
   const signedIn = !!user;
+  const leaveLanding = () => {
+    const here = route().name;
+    if (here === "post" || here === "discussion") render();
+    else go("#/");
+  };
   const startAuth = (mode) => {
     markLandingSeen();
     authMode = mode;
     authError = "";
     signupStartedAt = Date.now();
-    go("#/");
-    render();
+    leaveLanding();
   };
   const openApp = () => {
-    go("#/");
-    render();
+    leaveLanding();
   };
   const button = (text, onclick, cls) => el("button", { class: cls, type: "button", text, onclick });
   const themeSwitch = el("div", { class: "lp-theme", role: "group", "aria-label": "Theme" });
@@ -2817,8 +2901,9 @@ function resetPasswordView() {
     } catch (e) { resetCaptcha(); return fail(e.message); }
     authError = "";
     toast("Password changed. You are signed in.");
-    go("#/");
-    render();
+    const here = route().name;
+    if (here === "post" || here === "discussion") render();
+    else go("#/");
   });
   return el("div", { class: "auth" },
     el("div", { class: "auth-card" },
@@ -2886,9 +2971,10 @@ async function submitAuthInner(form, isIn) {
     draft = { image: null, images: [], gif: null, video: null, keepVideo: false, caption: "", tags: "", allowComments: true, allowGifs: true, followersOnly: false, friendsOnly: false, friendsComment: false, asBrand: false };
     toast("Account created.");
   }
-  /* A shared post link still works after the sign-in. */
-  go(isIn && location.hash.startsWith("#/post/") ? location.hash : "#/");
-  render();
+  /* A shared post or discussion link still works after the sign-in. */
+  const here = route().name;
+  if (here === "post" || here === "discussion") render();
+  else go("#/");
 }
 
 async function signOut() {
@@ -3235,7 +3321,8 @@ function canEditPost(post, viewer) {
 }
 
 async function fetchAsDataUrl(src) {
-  const res = await fetch(src, { credentials: "same-origin" });
+  const headers = apiBase() && src.startsWith(apiBase() + "/api/") ? withAuthHeaders({}) : undefined;
+  const res = await fetch(src, { credentials: apiCredentials(), headers });
   if (!res.ok) throw new Error("That image could not be loaded.");
   return readFileAsDataUrl(await res.blob());
 }
@@ -7884,10 +7971,10 @@ function terminalView(user) {
 
   /* Reads the terminal's live newline-delimited JSON stream. */
   const streamTerminal = async (command, onEvent) => {
-    const response = await fetch("/api/terminal", {
+    const response = await fetch(apiEndpoint("/terminal"), {
       method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      credentials: apiCredentials(),
+      headers: withAuthHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({ command, stream: true }),
     });
     const type = response.headers.get("content-type") || "";
@@ -9264,7 +9351,7 @@ async function waitForFonts() {
 
 /* Fetch the public captcha key and warm the fonts. Never blocks the frame. */
 function loadBootConfig() {
-  return fetch("/api/config", { headers: { accept: "application/json" } })
+  return fetch(apiEndpoint("/config"), { headers: { accept: "application/json" }, credentials: apiCredentials() })
     .then((answer) => answer.json())
     .then((config) => {
       captchaKey = String((config && config.turnstileSiteKey) || "");
@@ -9307,7 +9394,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1721").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1722").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */

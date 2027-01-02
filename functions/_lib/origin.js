@@ -38,7 +38,7 @@ export function corsHeaders(request) {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Accept, Range",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, Range, Authorization",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
