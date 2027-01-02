@@ -8181,7 +8181,24 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .profile-card.no-cover .profile-face { margin-top: 0; margin-left: 0; }
   .profile-card .profile-face .avatar.xl { width: 112px; height: 112px; font-size: 36px; }
   .profile-card .profile-meta { width: 100%; padding-top: 10px; }
-  .profile-card .profile-cover .picture-btn span { display: none; }
+  .profile-card .profile-cover .picture-btn,
+  .edit-media .profile-cover .picture-btn {
+    min-height: 24px;
+    padding: 0 10px;
+    font-size: 11px;
+    gap: 4px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    border: 0;
+    box-shadow: none;
+  }
+  .profile-card .profile-cover .picture-btn .icon,
+  .edit-media .profile-cover .picture-btn .icon {
+    display: none;
+  }
+  .profile-card .profile-cover .picture-btn span,
+  .edit-media .profile-cover .picture-btn span {
+    display: inline;
+  }
   .edit-media-links { margin-top: 8px; min-height: 0; }
   .social-field {
     grid-template-columns: 18px minmax(0, 1fr) auto;
