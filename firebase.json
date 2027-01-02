@@ -4,6 +4,7 @@
     "public": ".",
     "ignore": [
       "firebase.json",
+      "index.html",
       ".firebaserc",
       "**/.*",
       "**/node_modules/**",
@@ -63,7 +64,7 @@
       },
       {
         "source": "**",
-        "destination": "/index.html"
+        "destination": "/post.html"
       }
     ],
     "headers": [
