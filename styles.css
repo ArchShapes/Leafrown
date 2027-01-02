@@ -8736,7 +8736,6 @@ html[data-theme="dark"] textarea::-moz-selection {
   flex-direction: column;
   gap: 8px;
   padding: 4px 6px 12px;
-  border-bottom: 1px solid var(--border);
 }
 .side-mini-top {
   display: flex;
