@@ -8592,3 +8592,30 @@ html[data-theme="dark"] textarea::-moz-selection {
   background: rgba(201, 100, 66, 0.45);
   color: var(--text);
 }
+
+/* v17.28: no leftover orange focus box on social link controls after a mouse
+   or touch click. Keyboard focus still shows a clear orange outline. */
+.profile-social,
+.profile-socials a,
+.social-field .link-btn,
+.social-add-row .btn,
+.socials-header .btn {
+  -webkit-tap-highlight-color: transparent;
+}
+.profile-social:focus:not(:focus-visible),
+.profile-socials a:focus:not(:focus-visible),
+.social-field .link-btn:focus:not(:focus-visible),
+.social-add-row .btn:focus:not(:focus-visible),
+.socials-header .btn:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.profile-social:focus-visible,
+.profile-socials a:focus-visible,
+.social-field .link-btn:focus-visible,
+.social-add-row .btn:focus-visible,
+.socials-header .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
