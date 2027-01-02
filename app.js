@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.34";
+const APP_VERSION = "17.35";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2216,7 +2216,44 @@ function applyTheme() {
   return next;
 }
 
-function setThemePref(pref) {
+function lightModeWarned() {
+  try { return sessionStorage.getItem("leafrown-light-warned") === "1"; }
+  catch (err) { return false; }
+}
+function markLightModeWarned() {
+  try { sessionStorage.setItem("leafrown-light-warned", "1"); }
+  catch (err) { /* Private mode may block storage. */ }
+}
+
+function showLightModeWarning(onConfirm, onCancel) {
+  const previous = document.activeElement;
+  let done = false;
+  const close = (confirmed) => {
+    if (done) return;
+    done = true;
+    document.removeEventListener("keydown", onKey);
+    back.remove();
+    if (previous && previous.focus) previous.focus();
+    if (confirmed) onConfirm();
+    else onCancel();
+  };
+  const onKey = (event) => { if (event.key === "Escape") close(false); };
+  const yesButton = el("button", { class: "btn primary", type: "button", text: "Yeah", onclick: () => close(true) });
+  const noButton = el("button", { class: "btn", type: "button", text: "Back off", onclick: () => close(false) });
+  const dialog = el(
+    "div",
+    { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Enable light mode" },
+    el("h2", { class: "modal-title", text: "Do you wish to enable light mode?" }),
+    el("p", { class: "modal-body", text: "This may destroy your eyes." }),
+    el("div", { class: "modal-actions" }, noButton, yesButton)
+  );
+  const back = el("div", { class: "modal-back", onclick: (event) => { if (event.target === back) close(false); } }, dialog);
+  document.body.append(back);
+  document.addEventListener("keydown", onKey);
+  yesButton.focus();
+}
+
+function applyThemePref(pref) {
   if (!THEME_PREFS.includes(pref)) return;
   try {
     if (pref === "system") localStorage.removeItem(THEME_KEY);
@@ -2225,6 +2262,25 @@ function setThemePref(pref) {
     /* Private mode may block storage. The theme still works for this visit. */
   }
   applyTheme();
+}
+
+function setThemePref(pref) {
+  if (!THEME_PREFS.includes(pref)) return;
+  const next = pref === "system" ? (systemDark() ? "dark" : "light") : pref;
+  if (next === "light" && theme() === "dark" && !lightModeWarned()) {
+    showLightModeWarning(
+      () => {
+        markLightModeWarned();
+        applyThemePref(pref);
+        if (typeof render === "function") render();
+      },
+      () => {
+        markLightModeWarned();
+      }
+    );
+    return;
+  }
+  applyThemePref(pref);
 }
 
 window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
@@ -9408,7 +9464,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1734").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1735").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
