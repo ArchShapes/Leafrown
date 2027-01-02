@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.29";
+const APP_VERSION = "17.30";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -42,6 +42,7 @@ let popPostId = null;
 let popCommentId = null;
 let lastRouteKey = "";
 let userMenuOpen = false;
+let userMenuPop = false;
 let bootChecked = false; // false until the first login check ends
 let loadingData = false; // true while the app loads posts for a signed-in person
 /* Posts loading state for the home feed: "idle", "loading", "failed", "ok". */
@@ -8782,6 +8783,8 @@ function toggleMobileNav(open) {
 }
 
 function topbar(user) {
+  const popAvatar = userMenuPop;
+  userMenuPop = false;
   const menuItems = [
     { href: "#/u/" + encodeURIComponent(user.username), label: "Profile", name: "user" },
     { href: "#/settings", label: "Settings", name: "gear" },
@@ -8821,12 +8824,13 @@ function topbar(user) {
         el(
           "button",
           {
-            class: "user-menu-toggle",
+            class: "user-menu-toggle" + (popAvatar ? " avatar-pop" : ""),
             type: "button",
             "aria-label": "Account menu",
             "aria-expanded": userMenuOpen ? "true" : "false",
             onclick: (event) => {
               event.stopPropagation();
+              userMenuPop = true;
               toggleUserMenu();
             },
           },
@@ -9346,7 +9350,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1729").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1730").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */

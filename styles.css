@@ -8655,3 +8655,24 @@ html[data-theme="dark"] textarea::-moz-selection {
   .lp-theme button:active { transform: none; }
   .lp-reveal > div { opacity: 1; transform: none; transition: none; }
 }
+
+/* v17.30: press pop on the signed-in avatar. It stays snappy so the menu
+   opens at once, and it moves only the picture, never the layout. */
+@keyframes user-avatar-pop {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.user-menu-toggle .avatar {
+  transform-origin: 50% 50%;
+}
+.user-menu-toggle:active .avatar {
+  transform: scale(0.94);
+}
+.user-menu-toggle.avatar-pop .avatar {
+  animation: user-avatar-pop 230ms var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .user-menu-toggle:active .avatar { transform: none; }
+  .user-menu-toggle.avatar-pop .avatar { animation: none; }
+}
