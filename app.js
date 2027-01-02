@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.38";
+const APP_VERSION = "17.39";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -243,6 +243,7 @@ async function refresh() {
 async function refreshInner() {
   try {
     data = (await api("/state", { timeout: 10000 })) || { ...EMPTY_DATA };
+    data.posts = uniqueList(data.posts || []);
     applyFont(fontPref());
     saveAuthState(data.user);
   } catch (err) {
@@ -5092,7 +5093,7 @@ function rankPosts(posts, viewer) {
     if (mine) value *= 1.15;
     return value;
   };
-  return [...posts].sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
+  return uniqueList([...posts]).sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
 }
 
 function postFeed(user, posts, query, source = "") {
@@ -5206,6 +5207,7 @@ function feedHas(posts, id) {
 }
 
 function sentinelFeed(user, posts, query, source, globalOnly) {
+  posts = uniqueList(posts || []);
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
     feed.append(emptyState(query ? "No post matches \u201c" + query + "\u201d." : "No posts here."));
@@ -5357,6 +5359,7 @@ function sentinelFeed(user, posts, query, source, globalOnly) {
 
 
 function feedPage(user, posts, source) {
+  posts = uniqueList(posts || []);
   const feed = el("div", { class: "feed" });
   if (!posts.length) {
     feed.append(emptyState("No posts here."));
@@ -9479,7 +9482,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1738").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1739").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */

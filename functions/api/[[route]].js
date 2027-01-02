@@ -1185,7 +1185,12 @@ async function postsPage(env, user, before, globalOnly) {
     asBrand: !!r.asBrand,
     discussionId: r.discussionId || null,
   });
-  const posts = visible.map(norm);
+  const seenPostIds = new Set();
+  const posts = visible.map(norm).filter((p) => {
+    if (seenPostIds.has(p.id)) return false;
+    seenPostIds.add(p.id);
+    return true;
+  });
   const commentMap = {};
   for (const c of comments.results || []) (commentMap[c.postId] = commentMap[c.postId] || []).push({
     id: c.id, postId: c.postId, userId: c.userId, parentId: c.parentId || null,
@@ -1837,7 +1842,7 @@ async function buildState(env, user) {
       videoDuration: p.videoDuration || null,
       asBrand: !!p.asBrand,
       discussionId: p.discussionId || null,
-    })),
+    })).filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i),
     comments: (comments.results || []).filter((c) => !disabledIds.has(c.userId) && (staffViewer || !bannedIds.has(c.userId))),
     likes: likeMap,
     dislikes: dislikeMap,
