@@ -28,7 +28,23 @@
     ],
     "cleanUrls": true,
     "trailingSlash": false,
+    "redirects": [
+      {
+        "source": "/firebase",
+        "destination": "/",
+        "type": 301
+      },
+      {
+        "source": "/firebase.html",
+        "destination": "/",
+        "type": 301
+      }
+    ],
     "rewrites": [
+      {
+        "source": "/",
+        "destination": "/firebase.html"
+      },
       {
         "source": "/post",
         "destination": "/post.html"
