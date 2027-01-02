@@ -2077,7 +2077,7 @@ textarea.field {
   align-items: center;
   justify-content: center;
   width: 18px;
-  height: 44px;
+  height: 36px;
   color: var(--muted);
 }
 .social-field-icon .icon { width: 18px; height: 18px; }
@@ -2086,21 +2086,21 @@ textarea.field {
 .social-field .field {
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: 36px;
   padding: 0 14px;
 }
 .social-field .link-btn {
   grid-area: remove;
-  height: 44px;
-  min-height: 44px;
-  padding: 0 16px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
 }
 .social-add-row { margin-top: 12px; margin-left: 26px; }
 .social-fields:empty + .social-add-row { margin-top: 2px; }
 .social-add-row .btn {
-  height: 44px;
-  min-height: 44px;
-  padding: 0 16px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
 }
 .socials-header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
 
