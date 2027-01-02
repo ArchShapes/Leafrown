@@ -9350,7 +9350,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1730").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1731").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
