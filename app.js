@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.37";
+const APP_VERSION = "17.38";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2272,7 +2272,14 @@ function setThemePref(pref) {
       () => {
         markLightModeWarned();
         applyThemePref(pref);
-        if (typeof render === "function") render();
+        if (typeof render === "function") {
+          const scroller = document.querySelector(".main");
+          const pos = scroller ? scroller.scrollTop : window.scrollY;
+          render();
+          const next = document.querySelector(".main");
+          if (next) next.scrollTop = pos;
+          else window.scrollTo(0, pos);
+        }
       },
       () => {
         markLightModeWarned();
@@ -7332,6 +7339,14 @@ let settingsSaveSeq = 0;
 function settingsView() {
   const pref = themePref();
   const wrap = el("div");
+  const rerender = () => {
+    const scroller = document.querySelector(".main");
+    const pos = scroller ? scroller.scrollTop : window.scrollY;
+    rerender();
+    const next = document.querySelector(".main");
+    if (next) next.scrollTop = pos;
+    else window.scrollTo(0, pos);
+  };
   const staffPage = settingsCategory === "staff";
   wrap.append(el("div", { class: "page-head" }, el("h1", { text: staffPage ? "Staff" : "Settings" })));
   /* Cards go into one bucket each. The text sidebar shows one bucket at a time. */
@@ -7365,7 +7380,7 @@ function settingsView() {
       checked: on ? true : null,
       onchange: () => {
         setThemePref(option.value);
-        render();
+        rerender();
       },
     });
     group.append(
@@ -7403,7 +7418,7 @@ function settingsView() {
       checked: on ? true : null,
       onchange: () => {
         setNavPref(option.value);
-        render();
+        rerender();
       },
     });
     navGroup.append(
@@ -7441,7 +7456,7 @@ function settingsView() {
           onchange: () => {
             setFontPref(value);
             if (me()) saveSettings({ font: value }, "Font set to " + FONT_NAMES[value] + ".");
-            else render();
+            else rerender();
           },
         }),
         el("span", { class: "set-opt-text" },
@@ -7472,7 +7487,7 @@ function settingsView() {
     data.settings = { ...before, ...patch };
     applyFont(fontPref());
     syncSettingRows(data.settings);
-    render();
+    rerender();
     if (message) toast(message);
     try {
       const result = await api("/settings", { method: "PATCH", body: patch });
@@ -7487,11 +7502,11 @@ function settingsView() {
       data.settings = before;
       applyFont(fontPref());
       syncSettingRows(data.settings);
-      render();
+      rerender();
       toast(err.message);
       return;
     }
-    render();
+    rerender();
   };
 
   const toggleRow = (label, hint, checked, onChange, iconName = "gear", disabled = false, extraClass = "") => {
@@ -7549,7 +7564,7 @@ function settingsView() {
                 } catch (err) {
                   toast("Your browser did not answer. Check the site settings.");
                 }
-                render();
+                rerender();
               },
             })
       )
@@ -7603,7 +7618,7 @@ function settingsView() {
           }
           feedbackDraft = { text: "", image: null };
           toast("Feedback sent. Thank you.");
-          render();
+          rerender();
         });
       },
     },
@@ -7634,7 +7649,7 @@ function settingsView() {
             type: "button",
             onclick: () => {
               feedbackDraft.image = null;
-              render();
+              rerender();
             },
           }, icon("x"), "Remove")
         )
@@ -7860,7 +7875,7 @@ function settingsView() {
           type: "button",
           onclick: () => {
             settingsCategory = tab.id;
-            render();
+            rerender();
           },
         },
           icon(tab.icon),
@@ -7880,7 +7895,7 @@ function settingsView() {
     onclick: (event) => {
       event.preventDefault();
       settingsCategory = "";
-      render();
+      rerender();
     },
   }, icon("arrowLeft"), staffPage ? " Settings" : " Back");
   const content = el("div", { class: "settings-content" }, ...(sections[active] || []));
@@ -9464,7 +9479,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1737").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1738").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
