@@ -6495,6 +6495,13 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 }
 .settings-back { align-self: flex-start; }
 
+/* Settings must scroll to their last card. */
+.main:has(.settings-detail) { padding-bottom: 200px; }
+@media (max-width: 780px) {
+  .main:has(.settings-detail) { padding-bottom: 140px; }
+}
+html[data-mobile="on"] .main:has(.settings-detail) { padding-bottom: 140px; }
+
 /* Settings stay still when an option changes or a category opens. */
 .settings-cats,
 .settings-detail {
@@ -8407,7 +8414,7 @@ html[data-mobile="on"] .post-video-wrap .vp-media {
 .terminal-step.fail .terminal-step-text { color: #ffab91; }
 body.terminal-pip {
   margin: 0;
-  padding: 10px;
+  padding: 0;
   height: 100vh;
   box-sizing: border-box;
   overflow: hidden;
@@ -8420,6 +8427,9 @@ body.terminal-pip .terminal {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
 }
 body.terminal-pip .terminal-bar { display: none; }
 body.terminal-pip .terminal-body {
