@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.30";
+const APP_VERSION = "17.32";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -8936,6 +8936,7 @@ function sidebar(user) {
         current.name === "profile" &&
         String(current.username).toLowerCase() === user.username.toLowerCase(),
     },
+    { href: "#/settings", label: "Settings", name: "gear", active: current.name === "settings" },
   ];
 
   const nav = el("nav", { class: "nav", "aria-label": "Main" });
@@ -8962,10 +8963,73 @@ function sidebar(user) {
       )
     );
   }
+
+  const postCount = (data.posts || []).filter((p) => p.userId === user.id).length;
+  const followerCount = typeof user.followerCount === "number" ? user.followerCount : null;
+
+  const mini = el(
+    "div",
+    { class: "side-mini" },
+    el(
+      "div",
+      { class: "side-mini-top" },
+      avatar(user, "md"),
+      el(
+        "div",
+        { class: "side-mini-meta" },
+        el("div", { class: "side-mini-name", text: user.name || user.username }),
+        el("div", { class: "side-mini-handle", text: "@" + user.username })
+      )
+    ),
+    el(
+      "div",
+      { class: "side-mini-counts" },
+      el("span", { text: postCount + (postCount === 1 ? " post" : " posts") }),
+      followerCount !== null
+        ? el("span", { text: followerCount + (followerCount === 1 ? " follower" : " followers") })
+        : null
+    )
+  );
+
+  const footer = el(
+    "div",
+    { class: "side-foot" },
+    el(
+      "div",
+      { class: "side-foot-row" },
+      el("span", { class: "side-foot-version", text: "v" + APP_VERSION }),
+      el(
+        "button",
+        {
+          class: "btn side-foot-btn",
+          type: "button",
+          "aria-label": "Toggle theme",
+          onclick: () => {
+            setThemePref(theme() === "dark" ? "light" : "dark");
+            render();
+          },
+        },
+        icon(theme() === "dark" ? "sun" : "moon")
+      ),
+      el(
+        "button",
+        {
+          class: "btn side-foot-btn",
+          type: "button",
+          "aria-label": "Sign out",
+          onclick: signOut,
+        },
+        icon("logout")
+      )
+    )
+  );
+
   return el(
     "aside",
     { class: "side" + (user.staff ? " side-staff" : ""), id: "side-nav" },
-    nav
+    mini,
+    nav,
+    footer
   );
 }
 
@@ -9350,7 +9414,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1731").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1732").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */

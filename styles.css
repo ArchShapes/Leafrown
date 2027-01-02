@@ -21,7 +21,7 @@
 :root {
   color-scheme: light;
   --bg: #FAFAFA;
-  --surface: #ffffff;
+  --surface: #F1F1F3;
   --surface-soft: #ffffff;
   --border: #E4E4E7;
   --border-strong: #E4E4E7;
@@ -8675,4 +8675,94 @@ html[data-theme="dark"] textarea::-moz-selection {
 @media (prefers-reduced-motion: reduce) {
   .user-menu-toggle:active .avatar { transform: none; }
   .user-menu-toggle.avatar-pop .avatar { animation: none; }
+}
+
+/* v17.32: sidebar settle motion, mini card, footer. */
+.side .navlink,
+.side .btn,
+.side button {
+  transform-origin: 50% 50%;
+  transition: transform 180ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .side .navlink:hover,
+  .side .btn:hover,
+  .side button:hover {
+    transform: translateY(-1px) scale(1.025);
+    box-shadow: none;
+  }
+}
+.side .navlink:active,
+.side .btn:active,
+.side button:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .side .navlink,
+  .side .btn,
+  .side button {
+    transition: none;
+  }
+  .side .navlink:hover,
+  .side .btn:hover,
+  .side button:hover,
+  .side .navlink:active,
+  .side .btn:active,
+  .side button:active {
+    transform: none;
+  }
+}
+
+.side-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.side-mini-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.side-mini-meta {
+  min-width: 0;
+}
+.side-mini-name {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-mini-handle {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-mini-counts {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+}
+.side-foot-version {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: "Brass Mono", monospace;
+}
+.side-foot-btn {
+  padding: 6px 8px;
 }
