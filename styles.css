@@ -7971,7 +7971,7 @@ html[data-theme="dark"] .btn.danger:focus-visible {
 }
 
 /* ---------- v15.75: landing page (lp-) ---------- */
-.lp { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px) 56px; font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif; }
+.lp { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px) 56px; font-family: "Public Sans", ui-sans-serif, system-ui, sans-serif; }
 .lp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0; }
 .lp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
 .lp-brand img { display: block; width: 28px; height: 28px; border-radius: 7px; }
