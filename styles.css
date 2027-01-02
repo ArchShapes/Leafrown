@@ -8491,3 +8491,77 @@ html[data-theme="dark"] .feed-skeleton {
     background: var(--skeleton-base);
   }
 }
+
+/* v17.25: settle motion for main action buttons. Transform only, so the
+   layout never moves and text is never clipped. No glow or accent shadow. */
+.lp .lp-go,
+.lp .lp-signin,
+.auth-card .btn.primary.block,
+.create-form .create-foot .btn.primary,
+.btn.primary.say-send,
+.btn.primary.dm-send,
+.btn.primary.feedback-send,
+.btn.primary.edit-save,
+.posts-loading .btn.primary {
+  transform-origin: 50% 50%;
+  transition: transform 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lp .lp-go:hover:not(:disabled),
+  .lp .lp-signin:hover:not(:disabled),
+  .auth-card .btn.primary.block:hover:not(:disabled),
+  .create-form .create-foot .btn.primary:hover:not(:disabled),
+  .btn.primary.say-send:hover:not(:disabled),
+  .btn.primary.dm-send:hover:not(:disabled),
+  .btn.primary.feedback-send:hover:not(:disabled),
+  .btn.primary.edit-save:hover:not(:disabled),
+  .posts-loading .btn.primary:hover:not(:disabled) {
+    transform: translateY(-1px) scale(1.025);
+    box-shadow: none;
+  }
+}
+.lp .lp-go:active:not(:disabled),
+.lp .lp-signin:active:not(:disabled),
+.auth-card .btn.primary.block:active:not(:disabled),
+.create-form .create-foot .btn.primary:active:not(:disabled),
+.btn.primary.say-send:active:not(:disabled),
+.btn.primary.dm-send:active:not(:disabled),
+.btn.primary.feedback-send:active:not(:disabled),
+.btn.primary.edit-save:active:not(:disabled),
+.posts-loading .btn.primary:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .lp-go,
+  .lp .lp-signin,
+  .auth-card .btn.primary.block,
+  .create-form .create-foot .btn.primary,
+  .btn.primary.say-send,
+  .btn.primary.dm-send,
+  .btn.primary.feedback-send,
+  .btn.primary.edit-save,
+  .posts-loading .btn.primary {
+    transition: none;
+  }
+  .lp .lp-go:hover:not(:disabled),
+  .lp .lp-signin:hover:not(:disabled),
+  .auth-card .btn.primary.block:hover:not(:disabled),
+  .create-form .create-foot .btn.primary:hover:not(:disabled),
+  .btn.primary.say-send:hover:not(:disabled),
+  .btn.primary.dm-send:hover:not(:disabled),
+  .btn.primary.feedback-send:hover:not(:disabled),
+  .btn.primary.edit-save:hover:not(:disabled),
+  .posts-loading .btn.primary:hover:not(:disabled),
+  .lp .lp-go:active:not(:disabled),
+  .lp .lp-signin:active:not(:disabled),
+  .auth-card .btn.primary.block:active:not(:disabled),
+  .create-form .create-foot .btn.primary:active:not(:disabled),
+  .btn.primary.say-send:active:not(:disabled),
+  .btn.primary.dm-send:active:not(:disabled),
+  .btn.primary.feedback-send:active:not(:disabled),
+  .btn.primary.edit-save:active:not(:disabled),
+  .posts-loading .btn.primary:active:not(:disabled) {
+    transform: none;
+  }
+}

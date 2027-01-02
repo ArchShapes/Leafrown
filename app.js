@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.24";
+const APP_VERSION = "17.25";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -2427,7 +2427,6 @@ function route(hash) {
   if (name === "create") return { name: "create", edit: restPart ? (new URLSearchParams(restPart).get("edit") || "") : "" };
   if (name === "settings") return { name: "settings" };
   if (name === "terminal") return { name: "terminal" };
-  if (name === "reset-password") return { name: "reset-password" };
   if (name === "landing") return { name: "landing" };
   if (name === "friends") return { name: "friends" };
   if (name === "notifications") return { name: "notifications" };
@@ -2825,17 +2824,6 @@ function authView() {
         text: isIn ? "Sign in to share posts with people." : "Make an account to post text and images.",
       }),
       form,
-      isIn
-        ? el(
-            "p",
-            { class: "switch" },
-            el("button", {
-              type: "button",
-              text: "Forgot your password?",
-              onclick: () => { go("#/reset-password"); render(); },
-            })
-          )
-        : null,
       el(
         "p",
         { class: "switch" },
@@ -2853,65 +2841,6 @@ function authView() {
       )
     )
   );
-}
-
-function resetPasswordView() {
-  const form = el("form", { class: "form", novalidate: true });
-  const msg = el("p", { class: "notice", text: "Type your username. We will email a 6-digit code to the email on your account. Then use the code here to set a new password." });
-  const err = el("p", { class: "err", role: "alert", hidden: true });
-  const ok = el("p", { class: "notice", hidden: true });
-  const fail = (m) => { err.textContent = m; err.hidden = !m; ok.hidden = true; };
-  form.append(
-    el("div", {}, el("label", { class: "label", for: "reset-username", text: "Username" }),
-      el("input", { class: "field", id: "reset-username", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false", placeholder: "yourname", maxlength: "20" })),
-    el("div", {}, el("label", { class: "label", for: "reset-code", text: "6-digit code from email" }),
-      el("input", { class: "field", id: "reset-code", name: "code", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "123456", maxlength: "6" })),
-    el("div", {}, el("label", { class: "label", for: "reset-password", text: "New password" }),
-      el("input", { class: "field", id: "reset-password", name: "password", type: "password", autocomplete: "new-password", placeholder: "At least 6 characters" })),
-    captchaBox(),
-    err, ok,
-    el("button", { class: "btn", type: "button", id: "reset-send", text: "Email me a code" }),
-    el("button", { class: "btn primary block", type: "submit", text: "Set new password" })
-  );
-  mountCaptcha(form.querySelector(".captcha-box"));
-  form.querySelector("#reset-send").addEventListener("click", async () => {
-    const username = form.elements.username.value.trim().toLowerCase();
-    if (!username) return fail("Type your username.");
-    if (captchaKey && !captchaToken) { const passed = await runCaptcha(form.querySelector(".captcha-box")); if (!passed) return fail("Finish the captcha first, then try again."); }
-    try {
-      await api("/password/forgot", { method: "POST", body: { username, cfToken: captchaToken } });
-    } catch (e) { resetCaptcha(); return fail(e.message); }
-    resetCaptcha();
-    err.hidden = true;
-    ok.textContent = "If that account has an email, a code is on its way. Check your inbox.";
-    ok.hidden = false;
-  });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const username = form.elements.username.value.trim().toLowerCase();
-    const code = form.elements.code.value.trim();
-    const password = form.elements.password.value;
-    if (!username) return fail("Type your username.");
-    if (!/^\d{6}$/.test(code)) return fail("Type the 6-digit code from the email.");
-    if (password.length < 6) return fail("Use a password with at least 6 characters.");
-    if (captchaKey && !captchaToken) { const passed = await runCaptcha(form.querySelector(".captcha-box")); if (!passed) return fail("Finish the captcha first, then try again."); }
-    try {
-      await api("/password/reset", { method: "POST", body: { username, code, password, cfToken: captchaToken } });
-      await refresh();
-    } catch (e) { resetCaptcha(); return fail(e.message); }
-    authError = "";
-    toast("Password changed. You are signed in.");
-    const here = route().name;
-    if (here === "post" || here === "discussion") render();
-    else go("#/");
-  });
-  return el("div", { class: "auth" },
-    el("div", { class: "auth-card" },
-      el("h1", { class: "auth-brand", text: "Leafrown" }),
-      el("p", { class: "auth-sub", text: "Restore your password." }),
-      msg, form,
-      el("p", { class: "switch" }, "Remembered it? ",
-        el("button", { type: "button", text: "Sign in", onclick: () => { authMode = "in"; go("#/"); render(); } }))));
 }
 
 async function submitAuth(form, isIn) {
@@ -6595,7 +6524,7 @@ function createBackgroundView(user) {
   let bgHash = createBackHash;
   if (!bgHash || route(bgHash).name === "create") bgHash = "#/";
   const bg = route(bgHash);
-  if (bg.name === "landing" || bg.name === "reset-password") return homeView(user);
+  if (bg.name === "landing") return homeView(user);
   return viewFor(user, bg);
 }
 
@@ -9167,7 +9096,6 @@ function viewFor(user, current = route()) {
   }
   if (current.name === "settings") return settingsView();
   if (current.name === "terminal") return user.staff ? terminalView(user) : notFound("This page is for the team.");
-  if (current.name === "reset-password") return resetPasswordView();
   if (current.name === "friends") return friendsView(user);
   if (current.name === "notifications") return notificationsView(user);
   if (current.name === "feedback") return user.staff ? feedbackView(user) : notFound("This page is for the team.");
@@ -9394,7 +9322,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1724").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1725").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
