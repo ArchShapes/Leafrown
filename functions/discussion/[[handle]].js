@@ -3,6 +3,7 @@
 /* global Response */
 import { censorText, escHtml } from "../_lib/censor.js";
 import { EMBED_COLOR } from "../_lib/embed.js";
+import { publicOrigin } from "../_lib/origin.js";
 
 function embedPage({ title, description, appUrl }) {
   const t = escHtml(title);
@@ -38,7 +39,7 @@ ${metas.join("\n")}
 export async function onRequest(context) {
   const { request, env, params } = context;
   const url = new URL(request.url);
-  const origin = url.origin;
+  const origin = publicOrigin(request, url);
   const handle = String(params.handle || "").trim();
   const appUrl = origin + "/#/discussion/" + encodeURIComponent(handle);
   const html = (body, status = 200) =>

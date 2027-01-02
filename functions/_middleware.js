@@ -4,6 +4,7 @@
 /* global Response */
 
 import { EMBED_COLOR } from "./_lib/embed.js";
+import { publicOrigin } from "./_lib/origin.js";
 
 export async function onRequest(context) {
   const ua = context.request.headers.get("user-agent") || "";
@@ -34,7 +35,7 @@ export async function onRequest(context) {
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Leafrown" />
 <meta property="og:description" content="a small place to share posts." />
-<meta property="og:url" content="${url.origin}/" />
+<meta property="og:url" content="${publicOrigin(context.request, url)}/" />
 <meta name="theme-color" content="${EMBED_COLOR}" />
 <meta name="twitter:card" content="summary" />
 </head>

@@ -3,6 +3,7 @@
 /* global Response */
 import { censorText, escHtml } from "../_lib/censor.js";
 import { EMBED_COLOR } from "../_lib/embed.js";
+import { publicOrigin } from "../_lib/origin.js";
 
 /* New videos live in Neon Postgres. Old ones stay in the D1 video databases. */
 async function neonVideoInfo(env, postId) {
@@ -88,7 +89,7 @@ ${metas.join("\n")}
 export async function onRequest(context) {
   const { request, env, params } = context;
   const url = new URL(request.url);
-  const origin = url.origin;
+  const origin = publicOrigin(request, url);
   const postId = String(params.id || "");
   const source = url.searchParams.get("source") || "link";
   const appUrl = origin + "/#/post/" + encodeURIComponent(postId) + "?source=" + encodeURIComponent(source);

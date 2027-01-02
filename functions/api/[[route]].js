@@ -1,6 +1,8 @@
 // Leafrown API — Cloudflare Pages Functions + D1.
 // All routes live under /api.
 
+import { PUBLIC_HOSTS, forwardedHost, corsHeaders } from "../_lib/origin.js";
+
 const SESSION_COOKIE = "lf_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const TERMS_VERSION = 1;
@@ -754,7 +756,16 @@ function imageDataProblem(value) {
   return "";
 }
 
-function clientIp(request) {
+function clientIp(request, env) {
+  /* The Firebase proxy is a server, so Cloudflare sees the function IP.
+     When PROXY_SECRET is set on both sides, trust the visitor IP the proxy
+     forwards. Without it, fall back to the normal Cloudflare IP. */
+  const proxySecret = env && env.PROXY_SECRET ? String(env.PROXY_SECRET) : "";
+  if (proxySecret) {
+    const got = request.headers.get("x-leafrown-proxy-secret") || "";
+    const visitor = (request.headers.get("x-leafrown-client-ip") || "").trim();
+    if (got === proxySecret && visitor) return visitor;
+  }
   const cf = request.headers.get("cf-connecting-ip");
   if (cf) return cf.trim();
   const forwarded = request.headers.get("x-forwarded-for") || "";
@@ -789,7 +800,7 @@ async function captchaProblem(request, env, token) {
     const form = new FormData();
     form.append("secret", String(env.TURNSTILE_SECRET));
     form.append("response", answer);
-    const ip = clientIp(request);
+    const ip = clientIp(request, env);
     if (ip) form.append("remoteip", ip);
     const res = await fetch(TURNSTILE_URL, { method: "POST", body: form });
     const out = await res.json();
@@ -902,8 +913,18 @@ function readCookie(request, name) {
 }
 
 function sessionCookie(request, token, maxAgeSeconds) {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin") || "";
+  let originHost = "";
+  try { originHost = new URL(origin).host.toLowerCase(); } catch (err) { originHost = ""; }
+  /* Through the Firebase proxy the browser sees a same-origin cookie on
+     leafrown.web.app, so Lax is enough. A direct cross-origin call from
+     leafrown.web.app to leafrown.pages.dev needs None + Secure. */
+  const viaProxy = forwardedHost(request) !== "";
+  const crossOrigin = !!originHost && PUBLIC_HOSTS.includes(originHost) && originHost !== url.host.toLowerCase() && !viaProxy;
+  const sameSite = crossOrigin ? "None" : "Lax";
+  const secure = crossOrigin || url.protocol === "https:" ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
 /* ---------- passwords and sessions ---------- */
@@ -1026,7 +1047,7 @@ async function rateLimitProblem(request, env, userId) {
   if (userId) {
     key += "|u:" + userId;
   } else {
-    const ip = clientIp(request);
+    const ip = clientIp(request, env);
     key += "|ip:" + (ip ? await sha256Hex(ip) : "unknown");
   }
   const now = Date.now();
@@ -1828,7 +1849,7 @@ async function signup(request, env) {
   }
   const reservedDefault = reservedNameError(username, null);
   if (reservedDefault) return fail("This username is unavailable.");
-  const ip = clientIp(request);
+  const ip = clientIp(request, env);
   const ipHash = ip ? await sha256ForIp(ip) : null;
   /* Spam bot checks. Each one fails quiet, like a normal error. */
   if (String(body.leafrownField || "").trim()) return fail("That request was blocked.", 403);
@@ -1940,7 +1961,7 @@ async function signin(request, env) {
   /* A disabled account comes back with all its posts on the next sign in. */
   await env.DB.prepare("UPDATE users SET disabled_at = NULL WHERE id = ?").bind(row.id).run();
 
-  const signinIp = clientIp(request);
+  const signinIp = clientIp(request, env);
   if (signinIp) {
     const signinIpHash = await sha256ForIp(signinIp);
     await env.DB.prepare("UPDATE users SET last_ip = ? WHERE id = ?").bind(signinIpHash, row.id).run().catch(() => {});
@@ -3925,7 +3946,7 @@ async function setIpBan(request, env, user) {
     if (!ip || ip.length > 64) return fail("Pick a person with a last IP first.");
     ipHash = await sha256ForIp(ip);
   }
-  const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
+  const requesterHash = clientIp(request, env) ? await sha256ForIp(clientIp(request, env)) : null;
   if (banned && requesterHash && ipHash === requesterHash) return fail("You cannot ban your own IP.", 403);
   if (banned) {
     await env.DB.prepare(
@@ -4187,7 +4208,7 @@ async function executeTerminal(request, env, user, emit, raw) {
     });
     if (stopped) return;
     await step("Banning IP address…", "IP address banned successfully.", async () => {
-      const requesterHash = clientIp(request) ? await sha256ForIp(clientIp(request)) : null;
+      const requesterHash = clientIp(request, env) ? await sha256ForIp(clientIp(request, env)) : null;
       if (requesterHash && target.lastIp === requesterHash) throw termError("You cannot ban your own IP.", 126);
       await env.DB.prepare(
         "INSERT INTO ip_bans (ip, banned_at) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET banned_at = excluded.banned_at"
@@ -4434,7 +4455,7 @@ async function runTerminal(request, env, user) {
 
 /* ---------- entry ---------- */
 
-export async function onRequest(context) {
+async function handleApi(context) {
   const { request, env } = context;
   if (!env.DB) return fail("The database is not connected.", 500);
 
@@ -4452,14 +4473,22 @@ export async function onRequest(context) {
     if (!["GET", "HEAD"].includes(method)) {
       const origin = request.headers.get("Origin");
       const referer = request.headers.get("Referer");
-      const host = new URL(request.url).host;
+      const host = new URL(request.url).host.toLowerCase();
       const check = origin || referer;
       let sameSite = false;
+      let allowedPair = false;
       if (check) {
-        try { sameSite = new URL(check).host === host; } catch (err) { sameSite = false; }
+        try {
+          const checkHost = new URL(check).host.toLowerCase();
+          /* Allow the two public hosts in either direction: direct calls
+             web.app -> pages.dev and proxied calls through Firebase. */
+          allowedPair = PUBLIC_HOSTS.includes(checkHost) && (PUBLIC_HOSTS.includes(host) || forwardedHost(request) === checkHost);
+          sameSite = checkHost === host || allowedPair;
+        } catch (err) { sameSite = false; allowedPair = false; }
       }
       const secFetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase();
-      if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") sameSite = false;
+      const crossSite = secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none";
+      if (crossSite && !allowedPair) sameSite = false;
       if (!sameSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") {
         // No Origin and no Referer (some tools): still need a session cookie check below.
         // A normal browser write always sends Origin, so block cross-site here.
@@ -4478,7 +4507,7 @@ export async function onRequest(context) {
       return json({ turnstileSiteKey: turnstileOn(env) ? String(env.TURNSTILE_SITE_KEY) : "" });
     }
 
-    const requestIp = clientIp(request);
+    const requestIp = clientIp(request, env);
     if (["/signup", "/signin", "/password/forgot", "/password/reset"].includes(path) && method === "POST") {
       if (await ipIsBanned(env, requestIp)) return fail(IP_BAN_MESSAGE, 403);
     }
@@ -4781,4 +4810,22 @@ export async function onRequest(context) {
     console.error("api error", err);
     return fail("The server had a problem.", 500);
   }
+}
+
+/* Every API reply gets CORS headers for the two public hosts. */
+export async function onRequest(context) {
+  const { request } = context;
+  const cors = corsHeaders(request);
+  if (request.method.toUpperCase() === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors });
+  }
+  const response = await handleApi(context);
+  if (!Object.keys(cors).length) return response;
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }

@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.17";
+const APP_VERSION = "17.18";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -5752,9 +5752,9 @@ function editDiscussionForm(disc) {
     value: disc.handle, placeholder: "your-link",
     oninput: () => paintLogo(),
   });
-  const handleNote = el("span", { class: "handle-note", text: "leafrown.pages.dev/discussion/" });
+  const handleNote = el("span", { class: "handle-note", text: location.host + "/discussion/" });
   const paintHandleNote = () => {
-    handleNote.textContent = "leafrown.pages.dev/discussion/" + (handleInput.value.trim().toLowerCase() || "");
+    handleNote.textContent = location.host + "/discussion/" + (handleInput.value.trim().toLowerCase() || "");
   };
   handleInput.addEventListener("input", paintHandleNote);
   paintHandleNote();
@@ -6706,7 +6706,7 @@ function createView(user, forDiscussion = null, options = {}) {
     const dHandleNote = discCard.querySelector(".handle-note");
     dHandleInput.addEventListener("input", () => {
       discDraft.handle = dHandleInput.value;
-      if (dHandleNote) dHandleNote.textContent = "leafrown.pages.dev/discussion/" + dHandleInput.value.trim().toLowerCase();
+      if (dHandleNote) dHandleNote.textContent = location.host + "/discussion/" + dHandleInput.value.trim().toLowerCase();
     });
 
     const backToChoices = () => { createView._choice = null; createView._discStep = 1; render(); };
@@ -6805,7 +6805,7 @@ function createView(user, forDiscussion = null, options = {}) {
           { class: "field-group" },
           el("label", { class: "label", for: "discussion-handle", text: "Link (handle)" }),
           dHandleInput,
-          el("p", { class: "notice handle-note", text: "leafrown.pages.dev/discussion/" + (discDraft.handle || dHandleInput.value || "").trim().toLowerCase() })
+          el("p", { class: "notice handle-note", text: location.host + "/discussion/" + (discDraft.handle || dHandleInput.value || "").trim().toLowerCase() })
         ),
         el(
           "div",
@@ -9307,7 +9307,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1717").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1718").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
