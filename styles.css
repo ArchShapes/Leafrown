@@ -6757,7 +6757,7 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
   gap: 6px;
   margin-top: -4.1px;
   border-radius: 14px;
-  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+  transition: transform 180ms ease-out;
   will-change: transform;
 }
 .topbar-create .icon {
@@ -6767,7 +6767,6 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 @media (hover: hover) and (pointer: fine) {
   .topbar-create:hover {
     transform: translateY(-2px) scale(1.03);
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent);
   }
   .topbar-create:hover .icon {
     transform: rotate(90deg);
@@ -8396,7 +8395,7 @@ html[data-theme="dark"] .feed-skeleton {
 }
 .skeleton-card:hover { border-color: var(--border); }
 .skeleton-media {
-  width: auto;
+  width: calc(100% + 2 * var(--post-pad-x));
   aspect-ratio: 16 / 9;
   border-radius: 0;
   margin: 0 calc(-1 * var(--post-pad-x));
