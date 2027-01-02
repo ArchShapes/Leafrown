@@ -6495,12 +6495,17 @@ html[data-mobile="on"] .settings-cat { width: 100%; white-space: normal; }
 }
 .settings-back { align-self: flex-start; }
 
-/* Settings must scroll to their last card. */
-.main:has(.settings-detail) { padding-bottom: 200px; }
-@media (max-width: 780px) {
-  .main:has(.settings-detail) { padding-bottom: 140px; }
+/* Settings detail views scroll on their own, so the last option is reachable. */
+.main:has(.settings-detail) { overflow: hidden !important; }
+.main:has(.settings-detail) > div {
+  max-height: 100%;
+  overflow-y: auto;
+  padding-bottom: 160px;
 }
-html[data-mobile="on"] .main:has(.settings-detail) { padding-bottom: 140px; }
+@media (max-width: 780px) {
+  .main:has(.settings-detail) > div { padding-bottom: 120px; }
+}
+html[data-mobile="on"] .main:has(.settings-detail) > div { padding-bottom: 120px; }
 
 /* Settings stay still when an option changes or a category opens. */
 .settings-cats,
