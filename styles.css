@@ -2062,23 +2062,46 @@ textarea.field {
 .social-fields {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .social-field {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 2fr) minmax(0, 1fr) auto;
+  grid-template-areas: "icon url label remove";
   align-items: center;
   gap: 8px;
 }
 .social-field-icon {
+  grid-area: icon;
   display: inline-flex;
-  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 44px;
   color: var(--muted);
 }
 .social-field-icon .icon { width: 18px; height: 18px; }
-.social-field .field { flex: 1 1 auto; min-width: 0; }
-.social-field .field:first-of-type { flex: 2 1 auto; }
-.social-field .link-btn { flex: none; }
-.social-add-row { margin-top: 8px; }
+.social-field .social-url { grid-area: url; }
+.social-field .social-label { grid-area: label; }
+.social-field .field {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+}
+.social-field .link-btn {
+  grid-area: remove;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+}
+.social-add-row { margin-top: 12px; margin-left: 26px; }
+.social-fields:empty + .social-add-row { margin-top: 2px; }
+.social-add-row .btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+}
 .socials-header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
 
 .profile-stats {
@@ -8159,7 +8182,13 @@ html[data-theme="dark"] .btn.danger:focus-visible {
   .profile-card .profile-meta { width: 100%; padding-top: 10px; }
   .profile-card .profile-cover .picture-btn span { display: none; }
   .edit-media-links { margin-top: 8px; min-height: 0; }
-  .social-field { flex-wrap: wrap; }
+  .social-field {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon url url"
+      ". label remove";
+    row-gap: 8px;
+  }
 }
 
 /* v16.77: larger desktop feed; fixed non-scrolling sidebar; only feed scrolls. */

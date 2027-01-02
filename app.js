@@ -1,7 +1,7 @@
 // Leafrown — a small social app.
 // Accounts, posts, likes and comments live in Cloudflare D1 (see functions/api).
 
-const APP_VERSION = "17.16";
+const APP_VERSION = "17.17";
 const TERMS_VERSION = 1;
 
 const EMPTY_DATA = {
@@ -6269,14 +6269,14 @@ function editProfileForm(user) {
     const urlValue = entry && typeof entry === "object" ? entry.url : entry;
     const nameValue = entry && typeof entry === "object" ? entry.name : "";
     const urlInput = el("input", {
-      class: "field",
+      class: "field social-url",
       maxlength: "160",
       placeholder: "Paste a social link",
       value: urlValue || null,
       "aria-label": "Social link",
     });
     const nameInput = el("input", {
-      class: "field",
+      class: "field social-label",
       maxlength: "40",
       placeholder: "Name",
       value: nameValue || null,
@@ -9307,7 +9307,7 @@ async function boot() {
   try { localStorage.removeItem("leafrown-ui-tried"); } catch (err) {}
   try { localStorage.removeItem("leafrown-ui-dismissed"); } catch (err) {}
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js?v=1716").catch(() => {});
+    navigator.serviceWorker.register("/sw.js?v=1717").catch(() => {});
   }
 
   /* Restore the cached signed-in user so the frame can paint right away. */
